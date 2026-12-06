@@ -1,0 +1,17 @@
+{
+  "name": "7onez",
+  "owner": {
+    "name": "Hieu Ngo",
+    "url": "https://github.com/7onez"
+  },
+  "description": "CTI Expert — cyber threat intelligence and OSINT investigations for Claude Code.",
+  "plugins": [
+    {
+      "name": "cti-expert",
+      "source": "./",
+      "description": "Cyber threat intelligence and OSINT toolkit — structured investigations with sourced, trust-scored findings: the skill, the /cti commands, the intel MCP server and the safety hooks.",
+      "category": "security",
+      "tags": ["osint", "cti", "threat-intelligence", "investigation", "dfir"]
+    }
+  ]
+}

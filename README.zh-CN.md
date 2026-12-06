@@ -1010,7 +1010,7 @@ printf "example.com\nsibling.com\n" > seeds.txt
 
 ```bash
 plantuml -tsvg -o assets workflow-case.puml workflow-apikeys.puml workflow-skills.puml
-# 需要用于幻灯片的位图时追加 -tpng —— 注意 assets/*.png 由 Git-LFS 管理
+# 需要用于幻灯片的位图时追加 -tpng
 ```
 
 <sub>参见 <a href="handbook/api-keys.md">API 密钥与 webpivot 指南</a>。</sub>

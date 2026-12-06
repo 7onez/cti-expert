@@ -1,13 +1,17 @@
 {
   "name": "cti-expert",
+  "displayName": "CTI Expert",
   "description": "Cyber threat intelligence and OSINT toolkit — structured investigations with sourced, trust-scored findings. Bundles the skill, the /cti command set, the typed intel MCP surface, and the RULE 1 / outbound-action safety hooks as one installable unit.",
-  "version": "2.12.0",
+  "version": "2.12.1",
   "author": {
     "name": "Hieu Ngo",
     "url": "https://github.com/7onez/cti-expert"
   },
   "homepage": "https://github.com/7onez/cti-expert",
-  "license": "See LICENSE",
+  "repository": "https://github.com/7onez/cti-expert",
+  "documentationUrl": "https://github.com/7onez/cti-expert#readme",
+  "supportUrl": "https://github.com/7onez/cti-expert/issues",
+  "license": "MIT",
   "keywords": [
     "osint",
     "cti",
@@ -17,7 +21,6 @@
   ],
   "commands": "./commands",
   "skills": "./",
-  "hooks": "./hooks/hooks.json",
   "mcpServers": {
     "intel": {
       "command": "${CLAUDE_PLUGIN_ROOT}/intel_engine/harness/mcp-server",
