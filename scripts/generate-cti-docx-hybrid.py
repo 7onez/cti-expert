@@ -17,6 +17,9 @@ Options:
                       (cti_report_sections.vi_style_check -> <md stem>.kiem_tra.json; warns if absent).
     --no-heatmaps     never draw the campaign heatmaps. They are drawn only when the case verdict
                       supports a malicious classification (report JSON `verdict`), never by default.
+    --no-brief        do not write the executive brief. By default the brief is derived from the same
+                      Markdown (engine report_brief: copied, never rephrased) and built beside the full
+                      report as <out stem>-BRIEF.md / -BRIEF.docx (+ -BRIEF.pdf with --pdf).
 
 Phase 1: pandoc converts MD to DOCX (preserves all tables, lists, formatting).
 Phase 2: python-docx post-processes to add CTI styling, cover page, TOC, and
@@ -221,7 +224,7 @@ def resolve_output_path(md_path: str, json_data: dict) -> str:
 
 
 def parse_args():
-    """Parse CLI args into (md_path, json_path_or_none, output_path_or_none, want_pdf, lang, heatmaps)."""
+    """Parse CLI args into (md_path, json_path_or_none, output_path_or_none, want_pdf, lang, heatmaps, brief)."""
     args = sys.argv[1:]
     if not args:
         print(__doc__)
@@ -233,6 +236,7 @@ def parse_args():
     want_pdf = False
     lang = "en"
     heatmaps = True
+    brief = True
 
     rest = iter(args[1:])
     for arg in rest:
@@ -240,6 +244,8 @@ def parse_args():
             want_pdf = True
         elif arg == "--no-heatmaps":
             heatmaps = False
+        elif arg == "--no-brief":
+            brief = False
         elif arg == "--lang":
             lang = next(rest, "en")
         elif arg.startswith("--lang="):
@@ -249,30 +255,13 @@ def parse_args():
         elif arg.endswith(".docx"):
             output_path = arg
 
-    return md_path, json_path, output_path, want_pdf, (lang or "en").strip().lower(), heatmaps
+    return md_path, json_path, output_path, want_pdf, (lang or "en").strip().lower(), heatmaps, brief
 
 
-def main():
-    md_path, json_path, output_path, want_pdf, lang, heatmaps = parse_args()
-
-    if not os.path.exists(md_path):
-        print(f"Error: MD file not found: {md_path}")
-        sys.exit(1)
-
-    ensure_pandoc()
-    if lang == "vi":       # the Vietnamese body the author wrote, through the shared style check (warn only)
-        from cti_report_sections import vi_style_check
-        vi_style_check(md_path)
-
-    json_data = load_json(json_path) if json_path and os.path.exists(json_path) else build_minimal_json_from_md(md_path)
+def build_docx(md_path, json_data, json_path, output_path, want_pdf, lang, heatmaps, sections=True):
+    """Phases 1-3 for one Markdown body: pandoc -> CTI styling (+ the report-block sections the body
+    lacks, when `sections` and a report JSON exist) -> cover/TOC/charts -> DOCX (+ PDF)."""
     has_json = json_path is not None and os.path.exists(json_path)
-    from cti_text_normalize import normalize_obj
-    from cti_report_sections import prepare
-    json_data = prepare(normalize_obj(json_data), "generate-cti-docx-hybrid")
-
-    if not output_path:
-        output_path = resolve_output_path(md_path, json_data)
-
     print(f"[Phase 1] pandoc: {os.path.basename(md_path)} → temp.docx")
     pandoc_docx = convert_md_to_docx(md_path)
 
@@ -282,7 +271,7 @@ def main():
         print("[Phase 2] Applying CTI styles")
         apply_cti_styles(doc)
 
-        if has_json:
+        if has_json and sections:
             # analyst report-block sections the Markdown body does not already carry (before the
             # rebuild, so they reach the baked TOC)
             from cti_docx_sections import add_missing_house_sections
@@ -325,6 +314,56 @@ def main():
             os.unlink(pandoc_docx)
         except OSError:
             pass
+
+
+def build_brief_docx(md_path, json_data, output_path, want_pdf, lang):
+    """The executive brief beside the full DOCX: <out stem>-BRIEF.md derived from the same Markdown by
+    the engine's composer (report_brief — copied, never rephrased), then the same DOCX (+ PDF) build
+    with the brief's own cover label and no charts or report-block sections (a brief stays 2-4 pages).
+    A brief failure is reported and never fails the full report. Returns the brief DOCX path or None."""
+    stem = os.path.splitext(output_path)[0]
+    brief_md = stem + "-BRIEF.md"
+    try:
+        from cti_report_sections import engine_tool, vi_style_check
+        rb = engine_tool("report_brief")
+        full = open(md_path, encoding="utf-8").read()
+        rb.write_brief(full, brief_md, full_name=os.path.basename(stem), lang=lang if lang != "en" else None)
+        if lang == "vi":
+            vi_style_check(brief_md)
+        words = dict(rb.FURNITURE.get("en") or {}, **(rb.FURNITURE.get(lang) or {}))
+        case = dict(json_data.get("case") or {})
+        case["label"] = (str(case.get("label") or "") + str(words.get("title_suffix") or "")).strip(" —")
+        build_docx(brief_md, {"case": case}, None, stem + "-BRIEF.docx", want_pdf, lang, heatmaps=False,
+                   sections=False)
+        return stem + "-BRIEF.docx"
+    except Exception as e:  # noqa: BLE001 — the brief never fails the full report
+        print(f"  Executive brief skipped: {e}")
+        return None
+
+
+def main():
+    md_path, json_path, output_path, want_pdf, lang, heatmaps, brief = parse_args()
+
+    if not os.path.exists(md_path):
+        print(f"Error: MD file not found: {md_path}")
+        sys.exit(1)
+
+    ensure_pandoc()
+    if lang == "vi":       # the Vietnamese body the author wrote, through the shared style check (warn only)
+        from cti_report_sections import vi_style_check
+        vi_style_check(md_path)
+
+    json_data = load_json(json_path) if json_path and os.path.exists(json_path) else build_minimal_json_from_md(md_path)
+    from cti_text_normalize import normalize_obj
+    from cti_report_sections import prepare
+    json_data = prepare(normalize_obj(json_data), "generate-cti-docx-hybrid")
+
+    if not output_path:
+        output_path = resolve_output_path(md_path, json_data)
+
+    build_docx(md_path, json_data, json_path, output_path, want_pdf, lang, heatmaps)
+    if brief:   # full + executive brief side by side, same formats
+        build_brief_docx(md_path, json_data, output_path, want_pdf, lang)
 
 
 if __name__ == "__main__":

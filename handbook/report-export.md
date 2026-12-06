@@ -21,6 +21,14 @@ Re-run the Step 1 build / dash-normalizer after merging, then continue. Only onc
 | 2 | **JSON** | `CTI-REPORT-[CASE-ID]-[YYYY-MM-DD].json` | Structured case data (the report JSON below); feeds the generators and downstream tooling |
 | 3 | **CSV** | `CTI-REPORT-[CASE-ID]-[YYYY-MM-DD].csv` | Findings **and** indicators, one row each with a `kind` column, credit + caveat header, formula-leading cells defused; written from the **finalized** JSON (after the Step 0 merge) by `build_report_data.py --from-report <JSON> --csv <CSV>`, for spreadsheets / SIEM lookups |
 | 4 | **IOC / selector bundle** | `IOC-[CASE-ID]-[YYYY-MM-DD].{stix.json,txt,csv,jsonl}` | Comprehensive indicators & selectors — STIX 2.1 + flat + CSV + JSONL |
+| 5 | **Executive brief (Markdown)** | `CTI-BRIEF-[CASE-ID]-[YYYY-MM-DD].md` | The 2–4 page brief for decision makers, **derived from the full report, never written separately**: the full report's bottom line, Key judgments (same likelihood and confidence words; no grade or source columns), key findings, the limits of the evidence and the recommendations, with links, citations and grade codes stripped and a closing pointer to the full report. **Pipeline case:** `house-report` writes it beside the full report (`cases/<CASE-ID>/report/CTI-BRIEF-<CASE-ID>-<date>.house.md`; `--no-brief` skips it). **No case dir:** `uv run "$SKILL_DIR/scripts/generate-cti-brief.py" CTI-REPORT-….md CTI-BRIEF-[CASE-ID]-[YYYY-MM-DD]`. Both run `lint-brief` against the full report and save `<stem>.lint.json` |
+
+**Full report and brief ship together.** Every export produces the pair: whatever presentation
+format Step B builds for the full report is built for the brief too, in the same language —
+`house-report` renders `CTI-BRIEF-…{pdf,docx}` in the same run, `generate-cti-docx-hybrid.py`
+writes `<out>-BRIEF.docx` (and `.pdf` with `--pdf`) beside the full DOCX, and for HTML run
+`generate-cti-brief.py <full .md> <brief stem> --format html` beside `generate-cti-html.py`.
+Confirm both files of each format to the user. `/report brief` / `/brief` alone builds only the brief.
 
 **Step B — ASK which presentation report to render**, then build the choice on top of the base bundle. This prompt is the default (interactive) behavior:
 

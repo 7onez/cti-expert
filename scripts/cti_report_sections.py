@@ -823,13 +823,18 @@ def _engine_home():
         os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "intel_engine"))
 
 
-def _engine_report_sections():
+def engine_tool(name):
+    """An engine module from <INTEL_HOME>/tools (report_sections, report_brief, …) — raises when absent."""
+    import importlib  # noqa: PLC0415
     import os  # noqa: PLC0415
     tools = os.path.join(_engine_home(), "tools")
     if tools not in sys.path:
         sys.path.insert(0, tools)
-    import report_sections  # noqa: PLC0415
-    return report_sections
+    return importlib.import_module(name)
+
+
+def _engine_report_sections():
+    return engine_tool("report_sections")
 
 
 def vi_style_check(path):

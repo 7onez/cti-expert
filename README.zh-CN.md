@@ -156,6 +156,7 @@
 | **报告质检** | 与所概括报告相矛盾的简报会被标出 | `report-sections lint-brief BRIEF.md --report REPORT.md`：关键判断被以不同的可能性/置信度复述或结论被反转、低于点名门槛的 `candidates` 行被点名或附带电话/邮箱/地址、来源声明没有来源、非标准评级说明。`lint-prose`：带评级却无可链接来源列的表格、超过 40 词的句子、未解释的缩写、中点、处理标签——house 报告会对自身运行两者。拆分的 Admiralty 评级（`B2 (website: A1)`）原样保留，绝不取平均。新增章节 `exposed_services`（逐条处理扫描告警）与 `missing_evidence`（可了结每个未决判断的记录） |
 | **投资尽职调查** | 隐身初创公司及其未具名创始人 | `tpl-due-diligence.md --focus investor`：声明与记录对照、空壳初创警示矩阵、索取文件清单及每项可确认的内容、7/30/90 天跟进。`email-osint.md` 带反向对照地预测团队邮箱；`username-osint.md` §7.7 在低于点名门槛时保持候选人匿名；登记处技巧（按档案号推定成立日期、拒绝访问的登记处列为人工检索、阴性结果也是结果）与注册商/注册局到期日差异 |
 | **越南语报告** | 每份越南语交付物都按 `bao-cao-tieng-viet` skill 撰写 | 语体、数字/日期格式、术语首次出现时的解释与 *Thuật ngữ* 附录来自 [tadyuh76/bao-cao-tieng-viet](https://github.com/tadyuh76/bao-cao-tieng-viet)（MIT，配套安装）；`--lang vi` 渲染会运行其 `kiem_tra.py` 并保存 `<stem>.kiem_tra.json`。越南检索笔记：判决公开门户的限制、CCCD/CMND 结构、按证件号查税号、获许可的多层次销售名单，以及绝不使用社保查询（会向对象发送验证码） |
+| **完整报告 + 执行简报** | 每次导出都同时提供完整报告及其执行简报，格式相同 | 简报**派生自**已定稿的完整报告（`report_brief.py`），从不单独撰写：结论、关键判断（可能性与置信度用词完全一致）、关键发现、证据局限与建议——去除链接、引用、评级代码、来源列与附录，结尾指向完整报告，并用 `lint-brief` 与完整报告核对。`house-report` 在 `CTI-REPORT-…` 旁写出 `CTI-BRIEF-<case>-<date>.{house.md,pdf,docx}`（`--no-brief` 可跳过）；`generate-cti-docx-hybrid.py` 写出 `<out>-BRIEF.docx/.pdf`；`scripts/generate-cti-brief.py <full .md> <stem> --format md\|pdf\|docx\|html\|all [--lang vi]` 用于手写报告与 HTML 路径 |
 
 <details>
 <summary><b>v2.12 新功能</b></summary>
