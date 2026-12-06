@@ -5,11 +5,14 @@
 # regardless of the caller's cwd. If your SDK venv lives elsewhere, change PY below (one line).
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # tools.py imports claude_agent_sdk, so run under a Python that has it. Prefer the cti-expert
-# skill venv (repo-root/.venv, created by `uv pip install -r requirements.txt`); fall back to the
-# engine's own WebPivot venv, then system python3. Override by exporting INTEL_PY.
+# skill venv (repo-root/.venv, created by `uv pip install -r requirements.txt`), then the shared
+# venv scripts/install.sh builds (~/.claude/skills/.venv — the one a marketplace plugin install
+# uses, since its plugin folder has no venv of its own); fall back to the engine's own WebPivot
+# venv, then system python3. Override by exporting INTEL_PY.
 PY="${INTEL_PY:-}"
 if [ -z "$PY" ]; then
   for cand in "$here/../../.venv/bin/python3" "$here/../../.venv/bin/python" \
+              "$HOME/.claude/skills/.venv/bin/python3" \
               "$here/../WebPivot/.venv/bin/python3" "$(command -v python3)"; do
     [ -x "$cand" ] && PY="$cand" && break
   done

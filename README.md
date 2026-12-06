@@ -120,6 +120,8 @@ Multi-vector reconnaissance on any target type — person, domain, organization,
 </tr>
 </table>
 
+**Demo:** [a full case end to end](https://github.com/7onez/cti-expert/releases/download/demo-media/demo-full-case.gif) · [building the CTI report](https://github.com/7onez/cti-expert/releases/download/demo-media/demo-cti-report.gif)
+
 <br>
 
 ---
@@ -401,6 +403,20 @@ Multi-vector reconnaissance on any target type — person, domain, organization,
 ## Installation
 
 > **Recommended:** Use **Claude Code CLI** — it gives you the full terminal workflow, persistent sessions, and direct skill invocation. [Download here](https://docs.anthropic.com/en/docs/claude-code/overview) or run `npm install -g @anthropic-ai/claude-code`.
+
+### Option A &mdash; Install as a Claude Code plugin
+
+The repository is its own plugin marketplace (`.claude-plugin/marketplace.json`):
+
+```bash
+claude plugin marketplace add 7onez/cti-expert
+claude plugin install cti-expert@7onez
+# inside a session: /plugin marketplace add 7onez/cti-expert, then /plugin install cti-expert@7onez
+```
+
+This installs the skill, the nine `/cti*` commands, the safety hooks and the `intel` MCP server in one unit. `claude plugin marketplace update 7onez` picks up new releases. The engine's Python dependencies are not part of the plugin, so run `bash scripts/install.sh` once from a clone (Option B below). It builds `~/.claude/skills/.venv`, which the plugin's MCP server uses. See [Plugin disclosure](#plugin-disclosure--what-it-runs-sends-and-fetches) for everything the plugin runs and contacts.
+
+### Option B &mdash; Clone and run the installer (full workflow)
 
 ### Why Claude Code CLI?
 
@@ -1010,7 +1026,7 @@ Every investigation follows four automated phases:
 
 ```bash
 plantuml -tsvg -o assets workflow-case.puml workflow-apikeys.puml workflow-skills.puml
-# add -tpng if you need raster copies for slides — note assets/*.png is Git-LFS tracked
+# add -tpng if you need raster copies for slides
 ```
 
 <sub>See also the <a href="handbook/api-keys.md">API-keys &amp; webpivot guide</a>.</sub>
@@ -1420,6 +1436,30 @@ cti-expert/
 <br>
 
 ---
+
+<br>
+
+## Plugin disclosure — what it runs, sends and fetches
+
+Installing CTI Expert as a plugin (or cloning it) gives Claude Code the following. Nothing here runs until you invoke a command, start a session, or approve a tool call.
+
+**Local processes it starts**
+
+- **Hooks** (`hooks/hooks.json`, all `python3`):
+  - `leakguard.py` — before `Write` / `Edit` / `NotebookEdit`, blocks a write that would put case data (operator e-mails, case domains, case IDs) into a tracked file.
+  - `actionguard.py` — before `Bash` and MCP tool calls, asks for confirmation on outbound actions (sandbox detonation, account creation, MISP publishing).
+  - `sessionguard.py` — at session start, reports which backend tier is available and whether the MCP tool count changed. It writes only `intel_engine/MEMORY/hook_state.json`.
+- **MCP server** `intel` — `intel_engine/harness/mcp-server`, a bash shim that runs `mcp_server.py` (stdio JSON-RPC) under the skill venv. It only runs locally.
+- **Scripts** under `scripts/` and `intel_engine/` that the skill tells Claude to run (collection, knowledge base, report rendering). `scripts/install.sh` installs Python packages with uv and pip and can add optional binaries (pandoc, Graphviz, Node.js, Playwright/Chromium). It runs only when you run it.
+
+**Network destinations — only for a target you give it**
+
+- **The target itself** — the pages, DNS records and TLS certificates of the domain, URL or IP under investigation. A hostile target is fetched only passively or through your configured proxy.
+- **Keyless public sources** — certificate transparency (crt.sh), RDAP/WHOIS (the ChongLuaDao WHOIS endpoint for `.vn`), the Internet Archive Wayback Machine, passive DNS (CIRCL, HackerTarget), AlienVault OTX, urlscan.io search, CIRCL cve-search and NVD, Shodan InternetDB, GLEIF, Tranco, PGP keyservers, public blockchain explorers, public container registries, and the search engines queried by `search_pivot`.
+- **Keyed vendors — only when you add their key to `.env`**. Each receives only the selector you are pivoting on. [`scripts/apikeys/registry.json`](scripts/apikeys/registry.json) maps keys to what they unlock. They include ANY.RUN, Censys, Cert Spotter, ChongLuaDao, UK Companies House, DNSlytics, FOFA, GrayHatWarfare, Hudson Rock, Hunter.how, Intelligence X, IPinfo, Netlas, OpenCorporates, OSINT Industries, CIRCL Passive DNS, PublicWWW, Quake, Quarry, SecurityTrails, SerpApi, Shodan, Spamhaus, Telegram (your own research account), urlscan.io, Validin, VirusTotal, AbuseIPDB, Webamon, WhoisXML, WiGLE and ZoomEye. `--free-only` (or `no_spend` in a case scope) turns off every metered call.
+- **Gated outbound actions** — detonating a sample in ANY.RUN or Webamon, creating an account on a target (`engage_account`), and pushing or publishing to MISP. Each tool refuses without explicit confirmation, and `actionguard.py` asks again.
+
+**What it never does**: no telemetry and no analytics, and nothing is sent to the author. API keys are read from your environment or the gitignored `.env` and go only to the vendor they belong to. Case data stays on disk under `intel_engine/cases/`, `intel_engine/knowledge/` and `intel_engine/MEMORY/`, which are all gitignored.
 
 <br>
 

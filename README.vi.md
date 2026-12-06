@@ -1010,7 +1010,7 @@ Mọi cuộc điều tra đều đi qua bốn pha tự động:
 
 ```bash
 plantuml -tsvg -o assets workflow-case.puml workflow-apikeys.puml workflow-skills.puml
-# thêm -tpng nếu cần bản raster cho slide — lưu ý assets/*.png được Git-LFS quản lý
+# thêm -tpng nếu cần bản raster cho slide
 ```
 
 <sub>Xem thêm <a href="handbook/api-keys.md">hướng dẫn API key &amp; webpivot</a>.</sub>
