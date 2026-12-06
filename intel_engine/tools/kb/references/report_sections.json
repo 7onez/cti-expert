@@ -182,6 +182,18 @@
     "brief": {
       "_comment": "report_sections.lint_brief(brief_md, report_md=None, sections=None) — consistency of a client brief (leadership / executive brief, or the house report's own summary) with the Key judgments it restates. Warn only. key_judgment_headers: a markdown table whose header names one of these (or a numbered list under such a heading) is the Key judgments source. likelihood_canonical: every ICD-203 likelihood phrase (both members of each ICD-203 pair and the fixed Vietnamese wording of IntelReport references/report_i18n.json) -> its canonical term; matched longest-first, so 'very unlikely' is never read as 'unlikely'. 'remote' is deliberately absent: in CTI prose it is 'remote access' far more often than a likelihood. likelihood_polarity: canonical term -> -1 (the event is improbable), 0, +1; a term preceded within negator_window words by a negator flips sign and is compared by polarity only. confidence_patterns: regexes whose group 1 is a confidence level, mapped by confidence_canonical. A brief sentence restates a key judgment when it names it (judgment_ref_pattern, group 1 = the judgment number) or when its content words overlap the judgment's by at least restate_min_overlap (shared / smaller set, and at least restate_min_shared words; words shorter than min_word_len and stopwords ignored); a bottom-line / assessment sentence (bottom_line_markers, on the line or in its section heading) is matched at polarity_min_overlap instead. source_assertion_patterns: a sentence asserting a source must carry a citation (citation_patterns: a link, a [n] marker, a footnote, a no-public-copy marker) or name a source class (source_class_terms plus every source_classes wording above); a deictic pointer (deictic_patterns: 'the repository above') is not a source. Vocabulary only, never case data.",
       "key_judgment_headers": ["key judgment", "key judgement", "key judgments", "key judgements", "nhận định chính"],
+      "key_judgment_column_headers": ["judgment", "judgement", "nhận định"],
+      "_verdict_concepts_comment": "Verdict-inversion check: a bottom-line / assessment unit that names one of these concepts with the opposite sign of a key judgment naming the same concept is flagged — 'very likely investment fraud' against 'fake company set up to take investors' money: very unlikely'. A mention is negated when a concept_negator precedes it in the same clause ('nothing suggests a sham'); a unit both asserting and negating a concept is skipped. A bottom line with no likelihood term counts as an assertion. Phrases match whole words, longest first. Vocabulary only, never case data.",
+      "verdict_concepts": {
+        "fraud": ["fraud", "fraudulent", "scam", "investment scam", "sham", "sham company", "fake company",
+                  "shell company", "front company", "ponzi", "pyramid scheme", "take investors' money",
+                  "take investors’ money", "lừa đảo", "công ty ma"],
+        "phishing": ["phishing", "phishing site", "credential harvesting"],
+        "malware": ["malware", "malicious software", "mã độc"]
+      },
+      "concept_negators": ["no", "not", "nothing", "never", "none", "neither", "nor", "without", "absent",
+                           "rejected", "không", "chưa"],
+      "toc_markers": ["table of contents", "contents", "mục lục"],
       "judgment_ref_pattern": "(?i)\\b(?:KJ|key judg(?:e)?ment|judg(?:e)?ment)\\s*(?:#|no\\.?)?\\s*-?\\s*(\\d{1,2})\\b",
       "likelihood_canonical": {
         "almost no chance": "almost no chance", "very unlikely": "very unlikely", "highly improbable": "very unlikely",
