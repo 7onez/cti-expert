@@ -197,7 +197,7 @@ dropped; only `--reject` drops one for good. The MCP `cti` tool starts the harne
 background and returns the case id and log path; check it with `harness status <CASE-ID>`.
 
 **Fallback — the deterministic pipeline** (no LLM), used for `--pipeline`, `--quick`, `--passive`
-(no live contact, no chase loop), inside a harness run (never nested), or automatically when no
+(archive-only — no request to the target host — and no chase loop), inside a harness run (never nested), or automatically when no
 harness backend answers before anything was collected:
 
 ```bash
@@ -372,7 +372,15 @@ etc. clients), not only the top-level collector's own rows.
 - `--quick` — recall + one type-matched collection pass; for a domain pass `pipeline open --no-enrich` so the identity/exposure frontier remains OPEN. Do not close deferred leads as `ran` or `skipped`; a later full `/cti` resumes via `intel.py enrich <case>`.
 - `--deep` — **parallel sub-agent fan-out** (see below): expand every discovered identifier as a
   new seed, one sub-agent per seed, until the frontier is exhausted
-- `--passive` — no live contact with the target; work from Wayback/urlscan captures only.
+- `--passive` — ARCHIVE-ONLY: nothing is sent to the target host, through a proxy or direct. The
+  page comes from a Wayback capture or a stored urlscan DOM; CT, passive DNS, WHOIS/RDAP and scan
+  corpora still run (`pivot_extract --no-live` via `collect_core`: no live fetch, render, crawl,
+  TLS/HTTP probe or asset download, no Save-Page-Now/urlscan submission, no screenshot, no APK
+  download). The run prints `posture: --passive — ARCHIVE-ONLY run`; a host reads
+  `archive-only (…; live not attempted (--no-live))` or `unreachable (…)`. Implies `--free-only`
+  and skips the chase loop. It is per run: to keep every later `open`/`loop`/harness run on the
+  case off the analyst's own address, run `python3 intel_engine/harness/case_scope.py set
+  <CASE-ID> --no-direct-contact` (proxy-pool exits only, else archives).
   **Use this for any hostile target.**
 - `--review` — opt out of auto mode: per-round analyst approval of paid / oversized pivots (the
   run stops at `awaiting-approval`). MCP: `review=true`

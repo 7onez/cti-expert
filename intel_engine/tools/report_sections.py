@@ -4,13 +4,18 @@
     report_sections.py load <case>       # merged `report` blocks + findings boundaries (JSON)
     report_sections.py sources <case>    # one row per (source, selector), zero hits kept (JSON)
     report_sections.py lint <case>       # QA warnings over the merged sections (JSON)
+    report_sections.py lint-brief <brief.md> [--report REPORT.md] [--case <case>]   # brief consistency
+    report_sections.py lint-prose <report.md> [--lang en|vi]                         # house prose checks
 
 load(case_dir) -> dict
     Merges the `report` blocks evidence_import stored under cases/<case>/evidence/imported/*.json.
     Imports are read oldest-first by file mtime, so a LATER import wins per row: rows with an `id`
     (KQ-nn, OQ-nn, SC-nn, Tnnn, MAP-nn) merge on it; roles / roadmap / counting_rules merge on a
     content key (references/report_sections.json `merge_keys`). Accepted findings that carry a
-    `confirmation` level or a `not_proven` boundary are exposed as `findings_boundaries`.
+    `confirmation` level or a `not_proven` boundary are exposed as `findings_boundaries` (their grade
+    is the split display `B2 (website: A1)` when the finding carries one); `finding_grades` maps each
+    accepted finding's indicator value (normalised) to that grade, so the house report's artifact
+    register shows the analyst's grade, split parts kept, instead of the source-class default.
     Every section key is always present (an empty list when nothing was imported) — a renderer
     prints nothing for an empty section and never invents one. `engagement` (one object, not a
     list) is the LATEST import's value ({} when none); so is `risk_assessment` (the C1 organisation
@@ -43,9 +48,23 @@ lint(sections, findings=None, today=None) -> list[str]
     hunt hypothesis without priority telemetry or behavioural signals; a playbook row naming an
     ATT&CK id with no evidence; a hunt_package_ref not in the hunt-package index (index missing ->
     one "unavailable" warning); a tempo_ref that is not the case's timeline ledger with an
-    operator_tempo read, or a tempo_summary beside an `insufficient` read. Rules:
-    references/report_sections.json `lint` + `risk` + `actor_profile` (+ `pointers`).
-    is_client_provided(row, seeds) tells the identity card which values the client supplied.
+    operator_tempo read, or a tempo_summary beside an `insufficient` read; a person held below the
+    naming bar (`candidates`, named false) whose name / identifier sits on an identity-card or roles
+    row. Rules: references/report_sections.json `lint` + `risk` + `actor_profile` (+ `pointers`).
+
+lint_brief(brief_md, report_md=None, sections=None) -> list[str]
+    A client brief (leadership / executive brief) — or a house report against itself — checked for:
+    an ICD-203 likelihood / confidence that differs from the Key judgments row it restates (a
+    bottom-line sentence whose polarity contradicts a judgment); a below-bar candidate named or
+    identified (phone, e-mail, postal address); a source assertion ('appears in', 'according to',
+    'commit metadata') with no link, citation or source class; a grading key whose Admiralty labels
+    or ICD-203 bands are not canonical. references `lint.brief`, `lint.candidates`, `lint.grading_key`.
+
+lint_prose(md, lang=None) -> list[str]
+    House-style checks over rendered report markdown: a graded table without a Source column or with
+    unlinked sources, over-long sentences (40 words, 70 in Vietnamese), abbreviations not spelled out
+    and not in the glossary, a number word starting a sentence, the middle dot as a separator, a
+    handling label in the body. references `lint.prose`.
 
 sources_checked(case_dir) -> list[dict]
     One row per (source, selector) from the case's tool-call ledger (cases/<case>/tool_calls.jsonl,
@@ -97,7 +116,9 @@ _REF_FALLBACK = {
                    "email_services": ["email", "service"], "relationships": ["from", "to", "relation"],
                    "actors": ["name", "type"], "claim_confidence": ["claim"],
                    "pivot_opportunities": ["seed_artifact", "pivot_question"], "playbook": ["tactic", "behaviours"],
-                   "hunt_hypotheses": ["id"], "telemetry_priorities": ["source"]},
+                   "hunt_hypotheses": ["id"], "telemetry_priorities": ["source"],
+                   "candidates": ["id"], "exposed_services": ["source", "warning", "host"],
+                   "missing_evidence": ["judgment", "record"]},
     # P4 still renders as untimed; the Critical-vs-P4 mismatch lint is off without the file.
     "risk": {"score_max": 10, "overall_tolerance": 0.06, "priority_required_severities": ["critical", "high"],
              "untimed_priorities": {"P4": "track only — no deadline"}, "priority_mismatch": {}},
@@ -123,7 +144,37 @@ _REF_FALLBACK = {
              "date_fields": ["dob"], "date_formats": ["%Y-%m-%d"], "seed_type_fields": {},
              "platform_hosts": {}, "strip_host_prefixes": ["www."], "id_query_params": ["id"],
              "skip_path_segments": [], "basis_id_pattern": "(?!)", "min_id_digits": 5,
-             "min_phone_digits": 8, "near_duplicate_min_length": 4, "finding_handle_types": []},
+             "min_phone_digits": 8, "near_duplicate_min_length": 4, "finding_handle_types": [],
+             # Unnamed candidates: name / e-mail / phone only, exact last-9-digit phone match.
+             "candidates": {"identifier_fields": ["name", "email", "phone"], "phone_match_digits": 9},
+             # Brief lint: the seven primary ICD-203 terms, stricter matching, no source-assertion check.
+             "brief": {"key_judgment_headers": ["key judgment", "key judgement"], "judgment_ref_pattern": "(?!)",
+                       "likelihood_canonical": {t: t for t in ("almost no chance", "very unlikely", "unlikely",
+                                                               "roughly even chance", "likely", "very likely",
+                                                               "almost certain")},
+                       "likelihood_polarity": {"almost no chance": -1, "very unlikely": -1, "unlikely": -1,
+                                               "roughly even chance": 0, "likely": 1, "very likely": 1,
+                                               "almost certain": 1},
+                       "negators": ["not", "no"], "negator_window": 2,
+                       "confidence_patterns": ["(?i)\\b(high|moderate|low)[\\s-]+confidence\\b"],
+                       "confidence_canonical": {"high": "high", "moderate": "moderate", "low": "low"},
+                       "restate_min_overlap": 0.8, "restate_min_shared": 3, "polarity_min_overlap": 0.6,
+                       "min_word_len": 3, "bottom_line_markers": ["bottom line"], "stopwords": [],
+                       "source_assertion_patterns": [], "citation_patterns": ["https?://"],
+                       "deictic_patterns": [], "source_class_terms": []},
+             # Grading key: no key detected without the file (labels and bands unchecked).
+             "grading_key": {"reliability_header": "reliability", "credibility_header": "credibility",
+                             "key_heading_pattern": "(?!)", "reliability": {}, "credibility": {}, "bands": {}},
+             # Prose: graded-table, sentence-length, separator and TLP checks only; no abbreviation check.
+             "prose": {"max_sentence_words": {"en": 40, "vi": 70},
+                       "grade_column_pattern": "(?i)\\b(?:admiralty|grade)\\b",
+                       "source_column_pattern": "(?i)\\bsource\\b", "link_column_pattern": "(?!)",
+                       "graded_table_exempt_headers": ["(?i)key judg(?:e)?ment"],
+                       "no_copy_markers": ["no public copy", "no public link"], "abbreviation_pattern": "",
+                       "abbreviations_known": [], "glossary_headings": ["glossary"], "number_words": {},
+                       "separator_chars": {"·": "middle dot"},
+                       "handling_label_patterns": ["\\bTLP\\s?:\\s?(?:CLEAR|WHITE|GREEN|AMBER(?:\\+STRICT)?|RED)\\b"],
+                       "max_listed": 5}},
 }
 _REF = load_ref(os.path.join(KB_TOOLS, "references", "report_sections.json"), _REF_FALLBACK)
 MERGE_KEYS = dict(_REF.get("merge_keys") or _REF_FALLBACK["merge_keys"])
@@ -199,6 +250,7 @@ def load(case_dir) -> dict:
     engagement: dict = {}
     risk: dict = {}
     actor: dict = {}
+    grades: dict = {}
     used = []
     for path in _imports(case_dir):
         rec = _load_json(path)
@@ -224,12 +276,19 @@ def load(case_dir) -> dict:
             actor = dict(rep["actor_profile"], import_record=os.path.basename(path))
             took = True
         for f in rec.get("accepted") or []:
-            if not isinstance(f, dict) or not (f.get("confirmation") or f.get("not_proven")):
+            if not isinstance(f, dict):
+                continue
+            grade = f.get("admiralty_split") or f.get("admiralty") or ""
+            for ind in f.get("indicators") or []:     # analyst grade per indicator (later import wins)
+                val = ind.get("value") if isinstance(ind, dict) else ind
+                if grade and _norm(val):
+                    grades[_norm(val)] = grade
+            if not (f.get("confirmation") or f.get("not_proven")):
                 continue
             fid = f.get("id") or _norm(f.get("claim"))
             bounds.pop(fid, None)
             bounds[fid] = {"id": f.get("id") or "", "claim": f.get("claim") or "",
-                           "admiralty": f.get("admiralty") or "",
+                           "admiralty": grade,
                            "confirmation": f.get("confirmation") or "",
                            "not_proven": f.get("not_proven") or "",
                            "source_url": f.get("source_url") or "",
@@ -251,6 +310,7 @@ def load(case_dir) -> dict:
             rows.sort(key=_ROW_SORT[section])
         out[section] = rows
     out["findings_boundaries"] = list(bounds.values())
+    out["finding_grades"] = grades
     out["engagement"] = engagement
     if not risk:                    # the scorer's own case file when no import carries the object
         org = _load_json(os.path.join(case_dir, ORG_RISK_FILE))
@@ -587,6 +647,7 @@ def lint(sections: dict, findings: list | None = None, today: str | None = None)
                          + f" for {ent} — resolve before the report states either.")
     warns += _lint_risk(s, today)
     warns += _lint_actor(s)
+    warns += _lint_candidates(s)
     return warns
 
 
@@ -826,6 +887,554 @@ def _lint_pointers(s: dict) -> list:
     return warns
 
 
+# --------------------------------------------------------------------------- deliverable text lint
+# Checks over RENDERED markdown — a client brief against the report it restates (lint_brief) and a
+# house report's prose (lint_prose). Warn only, never blocks; rules and thresholds:
+# references/report_sections.json `lint` (candidates, brief, grading_key, prose).
+def _cfg(name) -> dict:
+    v = LINT.get(name)
+    return dict(_REF_FALLBACK["lint"][name], **(v if isinstance(v, dict) else {}))
+
+
+_FENCE_RE = re.compile(r"^\s*(?:```|~~~)")
+_HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
+_TABLE_SEP_RE = re.compile(r"^\s*\|(?:\s*:?-+:?\s*\|)+\s*$")
+_LIST_RE = re.compile(r"^\s*(?:[-*+•]|\d{1,3}[.)])\s+")
+_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_CODE_SPAN_RE = re.compile(r"`+[^`]*`+")
+_BARE_URL_RE = re.compile(r"https?://\S+")
+_WORD_RE = re.compile(r"[^\W\d_]+")
+_PHONE_TXT_RE = re.compile(r"\+?\d[\d\s().\-]{5,}\d")
+
+
+def _frontmatter(md) -> dict:
+    lines = str(md or "").splitlines()
+    out = {}
+    if lines and lines[0].strip() == "---":
+        for ln in lines[1:]:
+            if ln.strip() in ("---", "..."):
+                break
+            k, sep, v = ln.partition(":")
+            if sep and k.strip():
+                out[k.strip().lower()] = v.strip().strip("'\"")
+    return out
+
+
+def _body_lines(md) -> list:
+    """[(line number, text)] outside the YAML frontmatter and fenced code blocks."""
+    lines = str(md or "").splitlines()
+    start = 0
+    if lines and lines[0].strip() == "---":
+        for j in range(1, len(lines)):
+            if lines[j].strip() in ("---", "..."):
+                start = j + 1
+                break
+    out, fence = [], False
+    for n in range(start, len(lines)):
+        if _FENCE_RE.match(lines[n]):
+            fence = not fence
+            continue
+        if not fence:
+            out.append((n + 1, lines[n]))
+    return out
+
+
+def _cells(line) -> list:
+    s = line.strip()
+    s = s[1:] if s.startswith("|") else s
+    s = s[:-1] if s.endswith("|") and not s.endswith("\\|") else s
+    return [c.strip() for c in re.split(r"(?<!\\)\|", s)]
+
+
+def _tables(lines) -> list:
+    """Markdown pipe tables: [{line, header [cells], rows [(line, [cells])], lines {all line numbers}}]."""
+    out, i = [], 0
+    while i < len(lines) - 1:
+        n, ln = lines[i]
+        if ln.lstrip().startswith("|") and _TABLE_SEP_RE.match(lines[i + 1][1]):
+            t = {"line": n, "header": _cells(ln), "rows": [], "lines": {n, lines[i + 1][0]}}
+            i += 2
+            while i < len(lines) and lines[i][1].lstrip().startswith("|"):
+                t["rows"].append((lines[i][0], _cells(lines[i][1])))
+                t["lines"].add(lines[i][0])
+                i += 1
+            out.append(t)
+            continue
+        i += 1
+    return out
+
+
+def _plain(s, keep_code=True) -> str:
+    """Markdown inline -> text: links to their text, citations / bare URLs dropped, emphasis removed."""
+    s = _LINK_RE.sub(lambda m: "" if re.fullmatch(r"\s*\\?\[?\d{1,3}\\?\]?\s*", m.group(1)) else m.group(1), str(s or ""))
+    s = re.sub(r"\[\d{1,3}\]", "", s)
+    s = _BARE_URL_RE.sub("", s)
+    s = _CODE_SPAN_RE.sub(lambda m: m.group(0).strip("`") if keep_code else " ", s)
+    s = re.sub(r"\*\*|__|(?<!\w)\*|\*(?!\w)|(?<!\w)_|_(?!\w)", "", s)
+    return re.sub(r"\s+", " ", s.replace("\\|", "|")).strip()
+
+
+def _sentences(text) -> list:
+    """Split on . ! ? followed by space and an upper-case letter or digit (any script)."""
+    out, start = [], 0
+    for m in re.finditer(r"[.!?]+[\"'”’)\]*_]*\s+", text):
+        nxt = text[m.end():m.end() + 4].lstrip("\"'“‘([*_")
+        if nxt[:1] and (nxt[0].isupper() or nxt[0].isdigit()):
+            out.append(text[start:m.end()].strip())
+            start = m.end()
+    if text[start:].strip():
+        out.append(text[start:].strip())
+    return out
+
+
+def _units(lines, tables=True, skip=()) -> list:
+    """Prose units: [{line, raw, plain, heading, row}] — one per sentence of a paragraph or list item
+    and (tables=True) one per table body row. Headings, images and table header rows are not units."""
+    header_lines, row_lines = set(), set()
+    for t in _tables(lines):
+        header_lines |= t["lines"] - {r[0] for r in t["rows"]}
+        row_lines |= {r[0] for r in t["rows"]}
+    units, para, heading = [], [], ""
+
+    def flush():
+        if para:
+            n0, raw = para[0][0], " ".join(x[1] for x in para)
+            for s in _sentences(raw):
+                units.append({"line": n0, "raw": s, "plain": _plain(s), "heading": heading, "row": False})
+            para.clear()
+
+    for n, ln in lines:
+        h = _HEADING_RE.match(ln)
+        if h or not ln.strip() or n in header_lines or n in skip or ln.strip().startswith(("![", "\\", "<!--")):
+            flush()
+            if h:
+                heading = h.group(2)
+            continue
+        if n in row_lines:
+            flush()
+            if tables:
+                raw = " — ".join(c for c in _cells(ln) if c)
+                units.append({"line": n, "raw": raw, "plain": _plain(raw), "heading": heading, "row": True})
+            continue
+        text = re.sub(r"^\s*>\s?", "", ln)
+        if _LIST_RE.match(text):
+            flush()
+            text = _LIST_RE.sub("", text, count=1)
+        para.append((n, text.strip()))
+    flush()
+    return units
+
+
+def _find_terms(text, phrases) -> list:
+    """Non-overlapping [(start, end, phrase)] of `phrases` in `text`, longest phrase first, whole words."""
+    low, taken, hits = str(text or "").lower(), [], []
+    for p in sorted(phrases, key=len, reverse=True):
+        for m in re.finditer(r"(?<![^\W_])" + re.escape(str(p).lower()) + r"(?![^\W_])", low):
+            if not any(m.start() < e and s < m.end() for s, e in taken):
+                taken.append((m.start(), m.end()))
+                hits.append((m.start(), m.end(), p))
+    return sorted(hits)
+
+
+def _likelihoods(text) -> list:
+    """ICD-203 likelihood phrases in `text`: [{phrase, canon, polarity, negated}] (a negator just
+    before the phrase flips the polarity)."""
+    B = _cfg("brief")
+    canon_map = B["likelihood_canonical"]
+    neg = {str(x).lower() for x in B["negators"]}
+    out = []
+    for s, _e, phrase in _find_terms(text, [k for k in canon_map if not str(k).startswith("_")]):
+        canon = canon_map[phrase]
+        pol = int(B["likelihood_polarity"].get(canon, 0))
+        before = _WORD_RE.findall(text[:s].lower())[-int(B["negator_window"]):]
+        negated = any(w in neg for w in before)
+        out.append({"phrase": phrase, "canon": canon, "polarity": -pol if negated else pol, "negated": negated})
+    return out
+
+
+def _confidences(text) -> list:
+    B = _cfg("brief")
+    out = []
+    for pat in B["confidence_patterns"]:
+        for m in re.finditer(pat, str(text or "")):
+            c = B["confidence_canonical"].get(m.group(1).lower())
+            if c and c not in out:
+                out.append(c)
+    return out
+
+
+def _content_words(text) -> set:
+    B = _cfg("brief")
+    stop = {str(w).lower() for w in B["stopwords"]} | {str(w).lower() for w in B["negators"]}
+    for phrase in list(B["likelihood_canonical"]) + list(B["confidence_canonical"]):
+        stop |= set(_WORD_RE.findall(str(phrase).lower()))
+    return {w for w in _WORD_RE.findall(_plain(text).lower())
+            if len(w) >= int(B["min_word_len"]) and w not in stop}
+
+
+def _kj_row(num, text, conf_cell, lik_cell, line, lines) -> dict:
+    B = _cfg("brief")
+    liks = _likelihoods(lik_cell) or _likelihoods(text) or _likelihoods(conf_cell)
+    plain = [x for x in liks if not x["negated"]]
+    conf = _confidences(text + " " + conf_cell)
+    if not conf and conf_cell:
+        bare = _find_terms(conf_cell, list(B["confidence_canonical"]))
+        conf = [B["confidence_canonical"][bare[0][2]]] if bare else []
+    return {"n": num, "text": _plain(text), "line": line, "lines": set(lines),
+            "likelihood": plain[0]["canon"] if plain else "",
+            "polarity": (plain or liks)[0]["polarity"] if liks else 0,
+            "confidence": conf[0] if conf else "", "words": _content_words(text)}
+
+
+def key_judgments(md) -> list:
+    """The Key judgments of a report or brief: rows of a table whose header names a key-judgment column
+    (references lint.brief key_judgment_headers), else the numbered items under a heading that does.
+    Each: {n, text, likelihood (canonical ICD-203 term or ''), polarity, confidence, line}."""
+    heads = [str(h).lower() for h in _cfg("brief")["key_judgment_headers"]]
+    lines = _body_lines(md)
+    out = []
+    for t in _tables(lines):
+        hdr = [_plain(c).lower() for c in t["header"]]
+        jcol = next((i for i, c in enumerate(hdr) if any(h in c for h in heads)), None)
+        if jcol is None:
+            continue
+        ccol = next((i for i, c in enumerate(hdr) if "confidence" in c or "độ tin cậy" in c), None)
+        lcol = next((i for i, c in enumerate(hdr) if any(w in c for w in ("likelihood", "probability", "khả năng"))), None)
+        ncol = next((i for i, c in enumerate(hdr) if c.strip() in ("#", "n", "no", "no.", "kj", "stt")), None)
+        for idx, (n, cells) in enumerate(t["rows"], 1):
+            def cell(i):
+                return cells[i] if i is not None and i < len(cells) else ""
+            num = int(_digits(cell(ncol))) if _digits(cell(ncol)) else idx
+            out.append(_kj_row(num, cell(jcol), cell(ccol), cell(lcol), n, t["lines"]))
+    if out:
+        return out
+    level, item = None, None
+    for n, ln in lines:
+        h = _HEADING_RE.match(ln)
+        if h:
+            if level is not None and len(h.group(1)) <= level:
+                level = None
+            if any(x in h.group(2).lower() for x in heads):
+                level = len(h.group(1))
+            continue
+        if level is None:
+            continue
+        m = re.match(r"^\s*(\d{1,2})[.)]\s+(.*)", ln)
+        if m:
+            item = [int(m.group(1)), m.group(2), n, {n}]
+            out.append(item)
+        elif item is not None and ln.strip():
+            item[1] += " " + ln.strip()
+            item[3].add(n)
+    return [_kj_row(num, text, "", "", n, lns) for num, text, n, lns in out]
+
+
+def _match_kj(plain, kjs, min_overlap):
+    B = _cfg("brief")
+    ref = re.search(B["judgment_ref_pattern"], plain)
+    if ref:
+        hit = next((k for k in kjs if k["n"] == int(ref.group(1))), None)
+        if hit:
+            return hit
+    words = _content_words(plain)
+    best, score = None, 0.0
+    for k in kjs:
+        shared = words & k["words"]
+        if len(shared) < int(B["restate_min_shared"]):
+            continue
+        ov = len(shared) / min(len(words), len(k["words"]))
+        if ov > score:
+            best, score = k, ov
+    return best if best is not None and score >= float(min_overlap) else None
+
+
+def _candidates(sections) -> list:
+    s = sections if isinstance(sections, dict) else {}
+    return [r for r in (s.get("candidates") or []) if isinstance(r, dict) and r.get("named") is not True]
+
+
+def _candidate_probes(cand) -> list:
+    """[(kind, matcher(text) -> bool)] for one below-bar candidate's name and identifiers."""
+    probes = []
+    tokens = _WORD_RE.findall(str(cand.get("name") or ""))
+    if tokens:
+        sep = r"[\s,.]+"
+        rx = [re.compile(r"(?<![^\W_])" + sep.join(map(re.escape, order)) + r"(?![^\W_])", re.I)
+              for order in ([tokens, tokens[::-1]] if len(tokens) > 1 else [tokens])]
+        probes.append(("name", lambda t, rx=rx: any(r.search(t) for r in rx)))
+    keep = int(_cfg("candidates")["phone_match_digits"])
+    for v in cand.get("identifiers") or []:
+        v = str(v or "").strip()
+        if not v:
+            continue
+        if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
+            probes.append(("e-mail", lambda t, v=v.lower(): v in t.lower()))
+        elif _phone_like(v):
+            d = _digits(v)
+
+            def phone(t, d=d):
+                for m in _PHONE_TXT_RE.finditer(t):
+                    x = _digits(m.group(0))
+                    k = min(keep, len(d), len(x))
+                    if len(x) >= int(LINT["min_phone_digits"]) and x[-k:] == d[-k:]:
+                        return True
+                return False
+            probes.append(("phone", phone))
+        elif len(v) >= 6:
+            flat = re.sub(r"[\W_]+", " ", v.lower()).strip()
+            probes.append(("address or identifier",
+                           lambda t, flat=flat: flat in re.sub(r"[\W_]+", " ", t.lower())))
+    return probes
+
+
+def _lint_candidates(s: dict) -> list:
+    """(h) a person held below the naming bar (report block `candidates`, named false) whose name or
+    identifier is recorded on an identity-card / role row — the card would print it. The warning
+    names the candidate id and the row, never the value."""
+    fields = set(_cfg("candidates")["identifier_fields"])
+    warns = []
+    for cand in _candidates(s):
+        probes = _candidate_probes(cand)
+        for r in s.get("subject_profile") or []:
+            if isinstance(r, dict) and str(r.get("field")) in fields:
+                for kind, hit in probes:
+                    if hit(str(r.get("value") or "")):
+                        warns.append(f"Unnamed candidate {cand.get('id')} is held below the naming bar, but its "
+                                     f"{kind} is recorded as identity row {r.get('entity') or 'subject'}/"
+                                     f"{r.get('field')} — the identity card would print it; keep it on the "
+                                     "candidates row only.")
+        for r in s.get("roles") or []:
+            if isinstance(r, dict) and any(kind == "name" and hit(str(r.get("entity") or "")) for kind, hit in probes):
+                warns.append(f"Unnamed candidate {cand.get('id')} is held below the naming bar, but a roles row "
+                             "names them as its entity — describe them by role instead.")
+    return warns
+
+
+def _norm_label(v) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", _plain(v).lower())).strip()
+
+
+def _lint_grading_key(lines) -> list:
+    """(d) grading-key text: Admiralty labels and ICD-203 bands must be the canonical ones."""
+    G = _cfg("grading_key")
+    B = _cfg("brief")
+    scales = {**{str(k): v for k, v in (G.get("reliability") or {}).items() if not str(k).startswith("_")},
+              **{str(k): v for k, v in (G.get("credibility") or {}).items() if not str(k).startswith("_")}}
+    warns, seen = [], set()
+
+    def check(code, label, n):
+        accepted = scales.get(code)
+        lab = _norm_label(label)
+        if accepted and lab and not any(lab.startswith(_norm_label(a)) for a in accepted) and (code, lab) not in seen:
+            seen.add((code, lab))
+            warns.append(f"Grading key (line {n}): {code} is labelled {_plain(label)!r} — the canonical "
+                         f"Admiralty label for {code} is {str(accepted[0])[:1].upper() + str(accepted[0])[1:]!r}.")
+
+    if scales:
+        for t in _tables(lines):
+            hdr = " ".join(t["header"]).lower()
+            if str(G["reliability_header"]).lower() in hdr or str(G["credibility_header"]).lower() in hdr:
+                for n, cells in t["rows"]:
+                    for i in range(len(cells) - 1):
+                        code = cells[i].strip("*_ ")
+                        if code in scales and cells[i + 1].strip():
+                            check(code, cells[i + 1], n)
+        in_key = False
+        for n, ln in lines:
+            h = _HEADING_RE.match(ln)
+            if h:
+                in_key = bool(re.search(G["key_heading_pattern"], h.group(2)))
+                continue
+            m = re.match(r"^\s*(?:[-*+•]\s*)?[*_]*\(?([A-F]|[1-6])\)?[*_]*\s*(?:[:=]|[-–—])\s*(.+)$", ln)
+            if in_key and m and not ln.lstrip().startswith("|"):
+                check(m.group(1), m.group(2), n)
+    bands = {k: v for k, v in (G.get("bands") or {}).items() if not str(k).startswith("_")}
+    canon = B["likelihood_canonical"]
+    for n, ln in lines:
+        for _s, e, phrase in _find_terms(ln, [k for k in canon if not str(k).startswith("_")]):
+            m = re.match(r"[\s*_]*\(?\s*(\d{1,3})\s*%?\s*(?:[-–—]|to)\s*(\d{1,3})\s*%?", ln[e:e + 30])
+            band = bands.get(canon[phrase])
+            if m and band and [int(m.group(1)), int(m.group(2))] != [int(x) for x in band]:
+                warns.append(f"Grading key (line {n}): {phrase!r} is given as {int(m.group(1))}-{int(m.group(2))}% "
+                             f"— the ICD-203 band for {canon[phrase]!r} is {band[0]}-{band[1]}%.")
+    return warns
+
+
+def lint_brief(brief_md, report_md=None, sections=None) -> list:
+    """Consistency warnings for a client brief (leadership / executive brief) — or a house report run
+    against itself — never blocks:
+
+      (a) a sentence that restates a Key judgment (named 'KJ 2' / 'judgment 2', or overlapping its
+          wording) with a different ICD-203 likelihood term or confidence level; a bottom-line /
+          assessment sentence whose polarity contradicts the judgment it matches;
+      (b) a person held below the naming bar (sections `candidates`, named false) identified by name,
+          phone, e-mail or postal address anywhere in the deliverable;
+      (c) a sentence asserting a source ('appears in', 'according to', 'commit metadata') with no link,
+          citation or source-class wording — or pointing at a source 'above' it does not carry;
+      (d) a grading key whose Admiralty labels or ICD-203 bands differ from the canonical ones.
+
+    Key judgments come from `report_md` (else the brief itself). `sections` = report_sections.load()."""
+    B = _cfg("brief")
+    warns = []
+    same = report_md is None
+    kjs = key_judgments(brief_md if same else report_md)
+    lines = _body_lines(brief_md)
+    skip = set().union(*(k["lines"] for k in kjs)) if same and kjs else set()
+    if not kjs:
+        warns.append(f"No Key judgments table found in the {'brief' if same else 'report'} — likelihood and "
+                     "confidence restatements were not checked.")
+    markers = [str(x).lower() for x in B["bottom_line_markers"]]
+    terms = [str(t).lower() for t in B["source_class_terms"]] + [str(v).lower() for v in SOURCE_CLASSES.values()
+                                                                 if isinstance(v, str)]
+    gloss_heads = [str(g).lower() for g in _cfg("prose")["glossary_headings"]]
+    for u in _units(lines, skip=skip):
+        if any(g in u["heading"].lower() for g in gloss_heads):     # term definitions, not claims
+            continue
+        liks = _likelihoods(u["plain"])
+        confs = _confidences(u["plain"])
+        if kjs and (liks or confs) and len(liks) <= 2:          # 3+ terms = a scale / definition line
+            bottom = any(m in u["plain"].lower()[:40] or m in u["heading"].lower() for m in markers)
+            k = _match_kj(u["plain"], kjs, B["polarity_min_overlap"] if bottom else B["restate_min_overlap"])
+            if k is not None:
+                stated = {x["canon"] for x in liks if not x["negated"]}
+                where = f"line {u['line']}"
+                if len(stated) == 1 and k["likelihood"] and stated != {k["likelihood"]}:
+                    said = next(iter(stated))
+                    pol = int(B["likelihood_polarity"].get(said, 0))
+                    verdict = ("inverts it" if pol * k["polarity"] < 0 else "restate the report's term")
+                    warns.append(f"Likelihood mismatch ({where}): the brief says {said!r} for key judgment "
+                                 f"{k['n']}, which the report grades {k['likelihood']!r} — {verdict}.")
+                elif k["polarity"] and any(x["polarity"] * k["polarity"] < 0 for x in liks):
+                    warns.append(f"Polarity contradiction ({where}): this {'bottom line' if bottom else 'sentence'} "
+                                 f"reads the opposite way to key judgment {k['n']} "
+                                 f"({k['likelihood'] or 'its stated likelihood'}).")
+                if len(confs) == 1 and k["confidence"] and confs[0] != k["confidence"]:
+                    warns.append(f"Confidence mismatch ({where}): the brief states {confs[0]} confidence for key "
+                                 f"judgment {k['n']}, which the report holds at {k['confidence']} confidence.")
+        trig = next((m for p in B["source_assertion_patterns"] for m in [re.search(p, u["raw"])] if m), None)
+        if trig and not any(re.search(p, u["raw"]) for p in B["citation_patterns"]):
+            low = u["plain"].lower()
+            deictic = any(re.search(p, u["plain"]) for p in B["deictic_patterns"])
+            if deictic or not any(t and t in low for t in terms):
+                warns.append(f"Unsourced assertion (line {u['line']}): {trig.group(0)!r} "
+                             + ("points at a source elsewhere in the document and carries no link or citation — "
+                                "cite the source itself." if deictic else
+                                "carries no link, citation or source class — cite the record or name its source class."))
+    full = str(brief_md or "").splitlines()
+    for cand in _candidates(sections):
+        for kind, hit in _candidate_probes(cand):
+            n = next((i for i, ln in enumerate(full, 1) if hit(ln)), None)
+            if n:
+                warns.append(f"Unnamed candidate {cand.get('id')} is held below the naming bar but is identified "
+                             f"by {kind} on line {n} — describe them by role only "
+                             f"({str(cand.get('described_as') or 'a candidate')!r}); names and identifiers stay "
+                             "in the case notes.")
+    warns += _lint_grading_key(lines)
+    return warns
+
+
+def lint_prose(md, lang=None) -> list:
+    """House-style warnings over a rendered house-report markdown (never blocks): a graded table
+    without a Source column, or whose Source cells carry neither a link nor a no-public-copy marker;
+    sentences over the per-language word limit; an abbreviation not spelled out at first use and not
+    in the glossary; a sentence starting with a number word; a middle dot used as a separator; a
+    handling / classification label in the body. Em / en dashes are not checked here — the house
+    composer rewrites them (cti_text_normalize.normalize_dashes)."""
+    P = _cfg("prose")
+    lang = str(lang or _frontmatter(md).get("lang") or "en").strip().lower()
+    cap = int(P["max_listed"])
+    lines = _body_lines(md)
+    warns = []
+
+    def listed(items):
+        return ", ".join(items[:cap]) + (f" and {len(items) - cap} more" if len(items) > cap else "")
+
+    # graded tables: a Source column, and a link (or no-public-copy marker) in every Source cell
+    exempt = [re.compile(p) for p in P["graded_table_exempt_headers"]]
+    markers = [str(m).lower() for m in P["no_copy_markers"]]
+    tables = _tables(lines)
+    for t in tables:
+        hdr = t["header"]
+        if not any(re.search(P["grade_column_pattern"], c) for c in hdr) or any(e.search(" | ".join(hdr)) for e in exempt):
+            continue
+        src = [i for i, c in enumerate(hdr) if re.search(P["source_column_pattern"], c)]
+        if not src:
+            warns.append(f"Graded table without a Source column (line {t['line']}: {' | '.join(hdr)[:90]}) — every "
+                         "graded result needs the link to its source.")
+            continue
+        cols = src + [i for i, c in enumerate(hdr) if re.search(P["link_column_pattern"], c)]
+        bad = [str(n) for n, cells in t["rows"]
+               if not any(i < len(cells) and (re.search(r"https?://|\]\(|\[\d{1,3}\]", cells[i])
+                                              or any(m in cells[i].lower() for m in markers)) for i in cols)]
+        if bad:
+            warns.append(f"Graded table at line {t['line']}: {len(bad)} of {len(t['rows'])} row(s) give a source with "
+                         "neither a link nor a '(no public copy)' marker (lines " + listed(bad) + ").")
+    units = _units(lines, tables=False)
+    # sentence length
+    limits = P["max_sentence_words"] if isinstance(P["max_sentence_words"], dict) else {"en": P["max_sentence_words"]}
+    limit = int(limits.get(lang) or limits.get("en") or 40)
+    long_ = [f"line {u['line']} ({len(u['plain'].split())} words)" for u in units if len(u["plain"].split()) > limit]
+    if long_:
+        warns.append(f"{len(long_)} sentence(s) longer than {limit} words — split them: " + listed(long_) + ".")
+    # number word at a sentence start
+    nums = {str(w).lower() for w in (P["number_words"] or {}).get(lang) or []}
+    starts = []
+    for u in units:
+        w = _WORD_RE.match(u["plain"].lstrip("\"'“‘(*_ "))
+        if w and w.group(0).lower() in nums:
+            starts.append(f"line {u['line']} ({w.group(0)})")
+    if starts:
+        warns.append("Sentence starts with a number word — rephrase so the number is written in digits mid-sentence: "
+                     + listed(starts) + ".")
+    # separators
+    for ch, name in (P["separator_chars"] or {}).items():
+        if str(ch).startswith("_"):
+            continue
+        hits = [str(n) for n, ln in lines if ch in _CODE_SPAN_RE.sub("", ln)]
+        if hits:
+            warns.append(f"{name.capitalize()} ({ch}) used as a separator on {len(hits)} line(s) — use a comma, colon, "
+                         "parentheses or separate fields (lines " + listed(hits) + ").")
+    # handling / classification labels in the body
+    for pat in P["handling_label_patterns"]:
+        hits = [(n, m.group(0)) for n, ln in lines for m in [re.search(pat, _CODE_SPAN_RE.sub("", ln))] if m]
+        if hits:
+            warns.append(f"Handling label {hits[0][1].strip()!r} in the report body ({len(hits)} line(s), first line "
+                         f"{hits[0][0]}) — the handling caveat belongs on the cover (frontmatter `classification`) only.")
+    # abbreviations: spelled out at first use, or in the glossary
+    if P["abbreviation_pattern"]:
+        abbr = re.compile(P["abbreviation_pattern"])
+        known = {str(x).upper() for x in P["abbreviations_known"]}
+        gloss_heads = [str(g).lower() for g in P["glossary_headings"]]
+        header_lines = {t["line"] for t in tables}
+        gloss, first, in_gloss = set(), {}, False
+        for n, ln in lines:
+            h = _HEADING_RE.match(ln)
+            if h:
+                in_gloss = any(g in h.group(2).lower() for g in gloss_heads)
+                continue
+            text = _BARE_URL_RE.sub(" ", _CODE_SPAN_RE.sub(" ", re.sub(r"\]\([^)]*\)", "]", ln)))
+            if in_gloss:
+                gloss |= {m.group(1) for m in abbr.finditer(text)}
+                continue
+            words = _WORD_RE.findall(text)
+            if n in header_lines or _TABLE_SEP_RE.match(ln) or \
+                    (len(words) >= 3 and sum(w.isupper() for w in words) / len(words) > 0.6):
+                continue
+            for m in abbr.finditer(text):
+                tok = m.group(1)
+                if tok in first or tok in known or re.fullmatch(r"[IVXLCDM]+", tok):
+                    continue
+                before, after = text[:m.start()], text[m.end():]
+                defined = bool((re.search(r"[^\W\d_]{2,}[\s-]+[^\W\d_]{2,}\s*\($", before) and re.match(r"s?\s*\)", after))
+                               or re.match(r"s?\s*\(\s*[^\W\d_]{2,}[\s-]+[^\W\d_]{2,}[^)]*\)", after))
+                first[tok] = (n, defined)
+        undefined = [f"{tok} (line {n})" for tok, (n, d) in first.items() if not d and tok not in gloss]
+        if undefined:
+            warns.append(f"{len(undefined)} abbreviation(s) not spelled out at first use and not in the glossary: "
+                         + listed(undefined) + ".")
+    return warns
+
+
 # --------------------------------------------------------------------------- sources checked
 def _read_jsonl(path):
     rows = []
@@ -979,7 +1588,43 @@ def main(argv=None):
                       ("lint", "QA warnings over the merged sections (warn only)")):
         p = sub.add_parser(name, help=hlp)
         p.add_argument("case", help="case id under cases/ or a case dir path")
+    p = sub.add_parser("lint-brief", help="a client brief vs the report's key judgments, unnamed candidates, "
+                                          "source assertions and the grading key (warn only)")
+    p.add_argument("brief", help="the brief markdown")
+    p.add_argument("--report", help="the full report markdown it was derived from (default: the brief's own "
+                                    "Key judgments)")
+    p.add_argument("--case", help="case id or dir: its candidates held below the naming bar are checked")
+    p = sub.add_parser("lint-prose", help="house-style prose checks over a rendered report markdown (warn only)")
+    p.add_argument("markdown", help="the report markdown")
+    p.add_argument("--lang", help="language of the sentence-length limit (default: frontmatter lang, else en)")
     a = ap.parse_args(argv)
+    if a.cmd in ("lint-brief", "lint-prose"):
+        paths = [a.brief, a.report] if a.cmd == "lint-brief" else [a.markdown]
+        texts = []
+        for path in paths:
+            if path is None:
+                texts.append(None)
+                continue
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    texts.append(fh.read())
+            except OSError as exc:
+                print(json.dumps({"error": f"cannot read {path}: {exc}"}))
+                return 1
+        if a.cmd == "lint-prose":
+            print(json.dumps({"markdown": a.markdown, "warnings": lint_prose(texts[0], a.lang)},
+                             indent=2, ensure_ascii=False))
+            return 0
+        sections = None
+        if a.case:
+            cdir = _case_dir(a.case)
+            if not os.path.isdir(cdir):
+                print(json.dumps({"error": f"case directory not found: {cdir}"}))
+                return 1
+            sections = load(cdir)
+        print(json.dumps({"brief": a.brief, "report": a.report, "case": a.case,
+                          "warnings": lint_brief(texts[0], texts[1], sections)}, indent=2, ensure_ascii=False))
+        return 0
     cdir = _case_dir(a.case)
     if not os.path.isdir(cdir):
         print(json.dumps({"error": f"case directory not found: {cdir}"}))

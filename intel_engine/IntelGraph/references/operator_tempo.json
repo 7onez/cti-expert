@@ -46,6 +46,7 @@
     "entries": {
       "registration": {"include": true, "reason": "registrar-stamped purchase moment; drop-catch and bulk-API registrations are automated (confounder)"},
       "cert": {"include": "issuer_check", "reason": "issuance time is operator-chosen only for a manually ordered certificate"},
+      "cert_manual_reissue": {"include": true, "reason": "a managed certificate replaced away from its automatic renewal lead — the replacement moment is a person's action (cert_renewal_cycles)"},
       "whois_updated": {"include": false, "reason": "registrar/registry-side update (renewal, EPP status, transfer) — system-stamped"},
       "expired": {"include": false, "reason": "term end computed from the creation date, not an action"},
       "registrant_era": {"include": false, "reason": "WHOIS-history observation window — first/last seen, not acted"},
@@ -57,6 +58,15 @@
       "urlscan_scan": {"include": false, "reason": "third-party scan submission time"},
       "content_updated": {"include": false, "reason": "page self-declared date — CMS/server-generated and forgeable"},
       "collection": {"include": false, "reason": "our own collection time"}
+    }
+  },
+  "cert_renewal_cycles": {
+    "_comment": "case_timeline.cert_reissue_events: the AUTOMATIC renewal lead of managed issuers, keyed by a case-insensitive substring of the certificate issuer. A certificate replaced while its predecessor was still valid, at a lead (days before the predecessor's expiry) outside `lead_days` — and outside `lead_fraction` of the predecessor's lifetime where given, for clients that renew at a fixed share such as one third — was replaced by hand: a `cert_manual_reissue` timeline event (tempo / activity hour), corroborate only, never attribution. AWS Certificate Manager starts managed renewal about 60 days before expiry; ACME clients (certbot, lego, acme.sh, Caddy) renew about 30 days before expiry or at one third of the lifetime. Issuer vocabulary and windows only, never case data (RULE 1).",
+    "entries": {
+      "amazon": {"label": "AWS Certificate Manager", "lead_days": [45, 62]},
+      "let's encrypt": {"label": "Let's Encrypt (ACME client)", "lead_days": [20, 35], "lead_fraction": [0.25, 0.4]},
+      "zerossl": {"label": "ZeroSSL (ACME client)", "lead_days": [20, 35], "lead_fraction": [0.25, 0.4]},
+      "google trust services": {"label": "Google Trust Services (managed / ACME)", "lead_days": [20, 35], "lead_fraction": [0.25, 0.4]}
     }
   },
   "automated_cert_issuers": {

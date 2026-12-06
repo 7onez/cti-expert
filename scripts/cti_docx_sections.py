@@ -484,11 +484,13 @@ def add_counting_rules(doc: Document, data: dict) -> None:
 
 
 def add_analysis_sections(doc: Document, data: dict, base=None) -> None:
-    """Roles, supplier card map, Incident timeline, ATT&CK mapping, Scenarios — in house-report order."""
+    """Roles, supplier card map, Incident timeline, ATT&CK mapping, Exposed services and false alarms,
+    Scenarios — in house-report order."""
     add_house_section(doc, data, "roles", RS.ROLES_NOTE)
     add_figures(doc, data, "card_maps", ("suppliers",), base)
     add_house_section(doc, data, "incident_timeline")
     add_house_section(doc, data, "attack_mapping")
+    add_house_section(doc, data, "exposed_services")
     add_house_section(doc, data, "scenarios")
 
 
@@ -544,11 +546,13 @@ _HOUSE_PARTS = [
     _figure("card_maps", "suppliers"),
     ("incidenttimeline", "incident_timeline", _section("incident_timeline")),
     ("attck", "attack_mapping", _section("attack_mapping")),
+    ("exposedservicesandfalsealarms", "exposed_services", _section("exposed_services")),
     ("scenarios", "scenarios", _section("scenarios")),
     ("recommendations", "roadmap",
      lambda d, x, b: bool(RS.roadmap_groups(x)) and (add_recommendations(d, x) or True)),
     ("usernamestoreserve", "usernames_to_reserve", _section("usernames_to_reserve")),
     ("openquestions", "open_questions", _section("open_questions")),
+    ("missingevidence", "missing_evidence", _section("missing_evidence")),
     ("qawarnings", "qa_warnings", lambda d, x, b: add_qa_warnings(d, x)),
     ("sourceschecked", "sources_checked", _section("sources_checked", RS.SOURCES_CHECKED_NOTE)),
     ("checkednothingfound", "negative_checks", lambda d, x, b: add_nothing_found(d, x)),
@@ -572,18 +576,17 @@ def add_missing_house_sections(doc: Document, data: dict, base=None) -> list:
 
 
 def add_intelligence_gaps(doc: Document, data: dict) -> None:
-    """Open Questions table when structured rows exist; otherwise the flat gap bullets."""
-    if add_house_section(doc, data, "open_questions"):
-        return
-    gaps = data.get("intelligence_gaps", [])
-    if not gaps:
-        return
-
-    doc.add_heading("Intelligence Gaps", level=1)
-    for gap in gaps:
-        p = doc.add_paragraph(style="List Bullet")
-        run = p.add_run(gap)
-        run.font.size = Pt(10)
+    """Open Questions table when structured rows exist, otherwise the flat gap bullets; then the
+    Missing Evidence table (the records that would raise or settle a judgment) when imported."""
+    if not add_house_section(doc, data, "open_questions"):
+        gaps = data.get("intelligence_gaps", [])
+        if gaps:
+            doc.add_heading("Intelligence Gaps", level=1)
+            for gap in gaps:
+                p = doc.add_paragraph(style="List Bullet")
+                run = p.add_run(gap)
+                run.font.size = Pt(10)
+    add_house_section(doc, data, "missing_evidence")
 
 
 def add_recommendations(doc: Document, data: dict) -> None:

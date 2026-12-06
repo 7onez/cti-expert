@@ -114,7 +114,8 @@ def domain_profiles_md(c: dict, load_json, escape) -> str:
                 distinct.append(f"{kind} `{i}`")
         rows = [f"### {h} {{.unnumbered .unlisted}}", "", "| Field | Value |", "|:----------|:----------------------------------|",
                 f"| Status | {escape(live)} |",
-                f"| Registrar · created | {escape(w.get('registrar') or '—')} · {(w.get('created') or '—')[:10]} |",
+                f"| Registrar | {escape(w.get('registrar') or '—')} |",
+                f"| Created | {(w.get('created') or '—')[:10]} |",
                 f"| Expires | {(w.get('expires') or '—')[:10]} |",
                 f"| Registrant (WHOIS) | {escape(reg)} |",
                 f"| Nameservers | {escape(', '.join(w.get('name_servers') or []) or '—')} |",

@@ -46,6 +46,13 @@ This module turns them into house markdown blocks that house_report.compose() pl
                       report_sections.attack_coverage, cross-referencing attack_mapping), Hunt
                       hypotheses, Priority telemetry. Structure adapted from [PK Packt ACTIH
                       companion repo, 2026, chapter-03 threat-profile deliverable] (MIT).
+  exposed_services    Infrastructure and lifecycle "Exposed services and false alarms": every scanner /
+                      scan-index warning with its resolution (confirmed · false alarm + reason · another
+                      tenant's record + reason), the flagging source and the settling evidence [n]
+  missing_evidence    Gaps and limitations "Missing evidence": per judgment below high confidence, the
+                      record that would raise or settle it and where it is held
+  candidates          never rendered — a person below the naming bar stays in the case notes; the
+                      block only feeds report_sections' candidate lint
 
 An absent or empty section renders as "" — never a placeholder, never an invented row. Every
 cell passes through the composer's own `scrub` (Rule 12 + third-party masking) and `esc`; URLs
@@ -502,13 +509,14 @@ def threat_events(rows, C) -> str:
     L = ["## Events that raise the threat", "",
          "Dated events in the coming period that attract attackers, protesters or opportunistic fraud "
          "towards the subject — plan monitoring and staffing around them.", "",
-         "| Dates | Event | Location | Why it raises the risk | Local legal notes | Grade |",
-         "|:------|:--------------|:------|:--------------------|:------------|:-:|"]
+         "| Dates | Event | Location | Why it raises the risk | Local legal notes | Source | Grade |",
+         "|:------|:--------------|:------|:--------------------|:------------|:--------|:-:|"]
     for r in sorted(rows, key=lambda r: (str(r.get("start") or ""), str(r.get("event") or ""))):
         s, e = str(r.get("start") or "")[:10], str(r.get("end") or "")[:10]
         when = f"{s} – {e}" if e and e != s else s
         L.append(f"| {C.text(when)} | {C.text(r.get('event'))} | {C.text(r.get('location'))} | "
-                 f"{C.text(r.get('why_it_raises_risk'))} | {C.text(r.get('local_legal_notes'))} | {r.get('grade') or '—'} |")
+                 f"{C.text(r.get('why_it_raises_risk'))} | {C.text(r.get('local_legal_notes'))} | "
+                 f"{C.refs(r.get('sources'))} | {r.get('grade') or '—'} |")
     return "\n".join(L)
 
 
@@ -580,6 +588,53 @@ def qa_warnings(warns, C) -> str:
     L = [f"{len(warns)} quality check(s) flagged the analyst sections of this report. They do not change "
          "any finding; each is a point to verify before the report is relied on.", ""]
     L += [f"- {C.text(w)}" for w in warns]
+    return "\n".join(L)
+
+
+RESOLUTION_LABEL = {"confirmed": "Confirmed", "false_alarm": "False alarm",
+                    "other_tenant": "Another tenant's record"}
+EFFECT_LABEL = {"raise": "raise confidence", "settle": "settle the question"}
+
+
+def exposed_services(rows, C) -> str:
+    """Infrastructure: every scanner warning with how it was resolved; the Source column carries the
+    settling evidence (cited [n] by the composer) or '(no public copy)'."""
+    rows = [r for r in (rows or []) if isinstance(r, dict)]
+    if not rows:
+        return ""
+    graded = any(r.get("grade") for r in rows)
+    tally = {k: sum(1 for r in rows if r.get("resolution") == k) for k in RESOLUTION_LABEL}
+    L = ["## Exposed services and false alarms", "",
+         f"Every warning a scanner or scan index raised for this case's hosts, with how it was resolved: "
+         f"{len(rows)} warning(s), {tally['confirmed']} confirmed, {tally['false_alarm']} false alarm(s), "
+         f"{tally['other_tenant']} belonging to another tenant of a shared address. A warning listed here "
+         "is not an attribution.", "",
+         "| Host | Port / service | Warning | Flagged by | Resolution | Reason | Source |" + (" Grade |" if graded else ""),
+         "|:------|:----|:------------|:--------|:--------|:------------|:--------|" + (":--:|" if graded else "")]
+    for r in rows:
+        port = " / ".join(str(x) for x in (r.get("port"), r.get("service")) if x not in (None, ""))
+        src = C.refs(r.get("evidence")) if r.get("evidence") else "(no public copy)"
+        L.append(f"| {C.code(r.get('host'))} | {C.text(port)} | {C.text(r.get('warning'))} | "
+                 f"{C.text(r.get('source'))} | **{RESOLUTION_LABEL.get(r.get('resolution'), C.text(r.get('resolution')))}** | "
+                 f"{C.text(r.get('reason'))} | {src} |" + (f" {C.text(r.get('grade'))} |" if graded else ""))
+    return "\n".join(L)
+
+
+def missing_evidence(rows, C) -> str:
+    """Gaps: the specific record that would raise or settle each medium / low-confidence judgment."""
+    rows = [r for r in (rows or []) if isinstance(r, dict)]
+    if not rows:
+        return ""
+    access = any(r.get("access") for r in rows)
+    L = ["## Missing evidence", "",
+         "The specific records that would raise or settle each judgment held below high confidence, and "
+         "where each record is held.", "",
+         "| Judgment | Confidence now | Record that would decide it | Would | Held by |" + (" How to obtain |" if access else ""),
+         "|:------------|:----|:----------------|:--------|:------------|" + (":------------|" if access else "")]
+    for r in rows:
+        L.append(f"| {C.text(r.get('judgment'))} | {C.text(r.get('confidence'))} | {C.text(r.get('record'))} | "
+                 f"{EFFECT_LABEL.get(r.get('effect'), C.text(r.get('effect')))} | {C.text(r.get('held_by'))} |"
+                 + (f" {C.text(r.get('access'))} |" if access else ""))
     return "\n".join(L)
 
 
@@ -767,4 +822,6 @@ def render(sections: dict, sources: list, scrub, esc, cited, show_sensitive: boo
         "usernames_to_reserve": usernames_to_reserve(s.get("usernames_to_reserve"), C),
         "nothing_found": nothing_found(sources, s.get("negative_checks"), C),
         "actor_profile": actor_profile(s, C),
+        "exposed_services": exposed_services(s.get("exposed_services"), C),
+        "missing_evidence": missing_evidence(s.get("missing_evidence"), C),
     }

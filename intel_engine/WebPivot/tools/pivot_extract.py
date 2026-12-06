@@ -257,6 +257,13 @@ def main():
                          "through a DIFFERENT exit on a proxy-side failure (references/"
                          "fetch_profile.json -> hostile_exit_retry), then reads the archives only. "
                          "Never direct: with no exit there is no live fetch at all.")
+    ap.add_argument("--no-live", action="store_true",
+                    help="ARCHIVE-ONLY: never contact the target host, through a proxy or direct — "
+                         "no live fetch or render, no crawl, no asset/document/favicon download from "
+                         "it, no TLS/HTTP probe, no raw-evidence capture, and no Save-Page-Now / "
+                         "urlscan submission (--submit / --archive-missing submit are skipped). The "
+                         "page comes from a Wayback capture or a stored urlscan DOM; CT, passive DNS, "
+                         "WHOIS/RDAP and scan-corpus enrichment still run (they ask third parties).")
     ap.add_argument("--crawl", nargs="?", type=int, const=10, default=None, metavar="MAXPAGES",
                     help="also crawl the site's navigation/tabs/panels (same registrable domain) "
                          "and merge their artifacts. Bare flag → up to 10 pages; give a number to change.")
@@ -644,15 +651,17 @@ def main():
         # no failover), and None (direct) is never on the list. A proxy-side failure rotates ONCE
         # to a different exit; an origin answer stops the walk (another exit = another hit).
         live_exits = [seed_proxy]
-        if args.hostile:
-            _exits = hostile_exits(proxy_pool)
+        if args.hostile or args.no_live:
+            # --no-live is the hostile path with NO exit at all: nothing below reaches the target.
+            _exits = [] if args.no_live else hostile_exits(proxy_pool)
             live_exits = _exits[:1 + HOSTILE_EXIT_RETRIES]
             hostile_fetch = {"attempts": [], "direct": "never"}
             if not live_exits:
                 # Fail CLOSED for everything after this point too (favicon / asset fetches of a
                 # recovered DOM): a proxy address nothing listens on, never None, which is direct.
                 seed_proxy = FAIL_CLOSED_PROXY
-                live_error = "no proxy exit available (direct fetch of a hostile host refused)"
+                live_error = ("live fetch not attempted (--no-live: archive-only run)" if args.no_live
+                              else "no proxy exit available (direct fetch of a hostile host refused)")
                 print(f"[!] {live_error}; reading the archives only", file=sys.stderr)
         for _attempt, _exit in enumerate(live_exits):
             if args.hostile:
@@ -879,6 +888,11 @@ def main():
                 if _breaker:
                     print(f"[!] {_breaker}", file=sys.stderr)
                     wb_submitted = {"skipped": _breaker, "skipped_kind": "breaker"}
+                elif args.no_live:
+                    # Save-Page-Now makes archive.org fetch the target on our behalf and publishes it.
+                    print("[=] not in Wayback — Save-Page-Now skipped (--no-live)", file=sys.stderr)
+                    wb_submitted = {"skipped": "--no-live: Save-Page-Now would fetch the target",
+                                    "skipped_kind": "policy"}
                 else:
                     print("[*] not in Wayback — submitting to Save-Page-Now …", file=sys.stderr)
                     wb_submitted = wayback_save(src, ua=seed_ua)
@@ -1050,13 +1064,16 @@ def main():
         # "collected live". `meta.source` stays the source URL; `content_source` says where the DOM
         # came from (live | archive | none).
         _att = hostile_fetch["attempts"]
+        if args.no_live:
+            result["meta"]["no_live"] = True
         if not live_error:
             result["meta"]["live_fetch"] = ("ok" if len(_att) < 2 else
                                            f"ok (exit rotated after: {_att[0]['result']})")
             result["meta"]["content_source"] = "live"
         else:
-            _fails = "; ".join(f"{a['exit']}: {a['result']}" for a in _att) or live_error
-            result["meta"]["live_fetch"] = f"failed ({_fails})"
+            result["meta"]["live_fetch"] = (
+                "not attempted (--no-live)" if args.no_live else
+                "failed (" + ("; ".join(f"{a['exit']}: {a['result']}" for a in _att) or live_error) + ")")
             result["meta"]["content_source"] = "archive" if recovered_via else "none"
             _brk = hostile_fetch.pop("archive_breaker", "")
             hostile_fetch["archive"] = (
@@ -1088,7 +1105,8 @@ def main():
                             {"service": "Validin/DNSlytics reverse-IP", "query": ip}]})
 
     # --- crawl the site's navigation / tabs / panels (opt-in via --crawl) ---
-    if args.crawl is not None and html and base_url and src.startswith(("http://", "https://")):
+    if (args.crawl is not None and html and base_url and src.startswith(("http://", "https://"))
+            and not args.no_live):
         max_pages = max(1, args.crawl)
         seed_reg = _registrable(result["meta"].get("host") or urlparse(base_url).netloc)
         visited = {src.split("#", 1)[0], base_url.split("#", 1)[0]}
@@ -1180,7 +1198,7 @@ def main():
     # capture is the primary source those assertions can be re-checked against, by a reviewer or
     # by us when the same kit resurfaces on a new host and we want to diff it.
     want_capture = args.capture if args.capture is not None else bool(args.case)
-    if want_capture and html and src.startswith(("http://", "https://")):
+    if want_capture and html and src.startswith(("http://", "https://")) and not args.no_live:
         try:
             cap = wp_capture.capture(
                 result["meta"].get("final_url") or src, html=html, case=args.case,
@@ -1278,7 +1296,10 @@ def main():
             print(f"[!] could not save DOM: {e}", file=sys.stderr)
 
     # --- actively archive the URL to Wayback + urlscan (more results later) ---
-    if args.submit and src.startswith(("http://", "https://")):
+    if args.submit and args.no_live:
+        print("[=] --submit skipped (--no-live: a submission makes Wayback/urlscan fetch the target "
+              "and publishes the URL)", file=sys.stderr)
+    elif args.submit and src.startswith(("http://", "https://")):
         archives = {}
         print("[+] submitting to Wayback Save-Page-Now …", file=sys.stderr)
         # SPN's synchronous save often takes 60-120s; a read timeout here does NOT mean the

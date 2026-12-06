@@ -37,6 +37,8 @@ derivation build_report_data keeps for backward compatibility, and the anti-infl
   actor_blocks(data)            -> [(heading, [("p", text) | ("bullets", [..]) | ("table", cols, rows)])] of
                                    the "Actor Profile" chapter in house order ([] when no actor section);
                                    attribution always with its likelihood term + confidence, every dissent line
+  vi_style_check(path)          -> a `--lang vi` Markdown / DOCX through the engine's render_report.vi_report_check
+                                   (the Vietnamese report checker; <stem>.kiem_tra.json; warns when not installed)
 
 Every row is the analyst's judgement for the report only: a role, a scenario or a timeline entry is
 not a KB edge and never names an operator on a single signal (RULE 5).
@@ -131,6 +133,7 @@ SECTIONS = [
     ("threat_events", "Events That Raise the Threat", [
         (lambda r: _event_dates(r), "Dates"), ("event", "Event"), ("location", "Location"),
         ("why_it_raises_risk", "Why it raises the risk"), ("local_legal_notes", "Local legal notes"),
+        ("sources", "Source"),
         ("grade", "Grade")]),
     ("usernames_to_reserve", "Usernames to Reserve", [
         ("platform", "Platform"), ("handle", "Handle"),
@@ -156,6 +159,17 @@ SECTIONS = [
         ("behavioural_signals", "Behavioural signals"), ("attack_ids", "ATT&CK"),
         ("hunt_package_ref", "Hunt package")]),
     ("telemetry_priorities", "Priority Telemetry", [("source", "Source"), ("why", "Why")]),
+    # house_report_sections.exposed_services / missing_evidence — same columns, same wording
+    ("exposed_services", "Exposed Services and False Alarms", [
+        ("host", "Host"), (lambda r: " / ".join(str(x) for x in (r.get("port"), r.get("service"))
+                                                if x not in (None, "")), "Port / service"),
+        ("warning", "Warning"), ("source", "Flagged by"),
+        (lambda r: RESOLUTION_LABEL.get(r.get("resolution"), r.get("resolution")), "Resolution"),
+        ("reason", "Reason"), (lambda r: r.get("evidence") or "(no public copy)", "Source"), ("grade", "Grade")]),
+    ("missing_evidence", "Missing Evidence", [
+        ("judgment", "Judgment"), ("confidence", "Confidence now"), ("record", "Record that would decide it"),
+        (lambda r: EFFECT_LABEL.get(r.get("effect"), r.get("effect")), "Would"), ("held_by", "Held by"),
+        ("access", "How to obtain")]),
 ]
 SECTION = {k: (t, cols) for k, t, cols in SECTIONS}
 PRIORITY_HEADINGS = [("P1", "P1 — this week"), ("P2", "P2 — this month"), ("P3", "P3 — ongoing")]
@@ -244,6 +258,11 @@ def gap_strings(open_questions):
 RESERVE_LABEL = {"available": "Available — register it now",
                  "taken_by_other": "Taken by another account — monitor for impersonation",
                  "reserved": "Already reserved by the subject"}
+RESOLUTION_LABEL = {"confirmed": "Confirmed", "false_alarm": "False alarm",
+                    "other_tenant": "Another tenant's record"}
+EFFECT_LABEL = {"raise": "raise confidence", "settle": "settle the question"}
+MISSING_EVIDENCE_NOTE = ("The specific records that would raise or settle each judgment held below high "
+                         "confidence, and where each record is held.")
 THREAT_EVENTS_NOTE = ("Dated events in the coming period that attract attackers, protesters or opportunistic "
                       "fraud towards the subject — plan monitoring and staffing around them.")
 NOTHING_FOUND_NOTE = ("Each check below ran and returned no record. A negative result is true at the date of "
@@ -558,6 +577,14 @@ def section_note(data, key):
                    " E-mail addresses are withheld from this edition (domain kept)."))
     if key == "negative_checks":
         return NOTHING_FOUND_NOTE
+    if key == "exposed_services" and rs:
+        tally = {k: sum(1 for r in rs if r.get("resolution") == k) for k in RESOLUTION_LABEL}
+        return (f"Every warning a scanner or scan index raised for this case's hosts, with how it was resolved: "
+                f"{len(rs)} warning(s), {tally['confirmed']} confirmed, {tally['false_alarm']} false alarm(s), "
+                f"{tally['other_tenant']} belonging to another tenant of a shared address. A warning listed here "
+                "is not an attribution.")
+    if key == "missing_evidence" and rs:
+        return MISSING_EVIDENCE_NOTE
     return ""
 
 
@@ -790,15 +817,41 @@ def apply_engagement(data):
     return data
 
 
+def _engine_home():
+    import os  # noqa: PLC0415
+    return os.environ.get("INTEL_HOME") or os.path.normpath(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "intel_engine"))
+
+
 def _engine_report_sections():
     import os  # noqa: PLC0415
-    home = os.environ.get("INTEL_HOME") or os.path.normpath(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "intel_engine"))
-    tools = os.path.join(home, "tools")
+    tools = os.path.join(_engine_home(), "tools")
     if tools not in sys.path:
         sys.path.insert(0, tools)
     import report_sections  # noqa: PLC0415
     return report_sections
+
+
+def vi_style_check(path):
+    """A `--lang vi` deliverable (Markdown or DOCX) through the Vietnamese report checker — the ONE
+    implementation is the engine's IntelReport render_report.vi_report_check (writes
+    <stem>.kiem_tra.json beside `path`, prints a summary, warns loudly when the checker is not
+    installed). Returns the JSON path or None; never raises."""
+    import importlib.util  # noqa: PLC0415
+    import os  # noqa: PLC0415
+    script = os.path.join(_engine_home(), "IntelReport", "scripts", "render_report.py")
+    try:
+        mod = sys.modules.get("render_report")
+        if mod is None:
+            spec = importlib.util.spec_from_file_location("render_report", script)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            sys.modules["render_report"] = mod
+        return mod.vi_report_check(path)
+    except Exception as exc:  # noqa: BLE001 — a style check never stops a render
+        sys.stderr.write(f"WARNING: Vietnamese style check NOT run — the IntelReport renderer is unavailable "
+                         f"({exc}).\n")
+        return None
 
 
 def qa_lint(sections, findings=None, who="report"):

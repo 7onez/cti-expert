@@ -257,6 +257,7 @@ uv run "$S/generate-cti-docx.py" "REPORT.json" "REPORT.docx"
 uv run "$S/generate-cti-docx-hybrid.py" "REPORT.md" "REPORT.docx"
 ```
 > Both DOCX generators take `--lang en|vi` (cover, header/footer, TOC and generated appendix headings from `scripts/references/docx_i18n.json`; the Markdown body is never translated). The hybrid generator draws the campaign heatmaps only when the report JSON `verdict.malicious_supported` (from the case's `scope.json` target_class + `assessment.json` premise_verdict, `scripts/references/malicious_verdict.json`) supports a malicious classification; `--no-heatmaps` suppresses them outright.
+> **Vietnamese reports** — see § Vietnamese reports below; run the companion checker before any `--lang vi` build.
 > Windows PowerShell: set `$S = "$env:USERPROFILE\.claude\skills\cti-expert\scripts"` (Claude Code) or `"<repo>\scripts"` (Codex/clone), and use backslash paths.
 
 **Fallback — no uv installed.** Use the OS interpreter; the script's `ensure_deps()` installs the libs on first run (via uv if present, else pip):
@@ -284,6 +285,28 @@ uv run "$S/generate-cti-docx-hybrid.py" "REPORT.md" "REPORT.docx"
    → CTI-REPORT-CASE001-2026-03-30.html   (interactive — open in any browser, fully offline)
 ```
 
+### Vietnamese reports
+
+A report requested in Vietnamese (`--lang vi`, frontmatter `lang: vi`, or the analyst asks for
+Vietnamese) is written under the companion skill **`bao-cao-tieng-viet`**
+([tadyuh76/bao-cao-tieng-viet](https://github.com/tadyuh76/bao-cao-tieng-viet), MIT). Load its
+`SKILL.md` **before writing the body**, then:
+
+1. Follow its register, structure and presentation rules: summary first with the decision needed,
+   prose for events and judgments, digits for every count, Vietnamese number and date format
+   (`24.500 tài khoản`, `2,35 tỷ đồng`, `ngày 5/3/2026`, `09:15` in tables), a specialist term in
+   standard English first with a plain Vietnamese gloss in brackets at first use, and a two-column
+   *Thuật ngữ* appendix.
+2. Take every ICD-203 likelihood / confidence term and Admiralty label **verbatim** from
+   `render_report.py --glossary --lang vi`; the companion skill never overrides the estimative
+   vocabulary.
+3. Run the checker on the Markdown before rendering and read each warning in context:
+   `python3 "${CTI_VI_REPORT_SKILL:-$HOME/.claude/skills/bao-cao-tieng-viet}/scripts/kiem_tra.py" REPORT.md`.
+   The Vietnamese render path runs it automatically and saves `<report>.kiem_tra.json` beside the
+   Markdown; it warns loudly (never fails) when the skill is not installed.
+4. Not installed? Tell the analyst and, once they agree, install it with
+   `git clone https://github.com/tadyuh76/bao-cao-tieng-viet ~/.claude/skills/bao-cao-tieng-viet`.
+
 ### Report Formats
 
 | Format | Command | Audience |
@@ -299,6 +322,12 @@ uv run "$S/generate-cti-docx-hybrid.py" "REPORT.md" "REPORT.docx"
 | IOC / selector bundle | `/report ioc` | SIEM/TIP ingest, threat-intel sharing |
 | Word document | `/report docx` · **b**/**d** at the prompt | Formal sharing |
 | PDF document | `/report pdf` · **a**/**d** at the prompt | Formal sharing / print (the DOCX rendered by LibreOffice) |
+
+**Before releasing any brief** (`/report brief`, `/brief`, a client brief written by hand) run
+`intel.py report-sections lint-brief BRIEF.md --report REPORT.md --case <id>` and resolve every
+warning: the brief restates each key judgment with the same likelihood and confidence, never
+inverts the verdict, never names or identifies a person the report holds below the naming bar,
+and cites a real source for every "appears in / according to" claim.
 
 Every narrative report **always** auto-saves the **base data bundle** (.md + .json + .csv + IOC bundle: .stix.json/.txt/.csv/.jsonl — see Mandatory File Export above), then **asks which presentation format to render** — (a) PDF · (b) DOCX · (c) HTML · (d) all. `/report legal` defaults to **all**; `--yolo`/guided-auto default to **HTML**. Machine-only subcommands (`json`, `csv`, `ioc`) emit their native format directly.
 

@@ -621,6 +621,20 @@ def build_ip_result(ip: str, args=None, fofa_full: bool = False, free_only: bool
     _ctx = wp_origin_history.origin_context(os.environ.get("WP_CASE_DIR"), ip)
     if _ctx:
         meta["origin_context"] = _ctx
+    # Rotating cloud address (ELB/ALB, elastic EC2, GCP, Azure): scan corpora merge labels seen on it
+    # at different times, while it belonged to different customers. A label binds to the case only
+    # when a certificate the address presented in that same observation names a case host — each
+    # passive-SSL record is such an observation (the name came with its own certificate); FOFA /
+    # Shodan / Censys / reverse-IP labels carry none. Frontier and ingest read this block.
+    rotating = wp_origin_history.rotating_cloud_verdict(
+        co_domains + [ptr or "", ipinfo.get("hostname") or ""],
+        [{"label": n, "cert_names": [n]} for n in _pssl_cert_names(pssl)],
+        (_ctx or {}).get("hosts") or [])
+    if rotating:
+        artifacts["ip_intel"]["rotating_cloud"] = rotating
+    _rot_note = (f" ROTATING CLOUD ADDRESS ({rotating['provider']}): what scan corpora saw here may "
+                 f"belong to whichever customer held it at that moment — {rotating['why']}."
+                 if rotating else "")
     result = {"meta": meta, "artifacts": artifacts, "pivots": []}
     pivots = result["pivots"]
 
@@ -662,7 +676,7 @@ def build_ip_result(ip: str, args=None, fofa_full: bool = False, free_only: bool
              "query": f"python3 wp_censys.py host {ip}"},
         ] + censys_queries("ip", ip),
            "Origin-candidate IP (not a shared CDN/cloud edge). Domains co-hosted here are strong "
-           "same-operator leads — reverse it and pull the co-tenants.",
+           "same-operator leads — reverse it and pull the co-tenants." + _rot_note,
            live={"co_hosted_domains": co_domains} if co_domains else None)
 
     # ASN / abuse — always informational (also the enrichment hook for takedown contact)
@@ -679,7 +693,7 @@ def build_ip_result(ip: str, args=None, fofa_full: bool = False, free_only: bool
             {"service": "FOFA", "query": f'ip="{ip}"'},
         ] + ([{"service": "Shodan", "query": f"https://www.shodan.io/host/{ip}"}] if shodan else []),
            f"Open ports / services seen on the IP: {', '.join(services) if services else 'n/a'}. "
-           f"An unusual admin/panel port or a distinctive banner narrows the operator.")
+           f"An unusual admin/panel port or a distinctive banner narrows the operator." + _rot_note)
 
     # Misconfiguration triage — a leaked internal address (dual-homed box exposing its topology) or
     # an anonymous-FTP service, read PASSIVELY from the FOFA index. Emitted as a MEDIUM lead, never
@@ -715,13 +729,15 @@ def build_ip_result(ip: str, args=None, fofa_full: bool = False, free_only: bool
     # the domain rotation the whole IP layer is trying to see through. Free-plan reachable: the
     # certificate LOOKUP resolves the fingerprint to its full hostname list, no search entitlement.
     for fp in ((censys.get("cert_fingerprints") or [])[:5] if cen_ok else []):
-        add("tls_cert:fingerprint_sha256", fp, "high", [
+        add("tls_cert:fingerprint_sha256", fp, "low" if rotating else "high", [
             {"service": "Censys (lookup — free plan)", "query": f"python3 wp_censys.py cert {fp}"},
             {"service": "crt.sh", "query": f"https://crt.sh/?q={fp}"},
         ] + censys_queries("tls_cert:fingerprint_sha256", fp),
            f"Leaf certificate served on {ip} (seen by Censys). Every other host serving this exact "
            f"cert is the same operator/deployment; the Censys certificate lookup returns the cert's "
-           f"own full hostname list.")
+           f"own full hostname list."
+           + (" On this rotating cloud address the certificate is the subject's only if its names "
+              "include a case host — check that before linking." + _rot_note if rotating else ""))
 
     if ptr and _distinctive_ptr(ptr, ip):
         add("ip:ptr", ptr, "medium", [

@@ -467,6 +467,8 @@ def spf_walk(domain, recon, lookup=txt_lookup, limits=None, timeout=8):
         if recs is None:
             state["unresolved"].append(name)
             return None
+        if not depth:                    # the apex TXT set, reused for the misplaced-DMARC check
+            state["apex_dmarc"] = [r for r in recs if r.lower().startswith("v=dmarc1")]
         spfs = [r for r in recs if r.lower().startswith("v=spf1")]
         if len(spfs) > 1:
             state["reasons"].append(f"{name}: multiple SPF records (permerror)")
@@ -503,6 +505,8 @@ def spf_walk(domain, recon, lookup=txt_lookup, limits=None, timeout=8):
     out = {"raw": None, "all": "missing", "lookups": 0, "permerror": False,
            "includes": [], "redirect": None}
     out["include_depth"] = state.get("max_depth", 0)
+    # v=DMARC1 strings published as TXT on the bare domain; receivers only read _dmarc.<domain>
+    out["apex_dmarc"] = state.get("apex_dmarc", [])
     if top == "permerror":
         out.update(all="permerror", permerror=True)
     elif top:
@@ -587,7 +591,10 @@ def spoof_grade(spf, dmarc, refs):
 def spoofability(domains, lookup=txt_lookup, timeout=8):
     """Spoofability table for a list of domains (a subject's estate). One row per domain:
     {domain, grade, spf_all, spf_lookups, spf_permerror, dmarc_p, dmarc_sp, dmarc_pct,
-    rua_present, reasons, caveat}. Never raises; an unparseable/unavailable engine yields
+    rua_present, dmarc_misplaced, reasons, caveat}. `dmarc_misplaced` is true when a v=DMARC1
+    TXT sits on the bare domain (read from the SPF lookup's apex answer, no extra query) —
+    receivers ignore it, so it never lifts the grade. Never raises; an unparseable/unavailable
+    engine yields
     {"skipped": ...} rows."""
     recon = _engine_module("wp_recon")
     if not domains:
@@ -606,6 +613,12 @@ def spoofability(domains, lookup=txt_lookup, timeout=8):
         if isinstance(dmarc, dict) and dmarc.get("error"):
             return {"domain": d, "error": dmarc["error"], "spf_all": spf.get("all")}
         g, why = spoof_grade(spf, dmarc, refs)
+        # A DMARC record on the bare domain is never consulted: the grade above already treats
+        # the domain by what sits at _dmarc.<domain>; the stray copy is reported, not credited.
+        apex_dmarc = spf.get("apex_dmarc") or []
+        if apex_dmarc:
+            why = [f"v=DMARC1 published on {d} itself, not at _dmarc.{d} — receivers ignore it"
+                   + ("; graded as no DMARC" if not dmarc else "")] + why
         dm = dmarc or {}
         return {"domain": d, "grade": g,
                 "spf_all": spf.get("all"), "spf_lookups": spf.get("lookups"),
@@ -614,6 +627,8 @@ def spoofability(domains, lookup=txt_lookup, timeout=8):
                 "dmarc_p": dm.get("p"), "dmarc_sp": dm.get("sp"),
                 "dmarc_pct": dm.get("pct"), "rua_present": dm.get("rua_present", False),
                 "dmarc_raw": dm.get("raw"),
+                "dmarc_misplaced": bool(apex_dmarc),
+                "dmarc_apex_raw": apex_dmarc[0] if apex_dmarc else None,
                 "reasons": spf.get("reasons", []) + why,
                 "caveat": _SPOOF_CAVEAT}
 

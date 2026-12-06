@@ -201,7 +201,9 @@ echo "example.vn" | nc whois.vnnic.vn 43
 2. If parse fails → `whois -h <tld-server> domain` → raw text
 3. If connection refused → Whoxy API → JSON
 4. If all fail → web scrape who.is → HTML parse
-5. Cross-reference with DNS history for timeline
+5. Expiry, lapse or nameserver questions on a gTLD → read the registrar's RDAP record, not only
+   the registry's (§9)
+6. Cross-reference with DNS history for timeline
 
 Tag findings: `[whois-lib]` · `[whois-cli]` · `[whois-api]` · `[whois-scrape]`
 
@@ -215,3 +217,46 @@ Tag findings: `[whois-lib]` · `[whois-cli]` · `[whois-api]` · `[whois-scrape]
 | CLI whois raw | [whois-cli] | HIGH | Authoritative server |
 | Whoxy API | [whois-api] | MEDIUM | Third-party aggregator |
 | Web scrape | [whois-scrape] | LOW | May be cached/stale |
+
+---
+
+## 9. Registry vs Registrar Record (gTLD Expiry)
+
+**Trigger:** a gTLD domain's expiry, lapse or renewal matters — "is the operator's domain still
+held?", a takedown or relocation watch, a domain that resolves to parking, a timeline that uses the
+expiry date.
+
+**Why two records:** for gTLDs — thick or thin — the **registry** renews the domain automatically
+when it reaches expiry and bills the registrar; the registrar then has an auto-renew grace period
+to keep or delete it. During that period the registry record already shows an expiry **one year
+ahead**, while the registrar's own record keeps the true date and often already points the domain
+at expired-domain or parking nameservers. Reading only the registry record makes a lapsed domain
+look renewed.
+
+**Inputs:** the domain; the IANA RDAP bootstrap (`https://data.iana.org/rdap/dns.json`) for the
+registry's RDAP base URL.
+
+**Steps:**
+
+1. Query the registry RDAP (`<base>/domain/<name>`): record `events` (registration, expiration,
+   last changed), `status` and `nameservers`.
+2. Follow the registry record's `links` entry with `rel: "related"` — the registrar's own RDAP URL
+   — and record the same fields from it.
+3. Compare. Registry expiry one year after the registrar's, an `auto renew period` status, or
+   registrar nameservers that differ from the registry's (typically the registrar's
+   expired/parking hosts) → the domain **expired on the registrar's date** and sits in grace;
+   `redemption period` / `pending delete` → it is on its way out.
+4. Record both dates with their sources; the registrar's date is the expiry.
+
+**Output:** `expiry: <registrar date> (registrar RDAP); registry shows <date> (auto-renew)` plus
+status and both nameserver sets. Synthetic example: registry expiration `2027-03-02`, registrar
+expiration `2026-03-02`, status `auto renew period`, registrar nameservers
+`ns1.expired-parking.example` → "expired 2026-03-02, in auto-renew grace, parked by the
+registrar".
+
+**Confounders:** the registrar renewed for real and its RDAP lags (re-read after a day); a
+registrar RDAP that is missing, rate-limited or redacted (fall back to the registrar's port-43
+WHOIS and the registry status codes); ccTLDs do not follow the gTLD auto-renew model — read each
+ccTLD's own policy. `takedown_watch` reads the same EPP status set.
+**Abstain** from "renewed" or "still held" when the registrar record could not be read: write
+"registry expiry `<date>` (may include auto-renew; registrar record unavailable)".

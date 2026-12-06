@@ -1509,6 +1509,14 @@
             "MEDIUM",
             "LOW"
           ]
+        },
+        "baseline_size": {
+          "type": "string",
+          "description": "Body size(s) in bytes of the home page or a random missing path (comma/space separated); a hit of the same size is a soft-404, not a finding."
+        },
+        "baseline_digest": {
+          "type": "string",
+          "description": "Body digest(s) (CDX SHA-1 base32, sha1 or sha256 hex) of the home page or a random missing path; an equal hit is a soft-404, not a finding."
         }
       },
       "wayback_fetch": {

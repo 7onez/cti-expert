@@ -295,7 +295,8 @@ def build_house_html(data, base=None):
               _house_table(data, "threat_events"), _actor_html(data)]
     parts += [_house_table(data, "roles", RS.ROLES_NOTE), _figures_html(data, "card_maps", base, ("suppliers",)),
               _house_table(data, "incident_timeline"),
-              _house_table(data, "attack_mapping"), _house_table(data, "scenarios")]
+              _house_table(data, "attack_mapping"), _house_table(data, "exposed_services"),
+              _house_table(data, "scenarios")]
     groups = RS.roadmap_groups(data)
     if groups:
         cols = RS.SECTION["roadmap"][1]
@@ -304,6 +305,7 @@ def build_house_html(data, base=None):
             "".join('<h4 style="margin:12px 0 6px">%s (%d)</h4>%s' % (H.escape(h), len(rows), _table_html(cols, rows))
                     for h, rows in groups)))
     parts += [_house_table(data, "usernames_to_reserve"), _house_table(data, "open_questions"),
+              _house_table(data, "missing_evidence"),
               _warn_card(RS.SECTION["qa_warnings"][0], [w for w in data.get("qa_warnings") or [] if w], RS.QA_NOTE),
               _house_table(data, "sources_checked", RS.SOURCES_CHECKED_NOTE), _nothing_found_html(data)]
     body = "".join(p for p in parts if p)

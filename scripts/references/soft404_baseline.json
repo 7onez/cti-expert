@@ -1,0 +1,12 @@
+{
+  "_comment": "SOFT-404 / CATCH-ALL rail for sensitive-path hits (scripts/webpivot/sensitive_paths.py :: baseline_verdicts; intel_engine/tools/quarry_bridge.py reuses it for Quarry path-fuzz results). A site that answers every path with its home page (or one generic body) turns every path pattern into a false hit. A hit counts only when its response DIFFERS from the site's baseline; a hit equal to it is re-labelled `soft404_baseline` and is not a finding. The baseline is the root page's captures of the same host, an analyst-measured --baseline-size/--baseline-digest (home page or a random nonexistent path), or one body served under several distinct file names of one host. Never fetches anything. Thresholds only, never case data (RULE 1).",
+  "size_match": {
+    "_comment": "Size comparison against a baseline size (used only where no digest comparison is possible). A hit is equal when |size - baseline| <= min(tolerance_bytes, tolerance_ratio x baseline): a reflected path, a CSRF token or a timestamp moves a catch-all page by a few bytes, while a real config file the size of the home page to within 1 % is implausible. The embedded fallback is exact equality only.",
+    "tolerance_bytes": 256,
+    "tolerance_ratio": 0.01
+  },
+  "catch_all": {
+    "_comment": "A body (exact digest, or exact size when no digest is known) served under at least min_shared_paths DISTINCT file names of one host is a catch-all response. Distinct names, so one real file copied to /app/.env and /old/.env is not read as a catch-all.",
+    "min_shared_paths": 3
+  }
+}

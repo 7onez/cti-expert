@@ -3726,10 +3726,13 @@ async def email_hygiene(args: dict[str, Any]) -> dict[str, Any]:
     "Classify `urls` against sensitive-path patterns and return only what is worth a look — admin "
     "panels, backups, config and env files, dumps, installers, credential stores — each with a "
     "severity (CRITICAL/HIGH/MEDIUM/LOW). Built to be pointed at a Wayback/CDX listing, so accepts "
-    "bare URLs, `timestamp url` rows, and raw CDX lines. Filter with `severity`. PURE pattern "
+    "bare URLs, `timestamp url` rows, and raw CDX lines. Filter with `severity`. A hit whose body "
+    "equals the site's home page (CDX digest/length, or `baseline_size` / `baseline_digest` you pass "
+    "from the home page or a random missing path) is moved to `soft404_baseline`, not reported as "
+    "a finding — a catch-all site answers every path with the same page. PURE pattern "
     "matching with NO network: it tells you which archived paths existed and are worth fetching — "
     "it never requests them, so nothing here touches the target.",
-    {"urls": str},  # severity:str, file:str
+    {"urls": str},  # severity:str, file:str, baseline_size:str, baseline_digest:str
     annotations=READONLY,
 )
 async def sensitive_paths(args: dict[str, Any]) -> dict[str, Any]:
@@ -3740,6 +3743,9 @@ async def sensitive_paths(args: dict[str, Any]) -> dict[str, Any]:
         cmd += str(args.get("urls") or "").split()
     if args.get("severity"):
         cmd += ["--severity", str(args["severity"]).upper()]
+    for k, flag in (("baseline_size", "--baseline-size"), ("baseline_digest", "--baseline-digest")):
+        for v in str(args.get(k) or "").replace(",", " ").split():
+            cmd += [flag, v]
     r = _run(cmd)
     return {"content": [{"type": "text", "text": r.stdout or r.stderr}], "is_error": r.returncode != 0}
 

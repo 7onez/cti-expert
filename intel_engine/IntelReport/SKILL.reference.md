@@ -408,18 +408,18 @@ appears and says so (Rule 19: an absent finding and an absent search look identi
 | I | Executive Summary — Key Judgments | **the purpose statement first**, then the BLUF table: judgment · attribution level · confidence; then **Key questions** (KQ · question · status · answer · confidence) and the **Subject identity card** (one table per entity: field · value · status · basis · source `[n]` · grade; empty fields omitted; *client-provided* values tagged) when the analyst imported them | 0, 1 |
 | II | Methodology & confidence | the tradecraft (not our tools), the threshold of proof this report was written against, NATO Admiralty + ICD-203 tables; **Counting rules** (metric · what it counts · what it does not mean), **Key counts** (metric · value · unit · status), **Client-provided details** (type · value · note; sensitive values withheld) and **Document control** (author · version · created · modified · hours · client) when imported | 0, 5, 6, 14 |
 | III | The seed and what it is | the seed **named**, what it impersonates or sells, its liveness state | 12a/12b |
-| IV | Lifecycle timeline | registration cohorts, registrant eras, hosting windows, cert batches — and the contemporaneity verdict per link; **Incident timeline** (Tnnn · UTC · event · proves · not proven · evidence) and **ATT&CK mapping** (MAP · technique · tactic · status observed/attempted/inferred · limits) when imported | 20 |
+| IV | Lifecycle timeline | registration cohorts, registrant eras, hosting windows, cert batches — and the contemporaneity verdict per link; **Incident timeline** (Tnnn · UTC · event · proves · not proven · evidence) and **ATT&CK mapping** (MAP · technique · tactic · status observed/attempted/inferred · limits) when imported; **Exposed services and false alarms** (host · port/service · warning · flagged by · resolution confirmed / false alarm / another tenant's record · reason · Source `[n]` · grade) when imported | 20 |
 | V… | Findings — one section per cluster / entity / link | table → facts → prose, each with its figure; each graded finding's **confirmation level** and a **Not proven** line when imported | 2, 15 |
 | … | Attribution — who, and at what rung | same-kit / same-operator / same-actor / a named persona / unattributed + why, with the identity gap; **Roles** (entity · role · basis · confidence) with the RULE 5 note — a role is analyst judgement, never an attribution | — |
 | … | Alternative analysis | every benign explanation considered, its status, and the evidence that decided it; **Scenarios** (feasibility × impact + controls) when imported | 22 |
 | … | Rejected links | what was tested and did NOT survive, with the prevalence/benign reason | 15, 22 |
-| … | Gaps & limitations | what could not be verified; what a keyless / passive / blocked collection could not have seen; **Open questions** (OQ · question · decision at stake · sources needed · window) augment the gaps text | 19 |
+| … | Gaps & limitations | what could not be verified; what a keyless / passive / blocked collection could not have seen; **Open questions** (OQ · question · decision at stake · sources needed · window) augment the gaps text; **Missing evidence** (judgment · confidence now · the record that would raise or settle it · held by · how to obtain) when imported | 19 |
 | … | Recommendations / consumer note | referral pathways, preservation targets — scoped to the Rule 0 decision; imported roadmap rows grouped **P1 (this week) / P2 (this month) / P3 (ongoing)** | 18 |
 | … | References | `[n]` source class · full clickable URL, one row per link cited in the text | 21 |
-| A | Artifact register | Artifact · Value · Source class · Admiralty grade | 7, 13 |
+| A | Artifact register | Artifact · Value · Source class · Admiralty grade; the Source cell cites the public page that re-checks the artifact on its first domain (RDAP, crt.sh, the page itself) or says *(no public copy)* (passive DNS, web-scan data); the dated-observations and origin-hosting tables follow the same rule | 7, 13 |
 | B | Evidence ledger | When (UTC) · Indicator · Claim · Source (Admiralty) · Evidence link | 21 |
 | C | Sources checked | Source (public class) · selector · calls · hits · status · first / last UTC — every source queried, **zero-hit rows included**; present when the case has a tool-call / licensed-API ledger | 19 |
-| … | QA warnings | `report_sections.lint()` findings over the imported sections (identifier collisions, unsourced identity rows, look-alike handles, client details contradicting confirmed findings); present only when a check fired; warn only, never blocks | 19 |
+| … | QA warnings | `report_sections.lint()` findings over the imported sections (identifier collisions, unsourced identity rows, look-alike handles, client details contradicting confirmed findings, a below-naming-bar candidate's identifier on an identity row); present only when a check fired; warn only, never blocks. The composed markdown is also linted (`lint_prose`, `lint_brief` against itself) to stderr and `<stem>.lint.json` | 19 |
 | D | Domain & infrastructure profiles | one Field·Value dossier per domain in scope | 17 |
 | E | Cluster enumeration | all N members by name, when a finding counts them | 12b |
 | F | Glossary | Term · plain-English meaning, for every acronym / jargon term the report uses | 23 |
@@ -440,7 +440,7 @@ authoritative copy is `tools/kb/references/evidence_import.json` `report_section
 
 | Key | Row fields (required **bold**) | Enums / formats |
 |:----|:-----------------------------|:----------------|
-| finding (in `findings`) | `confirmation`, `not_proven` (both optional) | confirmation: confirmed · strong_indirect · attempted_unproven · unverified (an unknown value is dropped with a note) |
+| finding (in `findings`) | `confirmation`, `not_proven` (both optional); `admiralty` may be **split** | confirmation: confirmed · strong_indirect · attempted_unproven · unverified (an unknown value is dropped with a note); a split grade `B2 (website: A1)` / `A1 (link: C2; registry: B2)` = the primary grade (sets KB confidence) plus labelled part-grades kept as written — never averaged — and rendered as written in the findings boundaries, the Key judgments / evidence ledger grade columns and the artifact register (the analyst's grade for that indicator replaces the source-class default); report-row `admiralty` / `grade` fields accept the same form |
 | `key_questions` | **id**, **question**, **status**, answer, confidence, refs[] | id `KQ-nn`; status answered · partial · open; confidence high · moderate · low |
 | `open_questions` | **id**, **question**, decision_at_stake, sources_needed[], window_start, window_end, owner | id `OQ-nn`; windows ISO-8601 |
 | `roles` | **entity**, **role**, **basis**, confidence, admiralty | role operator · supplier · publisher · intruder · facilitator · victim · unknown; admiralty `A1`–`F6` |
@@ -453,6 +453,9 @@ authoritative copy is `tools/kb/references/evidence_import.json` `report_section
 | `subject_profile` | entity (default `subject`), **field**, **value**, **status**, basis, source, admiralty | field name · alias · dob · birthplace · email · phone · address · company · account · relative · other; status confirmed · probable · possible; admiralty `A1`–`F6`; **basis + source REQUIRED on alias and relative rows** (an unsourced alias / relative is how the wrong person enters a profile); merges on (entity, field, value); never the KB |
 | `client_seeds` | **type**, **value**, note, sensitive | sensitive true/false (default false); a sensitive value renders "provided by client — withheld" — in the Client-provided details table, in any identity-card row that originated from it, and inside QA warnings — unless `house_report --show-sensitive`; merges on (type, value); never the KB |
 | `engagement` | ONE object, not a list: **author**, **version**, **created**, modified, hours, client | created / modified ISO-8601; hours a number; the latest valid import wins; rendered into the report front matter (YAML `author`, `version`, `created`, `modified`, `hours`, `client`) and a Document control table in Methodology |
+| `candidates` | **id**, **described_as**, name, identifiers[], named, likelihood, confidence, settling_records[] | id `CAND-nn`; named default false; a person held **below the naming bar** — never rendered; the name and identifiers exist only so the lints can flag a deliverable or identity row that names them |
+| `exposed_services` | **warning**, **source**, **resolution**, host, port, service, reason, evidence[], grade | resolution confirmed · false_alarm · other_tenant; **reason required** for false_alarm and other_tenant; merges on (source, warning, host) |
+| `missing_evidence` | **judgment**, **record**, **held_by**, confidence, effect, access | confidence moderate · medium · low; effect raise · settle; merges on (judgment, record) |
 
 An unknown `report` key, a duplicate `id` inside one import, a non-ISO date or an enum outside its
 list rejects that row (or section) only. The **Sources checked** appendix needs no import: it is
@@ -467,7 +470,21 @@ row's basis, handle) on two different entities, or on one entity under incompati
 same profile as `account` and `relative`); (b) an alias / relative row without basis or source;
 (c) any other identity row without a source; (d) near-duplicate handles (edit distance 1, or equal
 once `.` `_` `-` are removed) — a typo or a look-alike; (e) a client-provided detail contradicting a
-*confirmed* row of a single-valued field (two dates of birth).
+*confirmed* row of a single-valued field (two dates of birth); (h) a person held below the naming bar
+(`candidates`, named false) whose name or identifier is recorded on an identity or roles row.
+
+**Deliverable lint** (`report_sections.py lint-brief <brief.md> [--report REPORT.md] [--case <id>]`,
+`report_sections.py lint-prose <report.md> [--lang vi]`; rules in `report_sections.json` `lint.brief`,
+`lint.candidates`, `lint.grading_key`, `lint.prose`) — warn only. *lint-brief* checks a client brief
+against the report it was derived from: a restated key judgment with a different ICD-203 likelihood
+or confidence (a bottom line that inverts a judgment is flagged), a below-bar candidate named or
+identified by phone / e-mail / address, a source assertion ("appears in", "according to", "commit
+metadata") without a link, citation or source class, and a grading key whose Admiralty labels or
+ICD-203 bands are not the canonical ones. *lint-prose* checks house style: a graded table without a
+Source column or with unlinked sources, sentences over 40 words (70 in Vietnamese), abbreviations
+not spelled out at first use or in the glossary, a number word starting a sentence, the middle dot
+as a separator, and a handling label in the body (the cover carries it). house_report runs both on
+its own markdown.
 
 ## Audience — ASK first, then tailor the report
 
@@ -729,6 +746,13 @@ Or set it once in frontmatter — `lang: vi` — alongside `title:` / `classific
    names. Rules 12a/12b apply unchanged; a translated indicator is a broken indicator.
 5. **Check the PDF for tofu.** `--lang vi` warns loudly when no installed family *declares*
    Vietnamese coverage, but it still renders — look at the output before sending it.
+6. **Read the Vietnamese style check.** A `--lang vi` render runs the separately installed
+   `bao-cao-tieng-viet` checker (`scripts/kiem_tra.py <file.md> --json`; its directory from
+   `CTI_VI_REPORT_SKILL`, else `~/.claude/skills/bao-cao-tieng-viet`) over the markdown, saves the
+   result as `<markdown stem>.kiem_tra.json` beside it and prints one summary line (points to review,
+   groups). It is advice, not a gate: work through the points before sending. When the checker is
+   not installed the render **warns loudly and continues** — the report was then not style-checked.
+   Its code is never vendored into this skill.
 
 Both languages live in `references/report_i18n.json` (RULE 3). Add a third by adding its key to
 every group; nothing in the code needs to change.

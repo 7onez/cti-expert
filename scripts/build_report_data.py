@@ -40,7 +40,9 @@ LLM involvement and zero egress — reading only what the pipeline already wrote
                        person sections (risk_assessment — else exposure_organisation.json —,
                        key_findings, affiliate_exposure counts only, leak_claims + leak_claims_tally,
                        threat_events, usernames_to_reserve, negative_checks, email_services with the
-                       address "(withheld)@domain" unless --show-sensitive); the actor threat-profile
+                       address "(withheld)@domain" unless --show-sensitive; exposed_services (scanner
+                       warnings with their resolution) and missing_evidence, never `candidates`
+                       (people below the naming bar stay in the case record)); the actor threat-profile
                        sections (actor_profile object with its threat_score, claim_confidence,
                        pivot_opportunities, playbook in tactic order, hunt_hypotheses,
                        telemetry_priorities) plus the derived attack_coverage index
@@ -104,7 +106,8 @@ _REPORT_KEYS = ("key_questions", "open_questions", "roles", "scenarios", "roadma
                 "key_findings", "affiliate_exposure", "leak_claims", "threat_events",
                 "usernames_to_reserve", "negative_checks", "email_services",
                 "claim_confidence", "pivot_opportunities", "playbook", "hunt_hypotheses",
-                "telemetry_priorities")
+                "telemetry_priorities", "exposed_services", "missing_evidence")
+# `candidates` is deliberately absent: a person held below the naming bar never reaches a deliverable.
 # the organisation risk object (report block, else cases/<id>/exposure_organisation.json): only these keys
 _RISK_KEYS = ("model", "domains", "overall", "coverage", "bands", "priorities", "import_record")
 FIGURE_DIR = os.path.join("report", "report-data")     # this builder's own figures; never the house report's

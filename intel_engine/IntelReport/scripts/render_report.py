@@ -20,6 +20,12 @@ take the wording verbatim from `--glossary`. Strings live in
 installed font DECLARES Vietnamese coverage, because tofu boxes in a deliverable
 are not a cosmetic defect.
 
+VIETNAMESE STYLE CHECK — a `--lang vi` render also runs the separately installed Vietnamese report
+checker (the `bao-cao-tieng-viet` skill, `scripts/kiem_tra.py <file.md> --json`; located by env
+CTI_VI_REPORT_SKILL, else ~/.claude/skills/bao-cao-tieng-viet) over the markdown, saves its JSON as
+`<markdown stem>.kiem_tra.json` beside it and prints a one-line summary. Not installed -> a loud
+warning, never a failure; its code is never vendored here.
+
 Metadata: title / case id / classification / subtitle / date come from CLI args,
 else a YAML frontmatter block in the markdown, else sensible defaults. Per repo
 OPSEC + report convention, NO analyst name is ever stamped and the date defaults
@@ -805,6 +811,55 @@ def print_glossary(lang=None):
     print("\nTune both in IntelReport/references/report_i18n.json (RULE 3).")
 
 
+# The Vietnamese report checker is a separate, separately installed skill — invoked, never vendored.
+VI_CHECKER_ENV = "CTI_VI_REPORT_SKILL"
+VI_CHECKER_DIRNAME = "bao-cao-tieng-viet"
+VI_CHECKER_SCRIPT = os.path.join("scripts", "kiem_tra.py")
+
+
+def vi_report_check(md_path):
+    """Run the Vietnamese report checker over `md_path`; save its JSON to <stem>.kiem_tra.json next to
+    the markdown and print a one-line summary. Returns the JSON path, or None (not installed, or the
+    checker failed) — always with a loud stderr warning, never an exception: a style check must not
+    stop a render."""
+    root = os.environ.get(VI_CHECKER_ENV) or os.path.join(os.path.expanduser("~"), ".claude", "skills",
+                                                          VI_CHECKER_DIRNAME)
+    script = os.path.join(root, VI_CHECKER_SCRIPT)
+    if not os.path.isfile(script):
+        sys.stderr.write(
+            "WARNING: Vietnamese report checker NOT INSTALLED (%s not found) — this --lang vi report was NOT "
+            "style-checked. Install the %s skill or set %s to its directory.\n" % (script, VI_CHECKER_DIRNAME,
+                                                                                  VI_CHECKER_ENV))
+        return None
+    try:
+        r = subprocess.run([sys.executable, script, md_path, "--json"], capture_output=True, text=True,
+                           timeout=CALL_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        sys.stderr.write(f"WARNING: Vietnamese report checker did not run: {e}\n")
+        return None
+    try:
+        doc = json.loads(r.stdout) if r.returncode == 0 else None
+    except ValueError:
+        doc = None
+    if not isinstance(doc, dict):
+        sys.stderr.write("WARNING: Vietnamese report checker failed (exit %s): %s\n"
+                         % (r.returncode, ((r.stderr or r.stdout or "").strip()[-300:] or "no JSON output")))
+        return None
+    out = os.path.splitext(md_path)[0] + ".kiem_tra.json"
+    try:
+        with open(out, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, ensure_ascii=False, indent=2)
+    except OSError as e:
+        sys.stderr.write(f"WARNING: Vietnamese report checker result not saved: {e}\n")
+        return None
+    groups = [g for g in doc.get("nhom") or [] if isinstance(g, dict) and g.get("muc")]
+    terms = doc.get("thuat_ngu") if isinstance(doc.get("thuat_ngu"), dict) else {}
+    n = (sum(len(g["muc"]) for g in groups) + len(doc.get("ghi_chu") or [])
+         + len(terms.get("chua_giai_thich_lan_dau") or []) + len(terms.get("chua_co_trong_phu_luc") or []))
+    print(f"Vietnamese style check: {n} point(s) to review in {len(groups)} group(s) -> {out}")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description="markdown assessment -> PDF/DOCX")
     ap.add_argument("markdown", nargs="?", help="input assessment .md")
@@ -844,8 +899,6 @@ def main():
         return
     if not args.markdown or not args.stem:
         ap.error("markdown and stem are required (omit them only with --glossary)")
-    if not shutil.which("pandoc"):
-        sys.exit("pandoc not found — install pandoc (brew install pandoc).")
     if not os.path.isfile(args.markdown):
         sys.exit(f"no such markdown file: {args.markdown}")
 
@@ -867,6 +920,10 @@ def main():
                          f"rendering the furniture in {DEFAULT_LANG}.\n")
         lang = DEFAULT_LANG
     m["lang"] = lang
+    if lang == "vi":                        # style check of the body the author wrote (warn only)
+        vi_report_check(args.markdown)
+    if not shutil.which("pandoc"):
+        sys.exit("pandoc not found — install pandoc (brew install pandoc).")
     # Collection basis shown on the cover. Set it honestly: a run that retrieved live pages,
     # fingerprinted TLS or probed an endpoint is NOT passive. Frontmatter `basis:` overrides it.
     m["basis"] = fm.get("basis") or S(lang, "basis_default")

@@ -311,6 +311,16 @@ def cmd_open(a):
     print(f"== intel: case '{a.case}' — {len(hosts)} host(s), jobs={a.jobs} ==")
     print(f"   collector: {'cti-expert' if PIVOT_IS_CTI else 'vendored WebPivot'} "
           f"({os.path.relpath(PIVOT_EXTRACT, ROOT)})")
+    # EGRESS POSTURE — `passive` (cti --passive) is ARCHIVE-ONLY: collect_core never lets the
+    # collector reach the target host. Otherwise a case whose scope forbids contact from our own
+    # address collects the way the harness does on it: proxy-pool exits only, else the archives.
+    passive = bool(getattr(a, "passive", False))
+    hostile = not passive and _case_hostile(a.case)
+    if passive and not getattr(a, "no_collect", False):
+        print("   posture: --passive — ARCHIVE-ONLY run: no request goes to the target host "
+              "(Wayback/urlscan captures, CT, passive DNS, WHOIS/RDAP, scan corpora only)")
+    elif hostile and not getattr(a, "no_collect", False):
+        print("   posture: scope forbids direct contact — proxy-pool exits only, else archives")
     if not os.environ.get("WHOISXML_API_KEY"):
         print("   note: WHOISXML_API_KEY not set — WHOIS registrant spine will be empty.")
 
@@ -372,13 +382,16 @@ def cmd_open(a):
             max_workers=max(1, a.jobs), on_result=_status, retry_misses=1,
             root=ROOT, py=sys.executable, collector=PIVOT_EXTRACT,
             timeout=a.timeout, force=a.force, no_archive=(not a.archive),
-            want_shot=getattr(a, "screenshots", False), extra_flags=extra)
+            want_shot=getattr(a, "screenshots", False), extra_flags=extra,
+            no_live=passive, hostile=hostile, passive=hostile)
 
     raw_files = _all_raw(case_dir)
     if not raw_files:
         sys.exit("no raw JSON produced — nothing to ingest.")
     if not getattr(a, "no_collect", False):
-        for note in binary_auto.run(a.case, free_only=getattr(a, "free_only", False)):
+        # binary_auto reads the scope's hostility itself; an archive-only run downloads nothing.
+        for note in binary_auto.run(a.case, hostile=passive,
+                                    free_only=getattr(a, "free_only", False)):
             print(f"   {note}")
         raw_files = _all_raw(case_dir)
 
@@ -865,6 +878,20 @@ def _ghw_doc(case_dir):
         return ghw_exposure.load(case_dir) or None
     except Exception:  # noqa: BLE001
         return None
+
+
+def _case_hostile(case):
+    """True when this case must never be fetched from the analyst's own address: a hostile harness
+    session this run is nested in (HARNESS_HOSTILE), or the persisted scope (case_scope.is_hostile —
+    a never-direct target class, or constraints.no_direct_contact set by `case_scope.py set <case>
+    --no-direct-contact`). The same rule binary_auto applies to downloads."""
+    if os.environ.get("HARNESS_HOSTILE", "").lower() in ("1", "true", "yes", "on"):
+        return True
+    try:
+        scope_mod = binary_auto.case_scope
+        return bool(scope_mod.is_hostile(scope_mod.load(case, root=ROOT) or {}))
+    except Exception:  # noqa: BLE001 — like _case_no_spend: an unreadable scope is no constraint
+        return False
 
 
 def _case_no_spend(case_dir):
@@ -1607,6 +1634,9 @@ def cmd_loop(a):
         # cache-reuse branch — without force=True it would just hand back the same stale
         # 'unreachable' raw/<host>.json instead of trying the live fetch again.
         force_hosts = {h.lower() for h in st.get("retry_pending", [])}
+        # Egress posture, re-read each round (same rule as `open`): a case whose scope forbids
+        # direct contact collects through proxy-pool exits only, else the archives.
+        hostile = _case_hostile(case)
 
         def _loop_status(res):
             good = _extract_ok(res)
@@ -1635,7 +1665,8 @@ def cmd_loop(a):
                     # to fetch the target, which is outbound and attributable — an autonomous loop
                     # must not start doing that as a side effect of a refactor. `open` still
                     # archives; that run is analyst-driven.
-                    timeout=a.timeout, no_archive=True, extra_flags=extra, force=force_flag)
+                    timeout=a.timeout, no_archive=True, extra_flags=extra, force=force_flag,
+                    hostile=hostile, passive=hostile)
         # GrayHatWarfare exposure — the loop's other keyed layer: ONLY under --full, keyed, never on a
         # no-spend posture, and only for hosts that may still expand the estate (IntelX's leaf rule).
         if _ghw_fire(case_dir, loop=True, full=getattr(a, "full", False)):
@@ -2244,8 +2275,8 @@ def cmd_cti(a):
             whois_history="off", fofa_full=False, render_extract=False, render=False,
             screenshots=False, serp=False, serp_region=None, no_pssl=False, no_graph=False,
             operator=None, operator_links=None, min=2, timeout=20, free_only=free_only,
-            no_enrich=True, force=False, archive=False, no_report=False, analyst=None,
-            classification="UNCLASSIFIED//FOR OFFICIAL USE ONLY")
+            passive=passive, no_enrich=True, force=False, archive=False, no_report=False,
+            analyst=None, classification="UNCLASSIFIED//FOR OFFICIAL USE ONLY")
         cmd_open(oargs)
     else:
         op = _SELECTOR_OP.get(kind, "search-pivot")
@@ -2471,7 +2502,9 @@ def main():
     mode.add_argument("--deep", action="store_true",
                        help="maps onto the loop's own --full/--deep-archive/deeper --depth")
     mode.add_argument("--passive", action="store_true",
-                       help="no live contact; skip the chase loop (matches commands/cti.md)")
+                       help="ARCHIVE-ONLY: no request to the target host (Wayback/urlscan captures, "
+                            "CT, passive DNS, WHOIS/RDAP, scan corpora); implies --free-only; "
+                            "skips the chase loop (matches commands/cti.md)")
     ct.add_argument("--free-only", action="store_true",
                      help="spend no metered credits anywhere in the run")
     ct.add_argument("--extend", action="store_true",
