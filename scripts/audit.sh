@@ -421,7 +421,9 @@ for t in tests/test_collect_core.py tests/test_indicator_classification.py tests
          tests/test_audit_js_network.py tests/test_phase_budget.py \
          tests/test_hostile_exit_retry.py tests/test_collect_screenshot.py tests/test_snapshot_citations.py \
          tests/test_notice_pack.py \
-         tests/test_evidence_images_manifest.py tests/test_house_report_ledger_links.py; do
+         tests/test_evidence_images_manifest.py tests/test_house_report_ledger_links.py \
+         tests/test_cti_passive_no_live.py tests/test_soft404_baseline.py tests/test_dmarc_misplaced.py \
+         tests/test_rotating_cloud_lb.py tests/test_cert_manual_reissue.py tests/test_report_quality_rails.py; do
   if python3 "$t" >/tmp/audit_t 2>&1; then note "PASS $t"; else cat /tmp/audit_t; bad "$t"; fi
   # EXIT CONTRACT: a §6 file is only a gate if a failure makes it exit nonzero. A file written in the
   # run_eval tuple-`check()` style that never calls check()/exits reports PASS while testing nothing.

@@ -28,6 +28,11 @@ a pipeline fetch does and is skipped, not forced, when that policy blocks (`--no
   tool_calls.jsonl     + case-scoped licensed-API rows -> the "Sources checked" appendix
                        (report_sections.sources_checked; zero-hit sources are listed)
 
+The composed markdown is linted (warn only) by report_sections.lint_prose (graded tables without a
+linked Source, long sentences, undefined abbreviations, number-word starts, middle dots, handling
+labels in the body) and lint_brief against itself (summary vs Key judgments, unnamed candidates,
+unsourced source assertions, grading key); warnings go to stderr and <stem>.lint.json.
+
 House rules enforced here (IntelReport SKILL Rules 0–23): decision statement first, BLUF table and
 bottom-line callout, Methodology early with both scales, headings unnumbered (the template numbers
 them), one captured landing page per estate host inline in the cluster section, per-domain dossiers,
@@ -113,6 +118,7 @@ import house_report_dossier as hrd  # noqa: E402
 import house_report_charts as hrg  # noqa: E402
 import house_report_sections as hrs  # noqa: E402
 import report_sections  # noqa: E402
+from evidence_import import grades_in_text  # noqa: E402 — split Admiralty grades ('B2 (website: A1)')
 import house_report_exposure_charts as hrxc  # noqa: E402
 try:  # registrar/privacy-proxy classifier for the Registrant-eras table (best-effort)
     sys.path.insert(0, os.path.join(ROOT, "WebPivot", "tools"))
@@ -478,6 +484,15 @@ def demote_headings(text: str) -> str:
     return re.sub(r"^#{1,6} ", "### ", text, flags=re.M)
 
 
+def _class_cell(src: str, host: str, hosts=()) -> str:
+    """A source-class cell with the public page that re-checks it on `host` (report_citations
+    source_links: RDAP, crt.sh, web archive, web-scan index, the page itself), else '(no public copy)'
+    — passive DNS and live DNS answers have no public page to cite (Rule 21)."""
+    host = str(host or "").strip("` ")
+    links = _rc.source_links(f"{src} {host}", hosts) if host else []
+    return f"{src} {links[0][0]}" if links else f"{src} (no public copy)"
+
+
 def condense_timeline_ledger(md: str, events: dict | None = None) -> tuple:
     """case_timeline markdown -> (body correlations, appendix ledger table).
 
@@ -489,7 +504,7 @@ def condense_timeline_ledger(md: str, events: dict | None = None) -> tuple:
         return "", ""
     tbl = ["| When (UTC) | Host | Observation | Source (grade) |", "|:--:|:------------|:------------------|:------|"]
     for ln in md.splitlines():
-        m = re.match(r"\|\s*(\d{4}-\d{2}-\d{2}[^|]*)\|\s*([^|]*)\|\s*([^|]*)\|\s*([^|]*)\|", ln)
+        m = re.match(r"\|\s*(\d{4}-\d{2}-\d{2}[^|]*)\|\s*([^|]*)\|\s*([^|]*)\|\s*([^|]*)\|(?:\s*([^|]*)\|)?", ln)
         if not m or "collected by us" in m.group(3):
             continue
         what = m.group(3).split(" — ")[0].strip()
@@ -499,7 +514,10 @@ def condense_timeline_ledger(md: str, events: dict | None = None) -> tuple:
             src = f"{TIMELINE_SOURCE_CLASS[sm.group(1).lower()]} ({sm.group(2)})"
         elif sm and "_" in sm.group(1):          # an unmapped internal key: never print it raw
             src = f"{sm.group(1).replace('_', ' ')} ({sm.group(2)})"
-        tbl.append(f"| {m.group(1).strip()[:10]} | {m.group(2).strip()} | {_md_escape(what)} | {_md_escape(src)} |")
+        # Rule 21: the timeline row's own evidence link when it is public, else the page that re-checks it
+        own = [u for u in _URL_RE.findall(m.group(5) or "") if _is_public_url(u)]
+        cell = f"{src} {own[0]}" if own else _class_cell(src, m.group(2))
+        tbl.append(f"| {m.group(1).strip()[:10]} | {m.group(2).strip()} | {_md_escape(what)} | {_md_escape(cell)} |")
     ledger = "\n".join(tbl) if len(tbl) > 2 else ""
     return hrx.temporal_correlations_md(md, _md_escape, events), ledger
 
@@ -514,7 +532,7 @@ def parse_judgments(section: str) -> list:
         if not m:
             continue
         title, body = m.group(1).strip(" .—-"), " ".join(m.group(2).split())
-        g = re.findall(r"\(([A-F][1-6])", body)
+        g = grades_in_text(body, "(")           # a split grade keeps its labelled parts
         conf = re.search(r"(assessed|likely|possible|cannot rule out|unattributed)\s*/?\s*(high|moderate|low)?", title + " " + body, re.I)
         out.append({"title": scrub(title), "body": scrub(body), "grade": g[-1] if g else "",
                     "confidence": (conf.group(0) if conf else "").strip()})
@@ -780,7 +798,7 @@ def fig_attribution_chain(c: dict, rep_dir: str) -> str | None:
     if rejected:
         lines.append('  reject -> verdict [style=dashed, label="excluded from the cluster"];')
         lines.append("  {rank=same; support; reject;}")
-    open_lbl = " · ".join(open_alts[:2]) if open_alts else "no independent corroborator of identity"
+    open_lbl = "; ".join(open_alts[:2]) if open_alts else "no independent corroborator of identity"
     lines.append(f'  verdict -> tail [label="{_dot_escape(open_lbl)}"];')
     lines.append("}")
 
@@ -862,6 +880,13 @@ def source_class(indicator: str) -> tuple:
 
 
 def artifact_register(c: dict) -> str:
+    """Shared artifacts with their source class and grade: the analyst's imported grade for the value
+    (report_sections finding_grades, split parts kept) when there is one, else the class default.
+    Rule 21: the Source cell carries the public page that re-checks the artifact on its first
+    domain (`report_citations.source_links`: RDAP for registration data, crt.sh for certificates,
+    the page itself for page artifacts); a class with no public copy (passive DNS, web-scan data)
+    says "(no public copy)" rather than borrowing an unrelated link."""
+    graded = (c.get("report_sections") or {}).get("finding_grades") or {}
     rows = ["| Artifact | Value | Source (public class) | Admiralty | Domains | Status |",
             "|:------|:----------------|:----------|:--:|:--:|:--------|"]
     for s in c["shared"]:
@@ -872,10 +897,13 @@ def artifact_register(c: dict) -> str:
         else:
             kind = ind.split(":")[0]
         cls, grade = source_class(ind)
+        doms = [d for d in s.get("domains") or [] if d]
+        src = _class_cell(cls, doms[0] if doms else "", c.get("hosts") or [])
+        grade = graded.get(report_sections._norm(value)) or grade
         benign = ind.lower() in c["benign"] or value.lower() in c["benign"] or f"{kind}:{value}".lower() in c["benign"]
         prevalent = s["kb_wide"] and s["kb_wide"] > 2 * s["count"]
         status = "excluded — shared / kit (§2.5)" if (benign or prevalent) else ("join key" if kind in ("email", "phone") else "corroborating")
-        rows.append(f"| {kind} | `{_md_escape(value)}` | {cls} | {grade} | {s['count']} | {status} |")
+        rows.append(f"| {kind} | `{_md_escape(value)}` | {_md_escape(src)} | {_md_escape(grade)} | {s['count']} | {status} |")
     return "\n".join(rows) if len(rows) > 2 else "_No shared artifacts recorded._"
 
 
@@ -891,7 +919,7 @@ def evidence_ledger(c: dict) -> str:
     for i, e in enumerate(ev, 1):
         if not isinstance(e, str):
             e = json.dumps(e, ensure_ascii=False)
-        grade = re.search(r"\[([A-F][1-6])", e)
+        grade = (grades_in_text(e, "[") or [""])[0]   # a split grade keeps its labelled parts
         urls = [u for u in dict.fromkeys(_URL_RE.findall(e)) if _is_public_url(u)]
         body = strip_urls(re.sub(r"^E\d+\s*\[[^\]]*\]\s*", "", e))
         claim, src = (body.rsplit(" — ", 1) + [""])[:2] if " — " in body else (body, "")
@@ -899,7 +927,7 @@ def evidence_ledger(c: dict) -> str:
         src = (scrub(src) or "; ".join(dict.fromkeys(url_class(u) for u in urls))
                or "; ".join(dict.fromkeys(cls for _u, cls in rebuilt)) or "case evidence")
         link = " ".join(urls or [u for u, _cls in rebuilt]) or "no public link"
-        rows.append(f"| {i} | {_md_escape(scrub(claim))} | {grade.group(1) if grade else '—'} | "
+        rows.append(f"| {i} | {_md_escape(scrub(claim))} | {_md_escape(grade) if grade else '—'} | "
                     f"{_md_escape(src)} | {link} |")
     return "\n".join(rows) if ev else "_No evidence ledger in the assessment._"
 
@@ -972,15 +1000,16 @@ Probability words follow ICD-203: *almost no chance* (01–05%), *very unlikely*
 (95–99%). Confidence (low / moderate / high) describes the strength of the evidence; a probability
 word describes the event. We never combine the two in one clause."""
 
-METHOD_MD = """Collection followed standard open-source tradecraft against public source classes only:
-registration records (WHOIS, current and historic, and reverse lookups by registrant field),
-DNS and passive DNS / IP history, certificate transparency, public web-scan data, the web archive,
-the live page as served to an ordinary visitor, and leak / paste corpora for the registrant
-selectors. Every artifact was tested against the false-positive controls before it could bind two
-domains: shared or reseller hosting, managed-provider nameservers, commodity site templates and
-saturated favicons are recorded as information, never as operator links; a registrant name counts
-only where it co-occurs with the registrant e-mail or phone. Same-operator links are tagged with the
-rung of the pivot ladder they rest on (1 = registrant record … 10 = shared provider)."""
+METHOD_MD = """Collection followed standard open-source tradecraft against public source classes only.
+These were registration records (WHOIS, current and historic, and reverse lookups by registrant
+field), DNS and passive DNS / IP history, certificate transparency and public web-scan data. They
+also included the web archive, the live page as served to an ordinary visitor, and leak / paste
+corpora for the registrant selectors. Every artifact was tested against the false-positive controls
+before it could bind two domains. Shared or reseller hosting, managed-provider nameservers,
+commodity site templates and saturated favicons are recorded as information, never as operator
+links. A registrant name counts only where it co-occurs with the registrant e-mail or phone.
+Same-operator links are tagged with the rung of the pivot ladder they rest on (1 = registrant
+record … 10 = shared provider)."""
 
 
 _HANDLING_RE = re.compile(r"[^.]*\b(internal-only|must be masked|shareable export|handling note)[^.]*\.\s*", re.I)
@@ -1084,6 +1113,11 @@ def origin_hosting_md(c: dict) -> str:
         window = f"{e['first'] or '?'} → {'present' if e['live'] else (e['last'] or '?')}"
         classes = sorted({_ORIGIN_SOURCE_CLASS.get(s, ("passive DNS / IP", "B2")) for s in e["sources"]})
         src = "; ".join(f"{k} ({g})" for k, g in classes)
+        # only the web-scan index keeps a public page for a hostname; live / passive DNS answers do not
+        first_host = sorted(e["hosts"])[0] if e["hosts"] else ""
+        scan = _rc.source_links(f"urlscan {first_host}", c.get("hosts") or []) \
+            if first_host and any(str(s).startswith("urlscan") for s in e["sources"]) else []
+        src = f"{src} {scan[0][0]}" if scan else f"{src} (no public copy)"
         L.append(f"| `{ip}` | {_md_escape(', '.join(sorted(e['hosts'])))} | {window} | {_md_escape(net)} | "
                  f"{_md_escape(abuse)} | {len(others) if ii else 'not examined'} | {src} |")
     return "\n".join(L)
@@ -1415,6 +1449,8 @@ def compose(c: dict, figs: dict, classification: str, observed: str) -> str:
     excluded = find_section(secs, "excluded")
     if excluded:
         L += ["## Tested and excluded (false-positive control)", "", demote_headings(scrub(excluded)), ""]
+    if rs["exposed_services"]:
+        L += [rs["exposed_services"], ""]
 
     # VII — Attribution
     L += ["# Attribution", ""]
@@ -1474,10 +1510,12 @@ def compose(c: dict, figs: dict, classification: str, observed: str) -> str:
         L += [demote_headings(scrub(gaps_md)), ""]
     elif gaps:
         L += [f"- {scrub(g)}" for g in gaps] + [""]
-    elif not rs["open_questions"]:
+    elif not rs["open_questions"] and not rs["missing_evidence"]:
         L += ["_None recorded._", ""]
     if rs["open_questions"]:
         L += [rs["open_questions"], ""]
+    if rs["missing_evidence"]:
+        L += [rs["missing_evidence"], ""]
 
     # X — Recommendations
     L += ["# Recommendations", ""]
@@ -1522,6 +1560,26 @@ def compose(c: dict, figs: dict, classification: str, observed: str) -> str:
         head, sep, tail = body.partition("\n\\appendix\n")
         body = head + "\n# References\n\n" + references_md(refs) + "\n" + sep + tail
     return body + "\n# Glossary\n\n" + hrd.glossary_md(body) + "\n"
+
+
+def deliverable_lint(md: str, sections: dict | None, out_path: str) -> str:
+    """Warn-only checks over the composed markdown: house prose (report_sections.lint_prose) and the
+    summary-vs-key-judgments / unnamed-candidate / source / grading-key rules (lint_brief, the report
+    against itself). Each warning goes to stderr; the set is saved beside the markdown. Never blocks."""
+    try:
+        res = {"prose": report_sections.lint_prose(md), "brief": report_sections.lint_brief(md, sections=sections)}
+    except Exception as e:  # noqa: BLE001 — QA never blocks the report
+        res = {"prose": [], "brief": [], "error": f"report lint not run: {e}"}
+        sys.stderr.write(res["error"] + "\n")
+    for kind in ("brief", "prose"):
+        for w in res[kind]:
+            sys.stderr.write(f"report lint ({kind}): {w}\n")
+    try:
+        with open(out_path, "w", encoding="utf-8") as fh:
+            json.dump(res, fh, indent=2, ensure_ascii=False)
+    except OSError as e:
+        sys.stderr.write(f"report lint not saved: {e}\n")
+    return f"{len(res['prose']) + len(res['brief'])} warning(s) -> {out_path}"
 
 
 # --------------------------------------------------------------------------- main
@@ -1630,6 +1688,7 @@ def build(case_arg: str, stem: str | None, classification: str, audience: str,
            "landing_pages": f"{len(figs['captures'])}/{len(hosts)} captured"
            + (f" ({sum(1 for e in figs['captures'].values() if (e.get('source') or 'live') != 'live')} from archives)" if figs["captures"] else ""),
            "analytic_charts": ", ".join(n for n in hrg.FIGURES if figs["charts"].get(n)) or "none"}
+    out["report_lint"] = deliverable_lint(md, c.get("report_sections"), os.path.join(rep_dir, stem + ".lint.json"))
     if md_only:
         return out
     cmd = [PY, RENDER_REPORT, md_path, os.path.join(rep_dir, stem), "--case-id", c["case"],

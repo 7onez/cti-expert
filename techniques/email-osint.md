@@ -446,10 +446,15 @@ Common patterns (test all with email verifier):
   smith@company.com
 ```
 
-**Verification:** After generating permutations, verify each using:
+**Verification:** After generating permutations, verify each with service-side checks that send
+nothing to the holder:
 1. Holehe (account check)
-2. EmailRep API (deliverability)
-3. Hunter.io email verifier (SMTP check)
+2. EmailRep API (reputation)
+3. Gravatar `?d=404` (exact-address existence)
+
+Never verify by SMTP `RCPT TO` (including "SMTP check" verifier services): it touches the target's
+mail server and a catch-all domain accepts everything — see *Verification — `--verify`* below. For a
+company whose site names nobody, use *Stealth company — predicting the team's mailboxes* below.
 
 **When to use:** When you know a person's name and their employer/domain but not their exact email format. Especially useful for corporate email discovery.
 
@@ -619,3 +624,65 @@ operator clusters — the tool would stop enriching the case and start naming in
 Only entries in the tool's `promote` list — corroborated by *independent* evidence — may be treated
 as a real email seed, and promoting one is an analyst decision. Report the split honestly:
 *"12 candidates, 0 corroborated"* is a result; presenting those 12 as findings is not.
+
+### Stealth company — predicting the team's mailboxes
+
+**Trigger:** a company (typically one soliciting investment) whose site describes a team —
+"founded by former platform engineers", "two prior exits" — but names nobody, and the case needs
+to know who stands behind it.
+
+**Inputs:** every domain the company sends mail from (each passes the MX gate first); the site's
+team claims, captured verbatim with an archived copy and date; candidate names reached
+**independently** of the company's mail space — the followers or members of its code-host
+organisation, a predecessor start-up's archived team page, co-presenters on a conference
+programme. Record for every candidate how it was reached.
+
+**Steps:**
+
+1. **Claims first.** Copy each team claim word for word into the claim table of
+   `username-osint.md` §7.7. They are claims to test, never facts about anyone.
+2. **Write the prediction register before any lookup.** For each candidate, the top-prior
+   patterns on each company domain — `first@`, `first.last@`, `f.last@` (`email_permute` with the
+   domain) — each marked *expected hit*.
+3. **Add negative controls to the same register,** each marked *expected miss*: the same pattern
+   built from a surname or first-name variant that should not exist (for candidate Alice Example:
+   `alicia@`, `a.exemplar@`), and one random local part (`qz7-control@`). Controls run through the
+   same services, on the same day, as the predictions.
+4. **Test with service-side account-existence lookups that send nothing to the holder** — Gravatar
+   `?d=404`, Holehe-class registration-endpoint checks, keyless provider existence checks. Never
+   SMTP `RCPT TO` (refused above), never a password-reset flow that sends a code or link, never a
+   sign-in attempt. In investor due diligence take no step the subject could notice.
+5. **Read the controls before the hits.** Any control that hits means the domain or the service
+   accepts everything (catch-all, wildcard alias, a service that answers "exists" by default):
+   every hit from that service on that domain is void.
+6. **Report hits as predictions that came true, with the denominator:** "3 of 3 predicted
+   addresses hit, 0 of 4 controls" — not "found alice@". A single hit among thirty guesses is a
+   multiple-comparison artefact, not a finding; show every pattern tried.
+7. **Last-activity timestamps** some lookups return (last profile change, last seen) grade
+   Admiralty **B3** at best. Use them only to time administrative actions — the order in which
+   mailboxes were set up, a tenant's provisioning day — never as evidence of who holds a mailbox or
+   when someone joined.
+
+**Output:** one row per address — address · pattern · candidate · how the candidate was reached ·
+service · date · expected (hit/miss) · observed · control (y/n) — and the tally line from step 6.
+A first-name mailbox hit (`alice@`) says only that a mailbox with that local part exists; the person
+step (career fit, departure timing, naming bar) is `username-osint.md` §7.7.
+
+**Confounders:** catch-all and wildcard routing; role aliases and distribution lists (`alice@` can
+be a shared inbox); mailboxes pre-provisioned for hires who never started; a domain that changed
+hands (compare the registration date with the account age the service implies); stale caches at
+the lookup service; a candidate list rebuilt from the hits themselves (circular — the list must
+exist before step 4).
+
+**Abstain** — report "mailbox prediction inconclusive" — when any control hits, when the
+candidate list was not fixed before testing, or when only one service answered. The invariant
+above still holds: predicted addresses never enter the knowledge base and never appear in a
+deliverable as discovered addresses.
+
+Synthetic example (CASE-0001, domain `acme-labs.example`): candidates Alice Example and Bob Sample
+came from the company's code-host organisation followers. Register: `alice@`, `alice.example@`,
+`a.example@`, `bob@`, `bob.sample@`, `b.sample@` (expected hit); `alicia@`, `a.exemplar@`,
+`robert.sampel@`, `qz7-control@` (expected miss). Observed: `alice.example@` and `bob.sample@` hit
+at two services — one hit per candidate, both on the same `first.last` convention — and every
+control missed → "2 of 6 predictions hit (one per candidate, one shared convention), 0 of 4
+controls; candidates stay candidates (§7.7)".

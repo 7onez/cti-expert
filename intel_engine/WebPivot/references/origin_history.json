@@ -134,5 +134,26 @@
     "max_ip_seeds_per_round": 8,
     "recent_tenancy_days": 180,
     "vps_auto_max_cotenants": 10
+  },
+
+  "rotating_cloud_lb": {
+    "_comment": "ROTATING CLOUD ADDRESSES (wp_origin_history.rotating_cloud_verdict / lb_owner_label). Scan corpora label an IP with a hostname they saw on it at some point and merge observations from different times. A cloud load-balancer or elastic address changes hands between customers, so such a label — and every port, service or exposure seen on the address — belongs to whoever held it at that observation. On an address carrying a label under `provider_suffixes` (or matching an `owner_label_patterns` entry), a label binds to the subject only when the certificate the address presented IN THE SAME OBSERVATION names the subject; when both are dated they must fall within `same_observation_days`. Otherwise it is another tenant's record: co-tenants are held as leads and written as KB facts, never edges. `owner_label_patterns` (regex with named groups `name` and `region`) recognise load-balancer hostnames whose leading label the CUSTOMER chose (an AWS ELB `<name>-<digits>.<region>.elb.amazonaws.com`, an Azure `<label>.<region>.cloudapp.azure.com`): a CNAME from a subject host to one records the chosen name as a fact (`cloud_lb_name`), never an edge. Provider vocabulary only, never case data (RULE 1).",
+    "provider_suffixes": {
+      "aws_elb": ["elb.amazonaws.com"],
+      "aws_ec2": ["compute.amazonaws.com", "compute-1.amazonaws.com"],
+      "aws_global_accelerator": ["awsglobalaccelerator.com"],
+      "gcp": ["bc.googleusercontent.com"],
+      "azure": ["cloudapp.azure.com", "cloudapp.net"]
+    },
+    "owner_label_patterns": {
+      "aws_elb": [
+        "^(?:dualstack\\.)?(?:internal-)?(?P<name>[a-z0-9-]{1,32})-\\d{6,12}\\.(?P<region>[a-z0-9-]+)\\.elb\\.amazonaws\\.com$",
+        "^(?:internal-)?(?P<name>[a-z0-9-]{1,32})-[0-9a-f]{16}\\.elb\\.(?P<region>[a-z0-9-]+)\\.amazonaws\\.com$"
+      ],
+      "azure": [
+        "^(?P<name>[a-z][a-z0-9-]{1,61}[a-z0-9])\\.(?P<region>[a-z0-9]+)\\.cloudapp\\.azure\\.com$"
+      ]
+    },
+    "same_observation_days": 1
   }
 }

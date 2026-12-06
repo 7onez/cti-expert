@@ -219,6 +219,9 @@ There is no formatter, linter, or lockfile in the repo; `audit.sh` is the only g
   (`evidence-images.py`, extra findings) and merge into REPORT.json; always save the base bundle
   (MD + JSON + CSV + STIX/txt/csv/jsonl IOCs); then ask PDF / DOCX / HTML / all (`--yolo` → HTML,
   `/report legal` → all). Pipeline cases build REPORT.json with `build_report_data.py`, never by hand.
+  A Vietnamese report is written under the companion skill `bao-cao-tieng-viet`
+  (`~/.claude/skills/bao-cao-tieng-viet`, `CTI_VI_REPORT_SKILL`) and checked with its
+  `scripts/kiem_tra.py` before rendering (SKILL.md Deliver contract step 7).
 - **No-exec / ephemeral environments** (ChatGPT web, cloud sandboxes): deliver the Markdown report
   + report JSON, list the HTML/IOC/DOCX builds and CLI recon as steps to run locally, and never
   claim a tool ran. Say so when you detect such an environment.

@@ -1123,6 +1123,22 @@ def _ip_raw_candidates(obj, cands, seed_apexes, deferred, ip, approved=None):
                          + list(ii.get("urlscan_cotenants") or [])) if n]
     if names and cls.get("kind") == "bogon":
         names = []                                 # a non-routable answer has no tenants of its own
+    # ROTATING CLOUD ADDRESS (ELB/ALB, elastic EC2, GCP, Azure — wp_origin_history
+    # .rotating_cloud_verdict): a scan corpus's labels on it may be any customer who held it at some
+    # moment. Only labels seen with a certificate naming a case host stay; the rest are held as a
+    # lead naming the rule, never seeded and never offered for approval.
+    rotating = ii.get("rotating_cloud") or {}
+    if names and rotating:
+        bound = set(rotating.get("bound_labels") or [])
+        held = [n for n in names if n not in bound]
+        apexes = {a for a in (_frontier_apex(n) for n in held) if not _is_noise_apex(a, seed_apexes)}
+        if apexes:
+            deferred["cohost"][ip] = _origin_lead(
+                ip, "rotating cloud address", ", ".join(ctx.get("hosts") or []) or ip, apexes,
+                f"{ip} is a rotating {rotating.get('provider') or 'cloud'} address — "
+                f"{rotating.get('why') or 'its scan-corpus labels are other customers'}; a label "
+                f"counts only when a certificate seen with it names a case host")
+        names = [n for n in names if n in bound]
     # SECOND LOOK with the box's own ASN/org: most history sources carry none, so an Akamai / Imperva
     # edge or a DDoS-Guard box is often queued as `origin` and only the IP lookup names its network.
     verdict = (_oh.collected_verdict(ip, ii) if _oh is not None else {}).get("status")

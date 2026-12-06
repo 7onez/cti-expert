@@ -6,6 +6,8 @@ Generates professional CTI reports with charts, diagrams, and styled formatting.
 Usage:
     python3 generate-cti-docx.py <input.json> <output.docx>
     python3 generate-cti-docx.py <input.json>  # outputs CTI-REPORT-<id>-<date>.docx
+    python3 generate-cti-docx.py <input.json> [output.docx] --lang vi   # Vietnamese furniture; the saved
+        # DOCX then goes through the Vietnamese report checker (<docx stem>.kiem_tra.json; warns if absent)
 
 Input: JSON file matching the CTI report data schema (see sample-cti-report-data.json)
 Output: Professional .docx with cover page, TOC, charts, diagrams, styled sections.
@@ -276,6 +278,9 @@ def main():
     doc = build_report(data, lang, os.path.dirname(os.path.abspath(json_path)))
     doc.save(output_path)
     print(f"CTI Report saved: {output_path}")
+    if lang == "vi":       # the rendered Vietnamese DOCX through the shared style check (warn only)
+        from cti_report_sections import vi_style_check
+        vi_style_check(output_path)
     print(f"  Subjects: {len(data.get('subjects', []))}")
     print(f"  Findings: {len(data.get('findings', []))}")
     print(f"  Connections: {len(data.get('connections', []))}")

@@ -147,12 +147,12 @@ Run `/progress` at any point to see which phase you're in and what's pending.
 > `--no-collect`, and `/cti`'s default engine — the cross-type harness loop (`intel.py cti
 > <target>`) — collects live. So **confirm before launching it**: target, case id, rounds,
 > spend posture. `intel.py pipeline open` without `--no-collect` re-fetches every seed directly
-> (`collect_many` on `https://<host>`; the egress gate at `collect_core.py:169` only fires when
-> `hostile` is set, which the `open` path never sets). A blind auto-collect would therefore be a
+> (`collect_many` on `https://<host>`) unless the case scope is hostile/no-direct-contact (then
+> proxy exits or archives only). A blind auto-collect would therefore be a
 > **second live round** against infra `/case` may have just classified hostile/no-touch.
 > Collect only for a **fresh** case with no prior collection, after setting the egress posture
 > (`/scope`, `/cti-proxy`, or `--passive`). `--passive` always takes the pipeline path (no chase
-> loop, no live contact), never the harness.
+> loop, never the harness) and is **archive-only**: `pivot_extract --no-live`, no request to the target.
 >
 > **Quarry, when enabled, runs before any vendor spend.** A configured Quarry
 > (`QUARRY_MCP_URL` + `QUARRY_API_KEY`, `QUARRY_ENABLED=on|off|ask`) holds the vendor answers this
@@ -722,7 +722,7 @@ backing **T2:** op / **T1:** tool or marker, the rails and an example.
 | `/kb-forget [case]` | Remove one case's contribution from the KB |
 | `/risk [case]` | Score a case's hosts for red flags |
 | `/evidence import <case> <findings.json>` | Import the analyst's graded findings |
-| `/report-sections [load\|sources\|lint] [case]` | The analyst report block: load, sources, lint |
+| `/report-sections [load\|sources\|lint\|lint-brief\|lint-prose] [case]` | The analyst report block: load, sources, lint; brief↔report and prose QA |
 | `/reverse-whois [email\|name]` | Reverse-WHOIS a registrant identity |
 | `/cert-overlap [d1 d2 …]` | KB-aware TLS/SAN same-operator verdict |
 | `/reference [check\|add\|list]` | Curated false-positive control ledger |
@@ -920,7 +920,7 @@ Reference directory: `techniques/`
 | `fx-breach-discovery.md` | Breach database methods and paste site search |
 | `fx-geolocation.md` | GPS extraction, W3W, Plus Codes, MGRS, Street View |
 | `fx-social-topology.md` | Social graph construction and topology; **relative discovery** (same surname in follows/friends, confirming post/comment, confirmed / probable / possible grading; relatives stay leads) |
-| `people-records-global.md` | Public people / civil / electoral / corporate / court records by region (UK, US, EU, SEA incl. Thailand, Vietnam, Philippines; FamilySearch, grave indexes) and how each corroborates birth year/place, address history and relatives; legal & data-minimisation notes |
+| `people-records-global.md` | Public people / civil / electoral / corporate / court records by region (UK, US, EU, SEA incl. Thailand, Vietnam, Philippines; FamilySearch, grave indexes) and how each corroborates birth year/place, address history and relatives; registry craft (file-number dating, refused registers, negative checks); Vietnam portals; legal & data-minimisation notes |
 | `fx-email-header-analysis.md` | Header analysis, SPF/DKIM, SMTP routing |
 | `fx-document-forensics.md` | Document forensics and metadata extraction |
 | `fx-http-fingerprint.md` | HTTP fingerprinting and server signature analysis |
@@ -929,9 +929,9 @@ Reference directory: `techniques/`
 | `fx-dork-sweep.md` | Google/Bing dork sweeps — Telegram ecosystem, doc-hosts, filetype families + 4-tier free fallback cascade (WebSearch → Bing → DDG → agent-browser) + Tier 5 SerpApi (metered, failed queries only) |
 | `fx-document-leak-hunt.md` | 18-platform document leak discovery with severity classification, paywall handling, auto-snapshot |
 <!-- dork-integration:phase-05 end -->
-| `username-osint.md` | 3000+ platform enumeration with pivot extraction; §7 identity linkage standard — claim ladder L1 string → L2 controller → L3 person → L4 named identity, handle rarity, stylometry/graph/account-trafficking limits |
+| `username-osint.md` | 3000+ platform enumeration with pivot extraction; §7 identity linkage standard — claim ladder L1 string → L2 controller → L3 person → L4 named identity, handle rarity, stylometry/graph/account-trafficking limits; §7.7 candidates behind an unnamed team (naming bar) |
 | `phone-osint.md` | Carrier lookup, VoIP detection, spam databases, FreeCNAM CallerID, WhoCalld, USPhoneBook reverse lookup |
-| `email-osint.md` | Full email investigation: accounts, breaches, infra, Proton API, PGP keys, permutation, manual reference tools |
+| `email-osint.md` | Full email investigation: accounts, breaches, infra, Proton API, PGP keys, permutation (stealth-company mailbox prediction with negative controls), manual reference tools |
 | `fx-dns-cert-history.md` | Historical DNS records (passive DNS, A/NS/MX changes), CT certificate timeline (crt.sh + backup chain, per-source status, completeness line), pivot hits as "Related hosts (unverified)" + origin checks; §2.6 passive-DNS maliciousness checks with confounders, §2.7 temporal pivot rule (co-resolution links only on overlapping windows) |
 | `threat-intel.md` | AbuseIPDB, GreyNoise, OTX, VirusTotal, **URLScan.io**, **CIRCL CVE**, **NVD API**, **ransomware.live** |
 | `web-traffic-analysis.md` | SimilarWeb/Semrush estimation, audience data |
@@ -1065,6 +1065,8 @@ schema, the report formats, the visual outputs and the connectors. In order:
    for a report with no case dir.
 6. Every artifact carries the CTI Expert attribution credit, the Markdown and JSON pass the dash
    normalizer, and every saved file is confirmed to the user.
+7. **Vietnamese deliverables:** write the body under the companion skill `bao-cao-tieng-viet` and run
+   its checker before rendering — [`handbook/report-export.md`](handbook/report-export.md) § Vietnamese reports.
 
 ---
 

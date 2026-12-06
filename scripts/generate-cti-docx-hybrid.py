@@ -13,6 +13,8 @@ Options:
     --pdf / -p        also render the DOCX to PDF (LibreOffice)
     --lang <code>     cover / header / footer / TOC / appendix-heading language (en default; vi);
                       strings live in references/docx_i18n.json. The Markdown body is never translated.
+                      With vi the Markdown also goes through the Vietnamese report checker
+                      (cti_report_sections.vi_style_check -> <md stem>.kiem_tra.json; warns if absent).
     --no-heatmaps     never draw the campaign heatmaps. They are drawn only when the case verdict
                       supports a malicious classification (report JSON `verdict`), never by default.
 
@@ -258,6 +260,9 @@ def main():
         sys.exit(1)
 
     ensure_pandoc()
+    if lang == "vi":       # the Vietnamese body the author wrote, through the shared style check (warn only)
+        from cti_report_sections import vi_style_check
+        vi_style_check(md_path)
 
     json_data = load_json(json_path) if json_path and os.path.exists(json_path) else build_minimal_json_from_md(md_path)
     has_json = json_path is not None and os.path.exists(json_path)

@@ -2,8 +2,11 @@
   "_comment": "Reference data for tools/evidence_import.py (`intel.py evidence import <case> <findings.json>` / the evidence_import @tool). An analyst's graded findings are stored under cases/<case>/evidence/imported/ and written into the KB with the provenance tag below so assessments can cite them. Rung semantics come from rungs.json (owner = edge; kit / neighbour = fact only, RULE 5) — this file only holds the grading vocabulary and provenance labels. RULE 1: grading vocabulary only, never case data.",
 
   "admiralty": {
-    "_comment": "Admiralty (NATO) grade accepted on an imported finding: source reliability A-F + information credibility 1-6, e.g. B2. `pattern` is matched against the grade after upper-casing and stripping spaces / hyphens. A finding with no grade, or one that does not match, is REJECTED with a message — an ungraded claim cannot be cited.",
-    "pattern": "^[A-F][1-6]$"
+    "_comment": "Admiralty (NATO) grade accepted on an imported finding: source reliability A-F + information credibility 1-6, e.g. B2. `pattern` is matched against the grade after upper-casing and stripping spaces / hyphens. A finding with no grade, or one that does not match, is REJECTED with a message — an ungraded claim cannot be cited. SPLIT GRADES: a primary grade may carry labelled part-grades for the parts of one claim that rest on different sources, `B2 (website: A1)` or `A1 (link: C2; registry: B2)`. The PRIMARY grade is the finding's grade (it sets KB confidence); the parts are kept beside it (`admiralty_parts`, display `admiralty_split`) and rendered as written — never averaged, never promoted. part_label_pattern: an accepted part label; max_parts: most part-grades on one grade (more rejects the finding); grade_fields: report-row keys (roles / subject_profile `admiralty`, threat_events / relationships / actors `grade`) parsed the same way — the row's own pattern is matched against the primary.",
+    "pattern": "^[A-F][1-6]$",
+    "part_label_pattern": "^[A-Za-z][A-Za-z0-9 ./&'-]{0,39}$",
+    "max_parts": 4,
+    "grade_fields": ["admiralty", "grade"]
   },
 
   "reliability_confidence": {
@@ -109,9 +112,10 @@
                     "booleans": ["proven"],
                     "dates": ["date"],
                     "lists": ["evidence"]},
-    "threat_events": {"_comment": "Upcoming events that raise the threat (summits, elections, product launches). An event whose end (else start) is before the report date is linted as stale.",
+    "threat_events": {"_comment": "Upcoming events that raise the threat (summits, elections, product launches). An event whose end (else start) is before the report date is linted as stale. `sources` = the links that announce the event (rendered as cited [n] in the Source column beside the grade).",
                       "required": ["event", "start"],
                       "dates": ["start", "end"],
+                      "lists": ["sources"],
                       "patterns": {"grade": "^[A-F][1-6]$"}},
     "usernames_to_reserve": {"_comment": "Person reports: handles to register defensively before an impersonator does.",
                              "required": ["platform", "handle", "status"],
@@ -158,6 +162,23 @@
                         "patterns": {"id": "^HH-\\d{2,}$"},
                         "lists": ["priority_telemetry", "behavioural_signals", "attack_ids"]},
     "telemetry_priorities": {"_comment": "Actor profile 'Priority telemetry': the log sources a defender should hold to hunt this actor, in the analyst's priority order. baseline_ref is an optional key into IntelAnalysis/references/telemetry_baselines.json `settings` (the Windows audit setting that produces the source), carried as a string; one that does not resolve is linted.",
-                             "required": ["source", "why"]}
+                             "required": ["source", "why"]},
+    "candidates": {"_comment": "A person held BELOW THE NAMING BAR (techniques/username-osint.md §7.7): a candidate the deliverable may describe by role only (`described_as`, e.g. 'a candidate technical co-founder'). `name` and `identifiers` (phones, e-mails, postal addresses, handles) stay in the case record and are NEVER rendered; they exist so report_sections.lint / lint_brief can flag a deliverable or an identity-card row that names or identifies the candidate anyway. named=true lifts the rule (a record now names them with the company). likelihood / confidence are the candidate judgment's ICD-203 terms; settling_records lists what would let the report name them. Never the KB, never an operator_lead (RULE 5).",
+                   "required": ["id", "described_as"],
+                   "patterns": {"id": "^CAND-\\d{2,}$"},
+                   "defaults": {"named": false},
+                   "booleans": ["named"],
+                   "enums": {"confidence": ["high", "moderate", "low"]},
+                   "lists": ["identifiers", "settling_records"]},
+    "exposed_services": {"_comment": "House report 'Exposed services and false alarms': every warning a scanner, scan index or Quarry raised for the case's hosts, with its resolution — confirmed, false_alarm (the reason is required: e.g. a honeypot banner, a CDN edge default, a stale index row) or other_tenant (a record that belongs to another customer of a shared address; the reason is required). `source` = who flagged it (public class, scrubbed on render); `evidence` = the links that settle the resolution (rendered as cited [n]); grade = Admiralty grade of the resolution (split grades accepted). A listed warning is never an attribution.",
+                         "required": ["warning", "source", "resolution"],
+                         "enums": {"resolution": ["confirmed", "false_alarm", "other_tenant"]},
+                         "required_when": {"resolution": {"false_alarm": ["reason"], "other_tenant": ["reason"]}},
+                         "lists": ["evidence"],
+                         "patterns": {"grade": "^[A-F][1-6]$"}},
+    "missing_evidence": {"_comment": "House report 'Missing evidence': for each judgment held below high confidence, the specific record that would raise or settle it and where that record is held (a registry, a court, a platform's records, a hosting provider's logs). `judgment` = the judgment it concerns (its Key judgments number or wording); `effect` = what the record would do; `access` = how the record could be obtained (a request route, a legal process). Rendered under Gaps and limitations.",
+                         "required": ["judgment", "record", "held_by"],
+                         "enums": {"confidence": ["moderate", "medium", "low"],
+                                   "effect": ["raise", "settle"]}}
   }
 }

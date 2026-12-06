@@ -188,6 +188,43 @@ Co-resolution on 192.0.2.50 (synthetic)
   gamma.example  2026-06-20 → 2026-07-01   no overlap with either                          → sequential tenancy, lead only
 ```
 
+### 2.8 Rotating cloud addresses — a label belongs to its moment
+
+Cloud load balancers (AWS ELB/ALB/NLB), elastic and ephemeral compute addresses (EC2, Google Cloud,
+Azure) and accelerator front ends move between customers. A scan corpus (Shodan, Censys, FOFA,
+reverse-IP indexes) writes one row per address and keeps adding hostnames, ports and banners it
+saw there over months, so the row mixes several tenants without saying which observation came
+from which.
+
+1. **Recognise the address class first.** A label under a provider suffix in
+   `WebPivot/references/origin_history.json → rotating_cloud_lb.provider_suffixes` (or a
+   load-balancer name matching `owner_label_patterns`) marks the address as rotating.
+2. **Bind a label only through its own certificate.** On a rotating address a hostname label —
+   and every port, service or exposure recorded with it — is the subject's only when the
+   certificate the address presented *in that same observation* names a subject host (exact name,
+   wildcard base, or a name under the subject's registrable domain). When both sides carry dates
+   they must sit within `same_observation_days`. A certificate seen on the address in some other
+   month proves nothing about this month's label.
+3. **Everything else is another tenant's record.** The collector stamps
+   `ip_intel.rotating_cloud` (`wp_origin_history.rotating_cloud_verdict`); the frontier holds the
+   unbound labels as a `rotating cloud address` lead (never seeded, never offered for approval),
+   KB ingest writes them as `co_tenant` facts (never `hosted_on` edges), the address's ports and
+   services drop to low confidence, and a Censys certificate fingerprint read off the address is a
+   low-confidence lead until its names are checked.
+4. **A customer-chosen load-balancer name is a fact about the subject.** When a subject host
+   CNAMEs to `<name>-<digits>.<region>.elb.amazonaws.com` (or an Azure `<label>.<region>.cloudapp.azure.com`),
+   the leading label was typed by the customer. Ingest records it as `cloud_lb_name`
+   (`add_fact`), never an edge: other customers pick names too, and the provider suffix is
+   shared by all of them. Use it as a search string, not a join key.
+
+```
+Rotating address 198.51.100.40 (synthetic)
+  labels   app-front-123456789.us-east-1.elb.amazonaws.com, shop.example, portal.example
+  pSSL     certificate with CN portal.example (same record)        → portal.example binds (subject)
+  scan     shop.example from a banner row, no certificate          → another tenant's label, held
+  ports    22, 443, 8080 (scan rows, no certificate naming subject) → low-confidence facts only
+```
+
 ---
 
 ## 3. Certificate History (CT timeline)
@@ -329,6 +366,7 @@ IPs becomes a takedown recipient.
 | Validity gap (no cert for period) | Site downtime, abandonment, or migration — only when crt.sh answered | MEDIUM |
 | Certs predating current registration | Previous owner's era — not this operator's | HIGH |
 | Wildcard cert introduced | Infrastructure scaling or simplification | LOW |
+| Managed-issuer cert replaced off its renewal cycle (e.g. ACM days before expiry, not ~60 days ahead) | A manual operator action — a tempo/activity-hour event (`case_timeline` `cert_manual_reissue`), never attribution | LOW (corroborate only) |
 
 ---
 

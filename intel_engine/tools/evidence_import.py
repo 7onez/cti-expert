@@ -14,6 +14,12 @@ Input: a JSON list (or {"findings": [...], "report": {...}}) of graded findings:
                      "value": "Registrar B", "valid_from": "2026-03-01"}],
      "confirmation": "strong_indirect", "not_proven": "who controls the mailbox"}
 
+A grade may be SPLIT: `"admiralty": "B2 (website: A1)"` or `"A1 (link: C2; registry: B2)"` — a
+primary grade plus labelled part-grades for parts of the claim that rest on different sources.
+The primary is the finding's grade (KB confidence); the parts are stored beside it as
+`admiralty_parts` [{label, grade}] and `admiralty_split` (the canonical display string) and are
+never averaged. Report-row grade fields (references `admiralty.grade_fields`) parse the same way.
+
 Optional `report` block (schema: references/evidence_import.json `report_sections`): lists of
 key_questions (KQ-nn), open_questions (OQ-nn), roles, scenarios (SC-nn), roadmap (P1-P3),
 incident_timeline (Tnnn, ISO-8601 `when`), attack_mapping (MAP-nn, technique_id T1234[.567]),
@@ -21,7 +27,11 @@ counting_rules and metrics ({metric, value number, unit, values[] as-is, status,
 the anti-inflation validator's input; `values` may hold secrets and is never printed or ingested),
 subject_profile ({entity default "subject", field, value, basis, source, admiralty?, status};
 basis + source REQUIRED on alias / relative rows), client_seeds ({type, value, note?, sensitive})
-and `engagement` — ONE object, not a list ({author, version, created, modified, hours, client?}).
+and `engagement` — ONE object, not a list ({author, version, created, modified, hours, client?}),
+plus candidates (CAND-nn: a person held below the naming bar — never rendered, linted), exposed_services
+(scanner warning + resolution confirmed / false_alarm / other_tenant, reason required unless
+confirmed) and missing_evidence (judgment, record that would raise or settle it, held_by) — the full
+list is the `report_sections` schema.
 The summary's `report_lint` carries report_sections.lint() QA warnings (warn only, never blocks).
 Each malformed row is rejected with a message, the rest are stored in the same
 imported record and read back by tools/report_sections.py for the house report. Report rows —
@@ -86,7 +96,8 @@ except Exception:  # noqa: BLE001 — degrade, never block
 
 # Conservative minimum: every reliability letter maps to LOW confidence until the file is read.
 _REF_FALLBACK = {
-    "admiralty": {"pattern": "^[A-F][1-6]$"},
+    "admiralty": {"pattern": "^[A-F][1-6]$", "part_label_pattern": "^[A-Za-z][A-Za-z ]{0,23}$",
+                  "max_parts": 2, "grade_fields": ["admiralty", "grade"]},
     "reliability_confidence": {k: "low" for k in "ABCDEF"},
     "provenance": {"source": "analyst_import", "collector": "evidence_import",
                    "fact_attribute": "analyst_finding", "default_rel": "analyst_link"},
@@ -99,8 +110,11 @@ _REF_FALLBACK = {
     "report_sections": {},
 }
 _REF = load_ref(os.path.join(KB_TOOLS, "references", "evidence_import.json"), _REF_FALLBACK)
-ADMIRALTY_RE = re.compile(str((_REF.get("admiralty") or {}).get("pattern")
-                              or _REF_FALLBACK["admiralty"]["pattern"]))
+_ADM = dict(_REF_FALLBACK["admiralty"], **(_REF.get("admiralty") or {}))
+ADMIRALTY_RE = re.compile(str(_ADM.get("pattern") or _REF_FALLBACK["admiralty"]["pattern"]))
+PART_LABEL_RE = re.compile(str(_ADM["part_label_pattern"]))
+MAX_GRADE_PARTS = int(_ADM["max_parts"])
+GRADE_FIELDS = tuple(str(x) for x in _ADM["grade_fields"])
 RELIABILITY_CONFIDENCE = dict(_REF.get("reliability_confidence")
                               or _REF_FALLBACK["reliability_confidence"])
 _PROV = dict(_REF_FALLBACK["provenance"], **(_REF.get("provenance") or {}))
@@ -139,6 +153,55 @@ def normalise_admiralty(grade):
     return g if g and ADMIRALTY_RE.match(g) else ""
 
 
+_SPLIT_RE = re.compile(r"^\s*([A-Za-z]\s*-?\s*\d)\s*(?:\((.*)\))?\s*$", re.S)
+# a split grade inside running text: the primary, then an optional '(label: A1; label: B2)'
+_PART_TXT = r"[A-Za-z][^():;\[\]\n]{0,39}?:\s*[A-F]\s*-?\s*[1-6]"
+_GRADE_TXT = r"[A-F][1-6](?:\s*\(\s*" + _PART_TXT + r"(?:\s*;\s*" + _PART_TXT + r")*\s*\))?"
+
+
+def parse_grade(grade):
+    """'B2' -> ('B2', []); 'B2 (website: A1; link: c-2)' -> ('B2', [{'label': 'website', 'grade': 'A1'},
+    {'label': 'link', 'grade': 'C2'}]); None when the primary or any part is not a grade, a label
+    fails part_label_pattern, a label repeats, or there are more than max_parts parts. The parts
+    are kept as written — never averaged into the primary."""
+    m = _SPLIT_RE.match(str(grade or ""))
+    if not m:
+        return None
+    primary = normalise_admiralty(m.group(1))
+    if not primary:
+        return None
+    parts, seen = [], set()
+    if m.group(2) is not None:
+        for chunk in m.group(2).split(";"):
+            label, sep, g = chunk.rpartition(":")
+            label, pg = " ".join(label.split()), normalise_admiralty(g)
+            if not sep or not pg or not PART_LABEL_RE.match(label) or label.lower() in seen:
+                return None
+            seen.add(label.lower())
+            parts.append({"label": label, "grade": pg})
+        if not parts or len(parts) > MAX_GRADE_PARTS:
+            return None
+    return primary, parts
+
+
+def format_grade(primary, parts=None) -> str:
+    """('B2', [{'label': 'website', 'grade': 'A1'}]) -> 'B2 (website: A1)'; the primary alone without parts."""
+    tail = "; ".join(f"{p['label']}: {p['grade']}" for p in parts or [] if isinstance(p, dict))
+    return f"{primary} ({tail})" if tail else str(primary or "")
+
+
+def grades_in_text(text, opener="") -> list:
+    """Every grade in running text that follows `opener` ('(' for '(B2 (website: A1))', '[' for an
+    evidence line '[B2 rung 3]'), canonical display form, split parts kept. A part that does not
+    parse degrades to the primary alone, never to a guessed grade."""
+    out = []
+    lead = re.escape(opener) if opener else r"(?<![A-Za-z0-9])"
+    for m in re.finditer(lead + r"\s*(" + _GRADE_TXT + r")(?![0-9])", str(text or "")):
+        parsed = parse_grade(m.group(1))
+        out.append(format_grade(*parsed) if parsed else m.group(1)[:2])
+    return out
+
+
 def effective_rung(rung, rung_class):
     """(rung, note). Owner only when the analyst's rung (if given) is owner AND rung_class is
     graded owner in rungs.json; anything weaker is kept as the weaker rung (RULE 5)."""
@@ -175,13 +238,16 @@ def _selector(raw):
 
 
 def _finding_id(entry):
-    blob = "|".join(str(entry.get(k) or "") for k in ("claim", "source_url", "admiralty"))
+    # a split grade is part of the finding's identity; an unsplit grade keeps its historic id
+    blob = "|".join(str(entry.get(k) or "") for k in ("claim", "source_url"))
+    blob += "|" + str(entry.get("admiralty_split") or entry.get("admiralty") or "")
     return "AI-" + hashlib.sha1(blob.encode("utf-8")).hexdigest()[:10]
 
 
 def validate(entries):
     """Split raw entries into (accepted, rejected). Accepted findings are normalised copies with
-    `id`, `admiralty`, `effective_rung` and `notes`; rejected rows carry `index` + `reason`."""
+    `id`, `admiralty` (the primary grade), `admiralty_parts` / `admiralty_split` (split grades only),
+    `effective_rung` and `notes`; rejected rows carry `index` + `reason`."""
     accepted, rejected = [], []
     for i, raw in enumerate(entries):
         if not isinstance(raw, dict):
@@ -194,14 +260,22 @@ def validate(entries):
         if not str(raw.get("admiralty") or "").strip():
             rejected.append({"index": i, "reason": "missing admiralty grade", "entry": raw})
             continue
-        grade = normalise_admiralty(raw.get("admiralty"))
-        if not grade:
+        parsed = parse_grade(raw.get("admiralty"))
+        if not parsed:
             rejected.append({"index": i, "reason": f"admiralty grade {raw.get('admiralty')!r} is "
-                             f"not reliability A-F + credibility 1-6 (e.g. B2)", "entry": raw})
+                             f"not reliability A-F + credibility 1-6 (e.g. B2), optionally split into "
+                             f"at most {MAX_GRADE_PARTS} labelled part-grades (e.g. B2 (website: A1))",
+                             "entry": raw})
             continue
+        grade, parts = parsed
         f = dict(raw)
+        f.pop("admiralty_parts", None)
+        f.pop("admiralty_split", None)
         f["claim"] = claim
         f["admiralty"] = grade
+        if parts:
+            f["admiralty_parts"] = parts
+            f["admiralty_split"] = format_grade(grade, parts)
         f["id"] = _finding_id(f)
         rung, note = effective_rung(raw.get("rung"), raw.get("rung_class"))
         f["effective_rung"] = rung
@@ -382,8 +456,15 @@ def _report_row(spec, raw):
     for k, pat in (spec.get("patterns") or {}).items():
         if row.get(k) in (None, ""):
             continue
-        if k == "admiralty":
-            row[k] = normalise_admiralty(row[k]) or str(row[k])
+        if k in GRADE_FIELDS:              # an Admiralty grade, split parts allowed: pattern on the primary
+            parsed = parse_grade(row[k])
+            if not parsed:
+                return None, (f"`{k}` {row[k]!r} is not an Admiralty grade (e.g. B2, or B2 (website: A1) "
+                              f"with at most {MAX_GRADE_PARTS} labelled parts)")
+            row[k] = format_grade(*parsed)
+            if not re.match(pat, parsed[0]):
+                return None, f"`{k}` {parsed[0]!r} does not match {pat}"
+            continue
         if not re.match(pat, str(row[k])):
             return None, f"`{k}` {row[k]!r} does not match {pat}"
     for k in spec.get("dates") or []:
@@ -460,6 +541,8 @@ def _ingest(kb, case, findings, record_ref, when):
         meta = {"finding_id": f["id"], "claim": f["claim"], "admiralty": f["admiralty"],
                 "rung": rung, "rung_class": rc, "source_url": f.get("source_url") or "",
                 "case": case}
+        if f.get("admiralty_parts"):           # kept beside the primary, never averaged into it
+            meta["admiralty_parts"] = f["admiralty_parts"]
         for ind in f.get("indicators") or []:
             sel = _selector(ind)
             if not sel:

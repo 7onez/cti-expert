@@ -302,6 +302,7 @@ def collect_host(
     render_py: Optional[str] = None,
     hostile: bool = False,
     passive: bool = False,
+    no_live: bool = False,
     proxy: Optional[str] = None,
     force: bool = False,
     smoke: bool = False,
@@ -331,6 +332,13 @@ def collect_host(
     provenance when provided (the harness passes its `_append_manifest`; the deterministic
     pipeline passes None). `extra_flags` are appended verbatim before filtering (e.g.
     `--whois-reverse` / `--fofa-full` / `--render`).
+
+    `no_live` is the ARCHIVE-ONLY posture (`cti --passive`): nothing goes to the target host from
+    our side, through a proxy or direct. The collector runs with `--no-live` (Wayback / urlscan
+    captures, CT, passive DNS, WHOIS/RDAP and scan corpora only), its child egress is pinned
+    no-direct, and the steps that would reach the target or publish its URL — Save-Page-Now /
+    urlscan submission, the Cloudflare browser retry, the screenshot — never run. A collector
+    that does not accept `--no-live` is refused (skipped by policy), never run live instead.
 
     Result dict keys: host, ok, reused, error, dom, n_pivots, note, status, collect_failed, data,
     outcome (and `skipped` for a policy skip — onion / hostile — which collect_many never retries).
@@ -394,7 +402,8 @@ def collect_host(
                           "the system DNS; corpus/search pivots of the string still apply")}
 
     # EGRESS POLICY — never let the analyst's own IP touch hostile infra without passive/proxy.
-    if hostile and not passive and not proxy:
+    # An archive-only run never fetches the target at all, so it needs neither.
+    if hostile and not passive and not proxy and not no_live:
         skip = wp_exhaust.outcome("skipped_policy", "hostile")
         wp_exhaust.record_outcomes(case_dir, host, collect=skip)
         return {"host": host, "ok": False, "reused": False, "n_pivots": 0, "data": None, "dom": dom,
@@ -415,13 +424,29 @@ def collect_host(
     egress_env = None
     if hostile:
         args.append("--hostile")
+    if hostile or no_live:
         egress_env = {"CTI_PROXY_ALLOW_DIRECT": "0"}
+    if no_live:
+        # ARCHIVE-ONLY: no live fetch, crawl, asset/document download or target probe, and no
+        # Save-Page-Now / urlscan submission — a submission makes a third party visit the target on
+        # our behalf and publishes the URL. Archive READS (Wayback, urlscan DOMs) still run.
+        args.append("--no-live")
     if smoke:
         args += ["--no-enrich", "--no-whois"]                # cheap smoke only
-    elif not no_archive:
+    elif not no_archive and not no_live:
         # EVIDENCE CAPTURE: Wayback SPN snapshot + master evidence ledger, case-tagged.
         args += ["--submit", "--archive-missing", "--master", "--case", case]
     args, dropped = filter_args(py, collpath, root, args)
+    if no_live and "--no-live" in dropped:
+        # Fail closed: a collector without the archive-only switch would fetch the target live.
+        skip = wp_exhaust.outcome("skipped_policy", "no_live_unsupported")
+        wp_exhaust.record_outcomes(case_dir, host, collect=skip)
+        return {"host": host, "ok": False, "reused": False, "n_pivots": 0, "data": None, "dom": dom,
+                "note": "", "skipped": True, "outcome": skip, "collect_failed": False,
+                "status": "skipped (no-live unsupported)",
+                "error": (f"skipped by policy: archive-only run, but the collector "
+                          f"({os.path.relpath(collpath, root)}) has no --no-live switch — it would "
+                          f"fetch {host} live")}
     base = [collpath, *args]
     # A --deep-archive collection SAMPLES the archive layers (≤25 Wayback snapshots, ≤25 urlscan
     # DOMs from ≤5×100 scans, CommonCrawl + archive.today) within a ~150s self-budget, on top of
@@ -461,7 +486,7 @@ def collect_host(
 
     cf = (data.get("meta") or {}).get("cloudflare")             # Cloudflare interstitial? retry
     used = "direct"
-    if cf and not smoke:
+    if cf and not smoke and not no_live:
         retry, cf_dropped = filter_args(
             py, collpath, root,
             ["--solve-cf", "--flaresolverr", flaresolverr] if flaresolverr else ["--render"])
@@ -488,7 +513,7 @@ def collect_host(
     # assessment read "archive-only, live failed", never "collected live".
     live_error = meta.get("live_error")
     recovered_via = meta.get("recovered_via")
-    content_source = meta.get("content_source") if hostile else None
+    content_source = meta.get("content_source") if (hostile or no_live) else None
     if content_source == "archive":
         status = f"archive-only ({recovered_via}; live {meta.get('live_fetch')})"
     elif content_source == "none":
@@ -505,7 +530,9 @@ def collect_host(
     # A separate browser pass AFTER the fetch, so the collected DOM path is unchanged; a hostile
     # host goes only through the exit its fetch used. Never fatal: failure is just recorded.
     shot_note, shot_detail = "", None
-    if want_shot and not smoke:
+    if want_shot and no_live:
+        shot_note = "skipped (archive-only run: a render would load the target's live resources)"
+    elif want_shot and not smoke:
         shot_note, shot_detail = take_screenshot(
             url, case, host, data, status, root=root, render_py=render_py, hostile=hostile,
             proxy=proxy, egress_env=egress_env, timeout=shot_timeout)
@@ -513,7 +540,8 @@ def collect_host(
         manifest_cb(case, host, data, reused=False, dom_path=dom,
                     shot_path=(shot_detail or {}).get("path") or "")
     cfnote = f"  · CF {cf} → {used} ({'STILL WALLED' if walled else 'bypassed'})" if cf else ""
-    archnote = "" if (smoke or no_archive) else "  · archived + logged"
+    archnote = ("  · archive-only (no live contact)" if no_live
+                else "" if (smoke or no_archive) else "  · archived + logged")
     # Never silently drop a requested capability — an unsupported flag means the collector in use
     # cannot do that step, and the analyst has to know the evidence was not captured.
     dropnote = f"  · unsupported by collector, skipped: {' '.join(dropped)}" if dropped else ""
@@ -526,7 +554,7 @@ def collect_host(
         wp_exhaust.record_outcomes(
             case_dir, host, collect=done,
             layers=wp_exhaust.layer_outcomes(
-                data, flags=list(args) + (["--no-archive"] if (smoke or no_archive) else [])))
+                data, flags=list(args) + (["--no-archive"] if (smoke or no_archive or no_live) else [])))
     except OSError as e:  # the outcome file is bookkeeping — never fail a good collection on it
         dropnote += f"  · outcome record not written ({e})"
     return {"host": host, "ok": True, "reused": False, "error": None, "dom": dom,

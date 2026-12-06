@@ -28,7 +28,10 @@
       "pivot_opportunities": ["seed_artifact", "pivot_question"],
       "playbook": ["tactic", "behaviours"],
       "hunt_hypotheses": ["id"],
-      "telemetry_priorities": ["source"]
+      "telemetry_priorities": ["source"],
+      "candidates": ["id"],
+      "exposed_services": ["source", "warning", "host"],
+      "missing_evidence": ["judgment", "record"]
     }
   },
 
@@ -168,6 +171,109 @@
     "min_id_digits": 5,
     "min_phone_digits": 8,
     "near_duplicate_min_length": 4,
-    "finding_handle_types": ["username", "handle", "social", "alias", "account"]
+    "finding_handle_types": ["username", "handle", "social", "alias", "account"],
+
+    "candidates": {
+      "_comment": "Unnamed-candidate rule (report block `candidates`: a person held below the naming bar, techniques/username-osint.md §7.7). The deliverable may describe the candidate by role only; their name and identifiers stay in the case notes. identifier_fields: the subject_profile fields whose value is checked against a candidate's name/identifiers (a match means the identity card would print it). phone_match_digits: two phone strings match when their last N digits agree (country-code and trunk-prefix variants of one number). min_phone_digits is shared with the identity lint above.",
+      "identifier_fields": ["name", "alias", "email", "phone", "address", "account", "other"],
+      "phone_match_digits": 9
+    },
+
+    "brief": {
+      "_comment": "report_sections.lint_brief(brief_md, report_md=None, sections=None) — consistency of a client brief (leadership / executive brief, or the house report's own summary) with the Key judgments it restates. Warn only. key_judgment_headers: a markdown table whose header names one of these (or a numbered list under such a heading) is the Key judgments source. likelihood_canonical: every ICD-203 likelihood phrase (both members of each ICD-203 pair and the fixed Vietnamese wording of IntelReport references/report_i18n.json) -> its canonical term; matched longest-first, so 'very unlikely' is never read as 'unlikely'. 'remote' is deliberately absent: in CTI prose it is 'remote access' far more often than a likelihood. likelihood_polarity: canonical term -> -1 (the event is improbable), 0, +1; a term preceded within negator_window words by a negator flips sign and is compared by polarity only. confidence_patterns: regexes whose group 1 is a confidence level, mapped by confidence_canonical. A brief sentence restates a key judgment when it names it (judgment_ref_pattern, group 1 = the judgment number) or when its content words overlap the judgment's by at least restate_min_overlap (shared / smaller set, and at least restate_min_shared words; words shorter than min_word_len and stopwords ignored); a bottom-line / assessment sentence (bottom_line_markers, on the line or in its section heading) is matched at polarity_min_overlap instead. source_assertion_patterns: a sentence asserting a source must carry a citation (citation_patterns: a link, a [n] marker, a footnote, a no-public-copy marker) or name a source class (source_class_terms plus every source_classes wording above); a deictic pointer (deictic_patterns: 'the repository above') is not a source. Vocabulary only, never case data.",
+      "key_judgment_headers": ["key judgment", "key judgement", "key judgments", "key judgements", "nhận định chính"],
+      "judgment_ref_pattern": "(?i)\\b(?:KJ|key judg(?:e)?ment|judg(?:e)?ment)\\s*(?:#|no\\.?)?\\s*-?\\s*(\\d{1,2})\\b",
+      "likelihood_canonical": {
+        "almost no chance": "almost no chance", "very unlikely": "very unlikely", "highly improbable": "very unlikely",
+        "unlikely": "unlikely", "improbable": "unlikely", "probably not": "unlikely",
+        "roughly even chance": "roughly even chance", "roughly even odds": "roughly even chance",
+        "likely": "likely", "probable": "likely", "probably": "likely",
+        "very likely": "very likely", "highly probable": "very likely",
+        "almost certain": "almost certain", "almost certainly": "almost certain", "nearly certain": "almost certain",
+        "gần như không có khả năng": "almost no chance", "rất ít có khả năng": "very unlikely",
+        "ít có khả năng": "unlikely", "khả năng ngang nhau": "roughly even chance", "có khả năng": "likely",
+        "rất có khả năng": "very likely", "gần như chắc chắn": "almost certain"
+      },
+      "likelihood_polarity": {"almost no chance": -1, "very unlikely": -1, "unlikely": -1, "roughly even chance": 0,
+                              "likely": 1, "very likely": 1, "almost certain": 1},
+      "negators": ["not", "no", "never", "nor", "không"],
+      "negator_window": 2,
+      "confidence_patterns": ["(?i)\\b(high|moderate|medium|low)[\\s-]+confidence\\b",
+                              "(?i)\\bconfidence(?:\\s+level)?\\s*[:=]?\\s*\\(?\\s*(high|moderate|medium|low)\\b",
+                              "(?i)độ tin cậy\\s+(cao|trung bình|thấp)"],
+      "confidence_canonical": {"high": "high", "moderate": "moderate", "medium": "moderate", "low": "low",
+                               "cao": "high", "trung bình": "moderate", "thấp": "low"},
+      "restate_min_overlap": 0.6,
+      "restate_min_shared": 2,
+      "polarity_min_overlap": 0.4,
+      "min_word_len": 3,
+      "bottom_line_markers": ["bottom line", "bluf", "assessment", "verdict", "overall", "summary", "conclusion",
+                              "kết luận", "tóm tắt"],
+      "stopwords": ["the", "and", "for", "that", "this", "with", "from", "are", "was", "were", "has", "have", "had",
+                    "been", "its", "their", "they", "them", "which", "who", "whom", "whose", "into", "onto", "over",
+                    "under", "than", "then", "also", "but", "not", "our", "you", "any", "all", "can", "may", "might",
+                    "could", "would", "should", "will", "there", "here", "what", "when", "where", "why", "how",
+                    "about", "after", "before", "such", "these", "those", "other", "more", "most", "very", "only",
+                    "both", "each", "per", "via", "being", "does", "did", "assess", "assessed", "assesses",
+                    "assessment", "judgment", "judgement", "key", "bottom", "line", "bluf", "verdict", "overall",
+                    "summary", "conclusion", "confidence", "high", "moderate", "medium", "low", "evidence", "report",
+                    "brief", "finding", "findings"],
+      "source_assertion_patterns": ["(?i)\\bappears? (?:in|on)\\b", "(?i)\\baccording to\\b", "(?i)\\bcommit metadata\\b",
+                                    "(?i)\\b(?:records?|registers?|registr(?:y|ies)|logs?|filings?|archives?) (?:shows?|lists?|names?|confirms?)\\b",
+                                    "(?i)\\b(?:is|are|was|were) (?:listed|recorded|named|registered) (?:in|on|by)\\b",
+                                    "(?i)\\bcited (?:in|by)\\b", "(?i)\\bas reported (?:in|by)\\b"],
+      "citation_patterns": ["\\]\\(\\s*https?://", "https?://", "\\[\\d{1,3}\\]", "\\[\\^[^\\]]+\\]",
+                            "(?i)\\(?no public (?:copy|link)\\)?"],
+      "deictic_patterns": ["(?i)\\b(?:above|below|aforementioned|earlier-mentioned)\\b"],
+      "source_class_terms": ["registration record", "registration data", "whois", "rdap", "company register",
+                             "companies register", "business register", "business registry", "corporate registry",
+                             "court record", "court filing", "land register", "certificate transparency",
+                             "web archive", "web-archive", "archived copy", "passive dns", "dns record", "web-scan",
+                             "scan index", "internet scanning data", "commit history", "code-hosting",
+                             "app-store listing", "blockchain explorer", "leak corpus", "breach data",
+                             "stealer-log", "official gazette", "press release", "annual report", "securities filing",
+                             "the subject's own", "live page"]
+    },
+
+    "grading_key": {
+      "_comment": "Grading-key check (lint_brief rule d): a grading key printed in a brief or report must use the canonical Admiralty (NATO STANAG 2511) labels and the ICD-203 probability bands. reliability / credibility: code -> accepted labels (a cell or line that STARTS with one of them passes; compared lower-case, punctuation and emphasis stripped). A key is read from table rows whose header names reliability_header or credibility_header, and from list lines (`A: Completely reliable`, `- 2 = Probably true`) under a heading matching key_heading_pattern. bands: canonical ICD-203 term -> [low, high] percent; any likelihood phrase followed by a percentage range anywhere in the text is checked against its canonical band (likelihood_canonical above).",
+      "reliability_header": "reliability",
+      "credibility_header": "credibility",
+      "key_heading_pattern": "(?i)grad|admiralty|reliab|credib|scale|thang",
+      "reliability": {"A": ["completely reliable"], "B": ["usually reliable"], "C": ["fairly reliable"],
+                      "D": ["not usually reliable"], "E": ["unreliable"],
+                      "F": ["reliability cannot be judged", "cannot be judged"]},
+      "credibility": {"1": ["confirmed by other sources", "confirmed"], "2": ["probably true"], "3": ["possibly true"],
+                      "4": ["doubtful", "doubtfully true"], "5": ["improbable"],
+                      "6": ["truth cannot be judged", "cannot be judged"]},
+      "bands": {"almost no chance": [1, 5], "very unlikely": [5, 20], "unlikely": [20, 45],
+                "roughly even chance": [45, 55], "likely": [55, 80], "very likely": [80, 95],
+                "almost certain": [95, 99]}
+    },
+
+    "prose": {
+      "_comment": "report_sections.lint_prose(md, lang=None) — house-style checks over a rendered house-report markdown (lang from the argument, else frontmatter `lang:`, else en). Warn only; each rule reports at most max_listed items. Already enforced elsewhere, so NOT checked here: em / en dashes (cti_text_normalize.normalize_dashes rewrites them when the house report is composed). graded tables: a table whose header has a cell matching grade_column_pattern needs a column matching source_column_pattern (tables whose header matches a graded_table_exempt_headers pattern are exempt: the Key judgments table summarises judgments whose sources are cited in Findings); in a graded table each row's Source (or link_column_pattern) cell must hold a link, a [n] citation or a no_copy_markers phrase. max_sentence_words: words per sentence by language (a Vietnamese word here is one space-separated syllable). abbreviation_pattern: an all-capitals token (2+ capitals) — it must be spelled out at its first use ('Domain Name System (DNS)' or 'DNS (Domain Name System)') or appear in the glossary section (glossary_headings), unless listed in abbreviations_known; roman numerals and all-capitals lines (shouted headings) are skipped. number_words: a sentence starting with one of these (per language) should start otherwise or use digits. separator_chars: characters never used as separators. handling_label_patterns: handling / classification labels in the BODY (the cover's frontmatter `classification:` is the one place the handling caveat belongs).",
+      "max_sentence_words": {"en": 40, "vi": 70},
+      "grade_column_pattern": "(?i)\\b(?:admiralty|grade)\\b",
+      "source_column_pattern": "(?i)\\bsource\\b",
+      "link_column_pattern": "(?i)^\\s*(?:links?|url)\\s*$",
+      "graded_table_exempt_headers": ["(?i)key judg(?:e)?ment"],
+      "no_copy_markers": ["no public copy", "no public link", "not publicly available", "no link", "không có bản công khai"],
+      "abbreviation_pattern": "(?<![\\w&/.:@-])([A-Z][A-Z0-9]*[A-Z][A-Z0-9]*)(s?)(?![\\w&/@-])",
+      "abbreviations_known": ["US", "USA", "UK", "EU", "UN", "ID", "PDF", "SMS", "OK", "AM", "PM", "CEO", "URL", "TV",
+                              "FAQ", "PIN", "VAT"],
+      "glossary_headings": ["glossary", "key terms", "abbreviations", "thuật ngữ"],
+      "number_words": {"en": ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+                              "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+                              "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy",
+                              "eighty", "ninety", "hundred", "hundreds", "thousand", "thousands", "million",
+                              "millions", "dozen", "dozens"],
+                       "vi": []},
+      "separator_chars": {"·": "middle dot"},
+      "handling_label_patterns": ["\\bTLP\\s?:\\s?(?:CLEAR|WHITE|GREEN|AMBER(?:\\+STRICT)?|RED)\\b",
+                                  "\\b(?:STRICTLY )?CONFIDENTIAL\\b", "\\bFOR OFFICIAL USE ONLY\\b",
+                                  "\\bINTERNAL USE ONLY\\b", "(?i)^\\s*\\**classification\\**\\s*:"],
+      "max_listed": 8
+    }
   }
 }

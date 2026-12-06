@@ -374,6 +374,27 @@ Before finalizing the Executive Brief:
 - [ ] Can be understood by non-technical executive
 - [ ] Printed version fits on one page (if applicable)
 
+### Consistency with the full report
+
+A brief is derived from the full report and must never say more, less or the opposite. Before
+release, run the brief lint against the report it restates (warn only; resolve or explain each line):
+
+```bash
+python3 "$SKILL_DIR/intel_engine/tools/report_sections.py" lint-brief BRIEF.md --report REPORT.md --case CASE-0001
+```
+
+- [ ] Every likelihood and confidence word restates the Key judgments row it summarises, verbatim
+      (ICD-203 term and confidence level) — the bottom line never reads the opposite way
+- [ ] A person the report holds below the naming bar appears only by role ("a candidate technical
+      co-founder"): no name, phone, postal address, personal e-mail or handle anywhere in the brief
+- [ ] Every "appears in" / "according to" / "records show" sentence names its source class
+      ("company registration records", "the code-hosting commit history") or cites it — never a
+      pointer such as "the repository above" to something the brief does not carry
+- [ ] Any grading key printed uses the canonical labels: Admiralty A Completely reliable … F
+      Reliability cannot be judged, 1 Confirmed by other sources … 6 Truth cannot be judged; ICD-203
+      bands almost no chance 1-5 %, very unlikely 5-20 %, unlikely 20-45 %, roughly even chance
+      45-55 %, likely 55-80 %, very likely 80-95 %, almost certain 95-99 %
+
 ---
 
 ## Alternative Formats

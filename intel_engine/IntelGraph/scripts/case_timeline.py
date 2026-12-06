@@ -102,6 +102,14 @@ TEMPLATES = _EV["permalink_templates"]
 GRADING = _EV["source_grading"]
 STALENESS = _EV["staleness"]
 
+# Managed-issuer renewal leads (references/operator_tempo.json → cert_renewal_cycles). Fallback: ACM
+# only — the other issuers' replacements are simply not judged.
+_CYCLE_FALLBACK = {"cert_renewal_cycles": {
+    "amazon": {"label": "AWS Certificate Manager", "lead_days": [45, 62]}}}
+RENEWAL_CYCLES = {str(k).lower(): v for k, v in load_ref(
+    ref_path(__file__, "operator_tempo.json"), _CYCLE_FALLBACK)["cert_renewal_cycles"].items()
+    if isinstance(v, dict)}
+
 # figure track order (top to bottom inside one host lane) + house colours
 TRACKS = ["registration", "registrant_era", "hosting", "ns_era", "cert", "archive_span", "artifact_window"]
 TRACK_LABEL = {
@@ -134,6 +142,7 @@ POINT_LABEL = {
     "content_updated": "page self-declared update",
     "collection": "our collection",
     "expired": "registration lapsed",
+    "cert_manual_reissue": "certificate replaced off its renewal cycle",
 }
 
 
@@ -374,6 +383,83 @@ def cert_events(host, analysis, out, max_certs=12):
                            value={"issuer": tls.get("issuer"), "fingerprint_sha256": fp,
                                   "sans": tls.get("sans")}))
     return dropped
+
+
+def _cycle_for(issuer):
+    """(issuer key, cycle) for a managed issuer listed in cert_renewal_cycles, else (None, None)."""
+    low = str(issuer or "").lower()
+    for key in sorted(RENEWAL_CYCLES, key=len, reverse=True):
+        if key in low:
+            return key, RENEWAL_CYCLES[key]
+    return None, None
+
+
+def _on_cycle(lead_days, lifetime_days, cycle):
+    """True when a replacement `lead_days` before the old cert's expiry fits the issuer's automatic
+    renewal lead (a day window, or a share of the old cert's lifetime for clients that renew at a
+    fixed fraction)."""
+    lo, hi = (list(cycle.get("lead_days") or []) + [None, None])[:2]
+    if lo is not None and hi is not None and float(lo) <= lead_days <= float(hi):
+        return True
+    flo, fhi = (list(cycle.get("lead_fraction") or []) + [None, None])[:2]
+    if flo is not None and fhi is not None and lifetime_days > 0:
+        return float(flo) <= lead_days / lifetime_days <= float(fhi)
+    return False
+
+
+def cert_reissue_events(events):
+    """`cert_manual_reissue` events: a managed-issuer certificate (ACM, an ACME client) replaced
+    while the previous one was still valid, but NOT at the issuer's automatic renewal lead — days
+    before expiry, or out of cycle. A renewal job would have fired on its fixed lead, so the
+    replacement moment is a person's action: a tempo / activity-hour event. CORROBORATE ONLY — it
+    dates an operator action, it never names one, never clusters, never attributes.
+
+    Pairs per host and issuer: each certificate with the latest earlier one sharing a name that was
+    still valid when it was issued. A predecessor that had already lapsed is a gap, not a renewal."""
+    out = []
+    by_key = defaultdict(dict)
+    for e in events:
+        if not e or e.get("kind") != "cert" or not e.get("_start") or not e.get("_end"):
+            continue
+        val = e.get("value") or {}
+        key, cycle = _cycle_for(val.get("issuer") or e.get("label"))
+        if not cycle:
+            continue
+        names = {str(n).lower().lstrip("*.") for n in (val.get("names") or val.get("sans") or []) if n}
+        dedup = (e["_start"].replace(second=0, microsecond=0), e["_end"].replace(second=0, microsecond=0))
+        cur = by_key[(e["host"], key)].get(dedup)
+        if cur is None:
+            by_key[(e["host"], key)][dedup] = (e, names or {e["host"]}, cycle)
+        else:                                     # one cert seen twice (CT + live handshake)
+            cur[1].update(names)
+    for (host, key), certs in by_key.items():
+        chain = sorted(certs.values(), key=lambda t: t[0]["_start"])
+        for i, (e, names, cycle) in enumerate(chain):
+            prev = next((p for p in reversed(chain[:i])
+                         if p[0]["_start"] < e["_start"] and p[0]["_end"] >= e["_start"]
+                         and p[1] & names), None)
+            if prev is None:
+                continue
+            p = prev[0]
+            lead = (p["_end"] - e["_start"]).total_seconds() / 86400
+            life = (p["_end"] - p["_start"]).total_seconds() / 86400
+            if _on_cycle(lead, life, cycle):
+                continue
+            label = cycle.get("label") or key
+            window = cycle.get("lead_days") or cycle.get("lead_fraction")
+            out.append(_ev(host, "cert_manual_reissue", e["_start"], None,
+                           label=f"certificate replaced off-cycle [{label}]",
+                           detail=(f"replaced {lead:.0f} day(s) before the previous certificate "
+                                   f"expired; {label} renews automatically at {window} — a "
+                                   "hand-triggered replacement (tempo / activity hour; corroborate "
+                                   "only, never attribution)"),
+                           source=e.get("source") or "certificate_transparency",
+                           url=e.get("url"),
+                           value={"issuer": label, "lead_days": round(lead, 1),
+                                  "expected_lead": window, "previous_not_after": iso(p["_end"]),
+                                  "previous_url": p.get("url"), "names": sorted(names)[:6],
+                                  "use": "corroborate_only"}))
+    return out
 
 
 def hosting_events(host, analysis, out):
@@ -689,6 +775,17 @@ def correlate(events):
          "reading": "registrations lapsed together = one payer stopped paying; this dates the END "
                     "of the campaign as precisely as a registration cohort dates its start"}
         for d, h in sorted(lapses.items()) if d and len(set(h)) > 1]
+
+    # 8) managed certificates replaced off their renewal cycle — a person, not a renewal job
+    out["cert_manual_reissues"] = [
+        {"date": iso(e["_start"]), "hosts": [e["host"]],
+         "issuers": [(e.get("value") or {}).get("issuer")],
+         "lead_days": (e.get("value") or {}).get("lead_days"),
+         "link": e.get("url"),
+         "reading": "a managed certificate replaced away from its automatic renewal lead was "
+                    "replaced by hand: it dates an operator action (activity hour, tempo) — "
+                    "corroborate only, never attribution, never a link between hosts"}
+        for e in sorted(events, key=lambda x: x["_start"]) if e["kind"] == "cert_manual_reissue"]
     return out
 
 
@@ -714,7 +811,8 @@ def markdown(events, corr, title, observed):
               "cert_batches": "Certificate issuance batches",
               "ip_tenancy": "IP tenancy overlap",
               "shared_artifact_windows": "Shared artifacts — contemporaneous?",
-              "lapse_cohorts": "Abandonment cohorts"}
+              "lapse_cohorts": "Abandonment cohorts",
+              "cert_manual_reissues": "Certificates replaced off their renewal cycle (corroborate only)"}
     for key, heading in labels.items():
         rows = corr.get(key) or []
         L.append(f"### {heading}")
@@ -728,7 +826,8 @@ def markdown(events, corr, title, observed):
                 r.get("from") or "—"
             L.append(f"- **{head}** — {', '.join(r.get('hosts', []))}")
             for k in ("overlap", "overlap_days", "contemporaneous", "independent_signal",
-                      "distinct_creation_days", "registrars", "issuers", "term_days", "verdict"):
+                      "distinct_creation_days", "registrars", "issuers", "term_days", "lead_days",
+                      "verdict"):
                 if k in r and r[k] not in (None, [], ""):
                     L.append(f"  - {k}: {r[k]}")
             for p in r.get("pairs", []):
@@ -976,6 +1075,7 @@ def main():
         hosting_events(host, a, events)
         urlscan_hostname_events(host, a, events)
         observation_events(host, a, events, observed, hosts)
+    events += cert_reissue_events(events)
     for p in history:
         try:
             h = json.load(open(p, encoding="utf-8"))

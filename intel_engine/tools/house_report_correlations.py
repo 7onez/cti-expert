@@ -26,6 +26,7 @@ _CORR_SECTIONS = [                       # json key, section heading, date field
     ("ip_tenancy", "IP tenancy overlap", "from"),
     ("shared_artifact_windows", "Shared artifacts — contemporaneous?", "from"),
     ("lapse_cohorts", "Abandonment cohorts", "date"),
+    ("cert_manual_reissues", "Certificates replaced off their renewal cycle (corroborate only)", "date"),
 ]
 _ITEM_RE = re.compile(r"\*\*(.+?)\*\*\s*[—-]\s*(.*)")
 
@@ -285,7 +286,7 @@ def registrant_eras_md(events: dict, escape, is_privacy=None, whois: dict = None
     Columns: host · era start · era end · registrant identity · registrar · class. Class is
     `privacy` (proxy), `placeholder` (the registrar's own name in the registrant field), `named`.
     When `whois` ({host: current whois row}) is given, the CURRENT registration is appended as the
-    last row (start = its `created`, end = current) and tagged `current · reactivation` — the
+    last row (start = its `created`, end = current) and tagged `current, reactivation` — the
     operator's own era, which the history records alone usually do not spell out."""
     eras = registrant_eras_from_events(events)
     if not eras:
@@ -312,7 +313,7 @@ def registrant_eras_md(events: dict, escape, is_privacy=None, whois: dict = None
         for i, e in enumerate(rows):
             cls = _era_class(e["identity"], is_privacy, e["registrar"])
             if i == len(rows) - 1:
-                cls = f"{cls} · {'current · ' if appended else ''}reactivation"
+                cls = f"{cls}, {'current, ' if appended else ''}reactivation"
             L.append(f"| `{host}` | {e['start'] or '—'} | {e['end'] or 'current'} | "
                      f"{escape(e['identity']) or '—'} | {escape(e['registrar']) or '—'} | {cls} |")
     L.append("")

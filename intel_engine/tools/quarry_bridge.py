@@ -265,7 +265,8 @@ def build_row_groups(bundle, *, target, rung_cap=""):
     peers the loop should chase). Kit/neighbour domain peers are facts only — they stay out of
     the frontier, matching the co-tenancy rails. notes carries what was dropped and why, so a
     shorter import never reads as 'nothing found'."""
-    notes = {"dropped_noise": 0, "co_tenancy": [], "leak_records": 0, "secret_findings": 0}
+    notes = {"dropped_noise": 0, "co_tenancy": [], "leak_records": 0, "secret_findings": 0,
+             "exposed_paths": [], "soft404_baseline": []}
     groups = []
     export = (bundle or {}).get("export") or {}
     content = export.get("content") if isinstance(export.get("content"), dict) else export
@@ -275,10 +276,52 @@ def build_row_groups(bundle, *, target, rung_cap=""):
     if page_rows:
         groups.append({"origin_type": "domain", "origin_value": target_apex, "route": _ROUTE_PAGE,
                        "rows": page_rows, "seed": True})
+    _exposure_paths(content, notes)
 
     for g in _connection_groups(bundle.get("connected") or {}, target_apex, notes, rung_cap):
         groups.append(g)
     return groups, notes
+
+
+_SENSITIVE_PATHS = os.path.join(os.path.dirname(ROOT), "scripts", "webpivot", "sensitive_paths.py")
+
+
+def _soft404_rail():
+    """The soft-404 / catch-all rail from scripts/webpivot/sensitive_paths.py (one implementation,
+    one soft404_baseline.json), or None when this engine runs without the skill root."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("cti_sensitive_paths", _SENSITIVE_PATHS)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:                        # noqa: BLE001 — the import stands without the rail
+        return None
+
+
+def _exposure_paths(content, notes):
+    """Quarry's active path-fuzz hits (content.exposure.path_fuzz.results), split by the soft-404
+    rail. The export carries each response's byte size but no home-page size, so the baseline is
+    the body itself: one size served under several distinct file names of the same host is a
+    catch-all, and those hits are re-labelled `soft404_baseline` — not findings. Never fetches the
+    site to check. Paths are exposure leads about the target, never selectors or edges."""
+    exp = content.get("exposure") if isinstance(content.get("exposure"), dict) else {}
+    pf = exp.get("path_fuzz") if isinstance(exp.get("path_fuzz"), dict) else {}
+    results = [r for r in pf.get("results") or [] if isinstance(r, dict) and r.get("url")]
+    if not results:
+        return
+    sp = _soft404_rail()
+    verdicts = (sp.baseline_verdicts([(r["url"], r.get("size"), None) for r in results])
+                if sp else {})
+    for r in results:
+        v = verdicts.get(r["url"]) or {"baseline": "unchecked" if sp else "rail_unavailable"}
+        row = {"url": r["url"], "status": r.get("status"), "size": r.get("size"),
+               "confidence": r.get("confidence"), "baseline": v["baseline"]}
+        if sp and v["baseline"] == sp.SOFT404_LABEL:
+            notes["soft404_baseline"].append({**row, "label": sp.SOFT404_LABEL,
+                                              "baseline_match": v.get("baseline_match")})
+        else:
+            notes["exposed_paths"].append(row)
 
 
 # the findings keys _page_rows reads (also Quarry's summary keys for them), and the other finding
@@ -725,6 +768,9 @@ def _import(case, bundle, domain, scope, log):
     if notes["co_tenancy"]:
         _say(log, f"{len(notes['co_tenancy'])} shared fingerprints over the co-tenancy cap — "
                   "kept as leads, not links")
+    if notes["soft404_baseline"]:
+        _say(log, f"{len(notes['soft404_baseline'])} path-fuzz hit(s) answer with one catch-all "
+                  "body — re-labelled soft404_baseline, not findings")
     return imported
 
 

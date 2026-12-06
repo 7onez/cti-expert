@@ -76,6 +76,12 @@ _ORIGIN_FALLBACK = {
                          "owner_pivot_prefixes": ["tracker:", "whois:registrant_email",
                                                   "whois:registrant_phone", "tls_cert:fingerprint",
                                                   "token", "crypto", "wallet", "ip:mx", "ip:misconfig"]},
+    # rotating cloud LB fallback: AWS ELB only, exact-day observation match
+    "rotating_cloud_lb": {"provider_suffixes": {"aws_elb": ["elb.amazonaws.com"]},
+                          "owner_label_patterns": {
+                              "aws_elb": [r"^(?:dualstack\.)?(?:internal-)?(?P<name>[a-z0-9-]{1,32})"
+                                          r"-\d{6,12}\.(?P<region>[a-z0-9-]+)\.elb\.amazonaws\.com$"]},
+                          "same_observation_days": 0},
 }
 _REF = load_ref(ref_path(__file__, "origin_history.json"), _ORIGIN_FALLBACK)
 EDGE_ASNS = {str(k).upper(): str(v) for k, v in dict(_REF["edge_asns"]).items()}
@@ -101,6 +107,16 @@ NO_OWNER_CONFIDENCE = {str(k): str(v) for k, v in dict(NO_OWNER.get("class_confi
 PROVIDER_HOST_SUFFIXES = tuple(str(s).lower().strip(".") for s in NO_OWNER.get("provider_host_suffixes") or ())
 BENIGN_IP_PIVOT_KINDS = frozenset(str(k) for k in NO_OWNER.get("benign_ip_pivot_kinds") or ())
 OWNER_PIVOT_PREFIXES = tuple(str(p) for p in NO_OWNER.get("owner_pivot_prefixes") or ())
+ROTATING_LB = dict(_REF["rotating_cloud_lb"])
+#: (suffix, provider), longest suffix first — an address labelled under one of these is a rotating
+#: cloud load-balancer / elastic address that changes hands between customers
+ROTATING_LB_SUFFIXES = tuple(sorted(
+    ((str(s).lower().strip("."), str(p)) for p, sfx in dict(ROTATING_LB.get("provider_suffixes") or {}).items()
+     for s in sfx or ()), key=lambda t: -len(t[0])))
+LB_OWNER_PATTERNS = tuple((str(p), re.compile(str(rx), re.I))
+                          for p, rxs in dict(ROTATING_LB.get("owner_label_patterns") or {}).items()
+                          for rx in rxs or ())
+SAME_OBSERVATION_DAYS = int(ROTATING_LB.get("same_observation_days", 0) or 0)
 #: statuses the loop/harness COLLECT as IP seeds (everything else is a recorded, uncollected row)
 COLLECTABLE = ("origin", "ambiguous")
 
@@ -507,6 +523,97 @@ def owner_signal(obj):
     return None
 
 
+# --------------------------------------------------------------------------- rotating cloud LB
+def rotating_lb_provider(host):
+    """The provider key when `host` is a rotating cloud load-balancer / elastic-address label
+    (rotating_cloud_lb.provider_suffixes, or an owner_label_patterns load-balancer name), else None."""
+    h = str(host or "").strip().lower().rstrip(".")
+    for sfx, prov in ROTATING_LB_SUFFIXES:
+        if h == sfx or h.endswith("." + sfx):
+            return prov
+    for prov, rx in LB_OWNER_PATTERNS:
+        if rx.match(h):
+            return prov
+    return None
+
+
+def lb_owner_label(host):
+    """{provider, name, region, host} when `host` is a load-balancer name whose leading label the
+    CUSTOMER chose (an ELB `<name>-<digits>.<region>.elb.amazonaws.com`), else None. The name is an
+    owner-chosen string about the subject — a fact, never an edge (other customers pick names too)."""
+    h = str(host or "").strip().lower().rstrip(".")
+    for prov, rx in LB_OWNER_PATTERNS:
+        m = rx.match(h)
+        if m:
+            g = m.groupdict()
+            return {"provider": prov, "name": g.get("name") or "", "region": g.get("region") or "",
+                    "host": h}
+    return None
+
+
+def _names_subject(cert_names, subjects):
+    """True when a certificate name (wildcards reduced to their base) is a subject host or falls
+    under a subject's registrable unit."""
+    subj = {str(s).strip().lower().rstrip(".") for s in subjects or () if s}
+    apexes = {_apex(s) for s in subj} - {""}
+    for raw in cert_names or ():
+        n = str(raw or "").strip().lower().rstrip(".")
+        base = n[2:] if n.startswith("*.") else n
+        if base and (base in subj or _apex(base) in apexes):
+            return True
+    return False
+
+
+def lb_observation_binds(obs, subjects):
+    """(bound, why) for ONE scan-corpus observation of a rotating cloud address.
+
+    obs: {label, seen?, cert_names[], cert_seen?} — `cert_names` are the names on the certificate
+    the address presented in that observation. A scan corpus merges what it saw on the address at
+    different times; on an address that changes hands, a hostname label (and every service seen
+    with it) belongs to whoever held it THEN. It binds to the subject only when that same
+    observation's certificate names the subject; when both sides are dated they must fall within
+    rotating_cloud_lb.same_observation_days of each other."""
+    certs = list(obs.get("cert_names") or [])
+    if not certs:
+        return False, "no certificate recorded with this observation — another tenant's label until shown otherwise"
+    if not _names_subject(certs, subjects):
+        return False, "the certificate presented at this observation does not name the subject — another tenant's record"
+    a, b = _day(obs.get("seen")), _day(obs.get("cert_seen"))
+    if a and b:
+        gap = abs((datetime.date.fromisoformat(a) - datetime.date.fromisoformat(b)).days)
+        if gap > SAME_OBSERVATION_DAYS:
+            return False, (f"the subject's certificate was seen {gap} days from the label "
+                           f"(> {SAME_OBSERVATION_DAYS}) — not the same observation")
+    return True, "the certificate presented at this observation names the subject"
+
+
+def rotating_cloud_verdict(labels, observations, subjects):
+    """The rotating-cloud rail for one address, or None when no label marks it as one.
+
+    labels: every hostname a source attached to the address (PTR, IP-lookup hostname, scan-corpus
+    names). observations: [{label, seen?, cert_names[], cert_seen?}] — one per record that carried
+    a certificate. Returns {provider, lb_labels, bound, bound_labels, why}: `bound` is True only when
+    some observation's own certificate names a subject host; `bound_labels` are the labels those
+    observations carried. Everything else on the address — its other labels, ports and services —
+    is another tenant's record."""
+    lb = sorted({str(l).strip().lower().rstrip(".") for l in labels or () if rotating_lb_provider(l)})
+    if not lb:
+        return None
+    bound_labels = set()
+    for o in observations or ():
+        if lb_observation_binds(o, subjects)[0]:
+            bound_labels.add(str(o.get("label") or "").strip().lower().rstrip("."))
+    bound_labels.discard("")
+    bound = bool(bound_labels)
+    return {"provider": rotating_lb_provider(lb[0]), "lb_labels": lb, "bound": bound,
+            "bound_labels": sorted(bound_labels),
+            "why": ("a certificate this address presented names the subject: only the labels seen "
+                    "with that certificate bind; the rest are other tenants'" if bound else
+                    "rotating cloud address and no certificate it presented names the subject: its "
+                    "hostname labels, ports and services are other tenants' records, not the "
+                    "subject's")}
+
+
 @functools.lru_cache(maxsize=1)
 def _shared_hosting_max():
     """noise_filters.SHARED_HOSTING_MAX_COHOSTS (the landlord bound ingest and the frontier use);
@@ -694,7 +801,9 @@ __all__ = ["build", "block_for", "classify", "collected_verdict", "is_vps_origin
            "MAX_IP_SEEDS_PER_ROUND", "RECENT_TENANCY_DAYS", "VPS_AUTO_MAX_COTENANTS",
            "SEEDABLE_COTENANT_ERAS", "SOURCES", "mark_ad_edges", "aws_region", "is_provider_host",
            "owner_signal", "no_owner_class", "AD_EDGE_ASNS", "AD_EDGE_REGION_CIDRS", "AD_EDGE_PROVIDER",
-           "NO_OWNER_CONFIDENCE", "PROVIDER_HOST_SUFFIXES"]
+           "NO_OWNER_CONFIDENCE", "PROVIDER_HOST_SUFFIXES", "rotating_lb_provider", "lb_owner_label",
+           "lb_observation_binds", "rotating_cloud_verdict", "ROTATING_LB_SUFFIXES", "LB_OWNER_PATTERNS",
+           "SAME_OBSERVATION_DAYS"]
 
 
 if __name__ == "__main__":

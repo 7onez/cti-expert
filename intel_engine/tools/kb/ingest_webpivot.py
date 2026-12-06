@@ -489,13 +489,24 @@ def _ingest_ip(kb, d, meta, ip, observed, day):
     n = 1
 
     ii = art.get("ipinfo") or {}
+    # rotating cloud address (wp_origin_history.rotating_cloud_verdict): ports/services and labels a
+    # scan corpus saw here may be another customer's — only labels seen with a certificate naming a
+    # case host bind; the rest stay low-confidence facts
+    rotating = art.get("rotating_cloud") or {}
+    rot_bound = set(rotating.get("bound_labels") or [])
     for attr, val, conf in (("asn", ii.get("asn"), "high"), ("org", ii.get("org_name"), "high"),
                             ("ptr", art.get("ptr"), "medium"),
-                            ("ports", ",".join(art.get("ports") or []), "medium"),
+                            ("ports", ",".join(art.get("ports") or []), "low" if rotating else "medium"),
                             ("services", ", ".join(art.get("services") or []), "low")):
         if val:
             kb.add_fact("indicator", ind, attr, val, "webpivot", COLLECTOR, observed, conf, ev)
             n += 1
+    if rotating:
+        kb.add_fact("indicator", ind, "rotating_cloud",
+                    f"{rotating.get('provider')}: {'bound' if rotating.get('bound') else 'not bound'} "
+                    f"— {rotating.get('why') or ''}"[:400],
+                    "webpivot", COLLECTOR, observed, "medium", ev)
+        n += 1
     if meta.get("provenance"):
         kb.add_fact("indicator", ind, "provenance", meta["provenance"][:400],
                     "webpivot", COLLECTOR, observed, "high", ev)
@@ -560,7 +571,10 @@ def _ingest_ip(kb, d, meta, ip, observed, day):
                     valid_until=None if ctx.get("live") else ctx.get("last_seen"))
         n += 1
     for nd in cohosts:
-        if _unit(nd) in ok_domains or not (noise or stale or landlord):
+        if rotating and nd not in rot_bound:
+            # another tenant's label on a rotating cloud address — never an edge, never approvable
+            kb.add_fact("indicator", ind, "co_tenant", nd, "webpivot", COLLECTOR, observed, "low", ev)
+        elif _unit(nd) in ok_domains or not (noise or stale or landlord):
             # origin box (or an approved co-tenant) — cluster it on the ip: indicator
             kb.add_edge("domain", nd, "hosted_on", "indicator", ind,
                         "fofa/urlscan", "webpivot/ip", observed, "medium", ev)
@@ -685,6 +699,31 @@ def _ingest_tradecraft(kb, d, art, host, observed, ev):
                     {"chain": "eth", "address": str(addr), "rung_class": "wallet.drainer_contract"},
                     "webpivot", COLLECTOR, observed, "low", ev)
         n += 1
+    return n
+
+
+def _ingest_cloud_lb(kb, art, host, observed, ev):
+    """A CNAME from a collected host to a cloud load balancer whose leading label the customer chose
+    (`<name>-<digits>.<region>.elb.amazonaws.com`; wp_origin_history.lb_owner_label) is an
+    owner-chosen string about the subject: recorded as a `cloud_lb_name` FACT, never an edge — the
+    provider's suffix is shared by every customer and another customer may pick the same name."""
+    try:
+        import wp_origin_history  # noqa: WPS433
+    except Exception:  # noqa: BLE001 — optional classifier: nothing recorded
+        return 0
+    n, seen = 0, set()
+    for entry in art.get("cnames") or []:
+        for hop in (entry or {}).get("chain") or []:
+            lb = wp_origin_history.lb_owner_label(hop)
+            if not lb or lb["host"] in seen:
+                continue
+            seen.add(lb["host"])
+            via = str((entry or {}).get("host") or host)
+            kb.add_fact("domain", host, "cloud_lb_name",
+                        f"{lb['provider']}:{lb['name']} region={lb['region'] or '?'} "
+                        f"(CNAME {via} -> {lb['host']})",
+                        "webpivot", COLLECTOR, observed, "medium", ev)
+            n += 1
     return n
 
 
@@ -1034,6 +1073,7 @@ def _ingest_file(kb, path):
     for tf in art.get("tech_fingerprint") or []:
         kb.add_fact("domain", host, "tech", tf, "webpivot", COLLECTOR, observed, "medium", ev)
         n += 1
+    n += _ingest_cloud_lb(kb, art, host, observed, ev)
 
     # --- ChongLuaDao reputation (facts only — a verdict clusters nothing) ---
     # The CLD block rides on the domain pivot's live_results; read it back and record the verdict

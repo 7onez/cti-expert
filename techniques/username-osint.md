@@ -214,7 +214,8 @@ own confidence. A lower rung never implies a higher one.
 
 Rails: a person-level claim (L3/L4) in a report requires an ACH matrix (§7.6 template); never
 name a third party on L1 evidence; a near-variant handle (edit distance > 0) starts at L1 only
-after the variant is graded in §7.2.
+after the variant is graded in §7.2. A person's *role at a company* that names nobody is a
+separate claim with its own ceiling and naming bar: §7.7.
 
 ### 7.2 Handle Rarity Check
 
@@ -413,6 +414,62 @@ Would change the ranking: B or C acknowledging A; A's current epoch reusing B's
 verified e-mail or signing key; platform ownership records via legal process.
 ```
 
+### 7.7 Candidate Persons Behind an Unnamed Team (Naming Bar)
+
+The ladder above links *accounts* to a person. A company whose site names nobody raises a
+different claim: *person P holds role R at company C*. Its evidence is usually indirect — a
+mailbox hit on the company's domain, a career that matches the site's claims, a departure that
+fits the company's start — and that evidence has a ceiling.
+
+**Trigger:** `techniques/email-osint.md` *Stealth company* produced candidates, or a candidate
+came from any other indirect route (code-host org followers, a predecessor company's team page).
+**Inputs:** the verbatim team claims; the candidate list with how each was reached; each
+candidate's published career (their own profile, conference bios, press); archived copies of the
+leadership or team page of each candidate's previous employer.
+
+1. **Claim table.** One row per verbatim claim — claim · candidate · published-career item it is
+   set against · **fit / partial / no fit** · source · date. A claim no candidate fits stays
+   open; a candidate who fits no claim leaves the shortlist.
+2. **Date departures from archives.** List the previous employer's leadership page captures
+   (CDX, distinct content digests only) and diff them: the last capture naming the candidate and
+   the first capture without them bound the departure. Report the window (both capture dates),
+   never a single day. Confounders: a site redesign that drops everyone at once, a page updated
+   months late, a title change rather than a departure — read the whole page, not one name.
+3. **Timing.** Set the departure window against the company's formation window (see
+   `techniques/people-records-global.md` *Registry craft*) and its first domain/CT activity.
+   Consistent timing is support; a departure *after* the company's first operations is not a
+   contradiction (founders often overlap), a departure years earlier with an unrelated role
+   in between weakens the fit.
+4. **Count dependence, not rows.** First name from a mailbox, career fit and timing are not
+   independent: the career and timing were checked *because* the first name matched, and the
+   candidate pool was chosen for fitting the claims (`handbook/analytic-standards.md` §4 bias
+   check B3, oversensitivity to consistency).
+   Together they can make a candidate **likely**, at **medium confidence at most**.
+5. **Apply the naming bar.** Naming a person in a deliverable needs a record that names that
+   person *with this company*: the company's written confirmation, a state or national
+   registration naming them as officer or director, the related-persons section of a securities
+   exemption notice (US Form D), a first annual report or officer statement, an exhibit signed in
+   that capacity. Without one the judgment stays below the bar however consistent the rows look.
+
+**Output:** for each candidate — likelihood term, confidence, the claim-table tally
+("4 fit, 1 partial, 0 no fit"), the departure window, and the records that would settle it.
+**Handling below the naming bar:** describe the person in deliverables as a *candidate* by role
+("a candidate technical co-founder whose published career fits four of five team claims") with no
+name, photo, handle, e-mail or other identifier that singles them out; names and identifiers
+stay in the case notes. Never write a candidate as an officer, never as an `operator_lead`,
+never as a KB edge.
+**Abstain** ("team not identified") when no candidate fits a majority of claims, when the
+candidate list was built from the mailbox hits themselves, or when the mailbox step's controls
+failed.
+
+Synthetic example (CASE-0001, `acme-labs.example`): the site claims "led infrastructure at a
+payments scale-up" and "two prior exits". Candidate Alice Example (reached via the code-host org,
+`alice.example@` predicted and hit, controls clean) left Prior Payments Ltd between captures of
+2025-03-04 and 2025-04-18; `acme-labs.example` first appears in CT logs on 2025-05-02. Claim table:
+infrastructure lead — fit; two exits — partial (one acquisition on record). Judgment: *likely*
+the technical co-founder, *medium confidence*; below the naming bar. Settling records: the
+company's written confirmation, its officer registration, the related persons on a Form D.
+
 ---
 
 ## 8. Confidence Ratings
@@ -431,6 +488,7 @@ Rate the claim the evidence supports (§7.1 rung), not "the target".
 | Same bio text match | MEDIUM | L2 support | Direct comparison; check for copying |
 | Contact/follow overlap | LOW | L2 support | §7.4 eccentricity + reverse check |
 | Stylometric consistency | LOW | L3 support | §7.3 preconditions met |
+| Company-domain mailbox hit + career fit + timing | MEDIUM max | candidate role (§7.7), below naming bar | Record naming the person with the company |
 | Activity timeline overlap | MEDIUM | L3 support | Timezone/language check; §7.5 epochs |
 | Deleted/suspended account evidence | MEDIUM | L1 (historical) | Archive.org, cached pages |
 

@@ -97,6 +97,38 @@ another rule's id (both kept as written; listed in `duplicate_id_paths`). Upstre
 can name public threat groups or tools; they are reproduced verbatim as rule metadata, never as
 case findings or attribution.
 
+### AIB — ChongLuaDao-Shield *ai-investigation-backend* toolkit guides (2026)
+
+[github.com/ChongLuaDao-Shield/ai-investigation-backend](https://github.com/ChongLuaDao-Shield/ai-investigation-backend)
+— **no licence file** at commit `853d050b39a65bab8443258e380b0e9ba8437697`, read 2026-12-06 from a
+local clone (St. **W** = guide sections read for method). Read for method only: nothing is copied,
+no upstream case, person, host or number is reproduced, every example is synthetic, and the source
+is not cited inline in modules. A third-party due-diligence report that applied the same method
+was read for structure only and is not identified here.
+
+| Upstream path | St. | Extracted (procedure, not summary) | Landed in |
+|---------------|-----|------------------------------------|-----------|
+| `toolkit/AGENTS.md` §2 Collection (passive-only rule; the toolkit's note that this skill's `--passive` still fetched the target) | W | `--passive` = archive-only, never a request to the target; persisted hostile scope collects through proxy exits or archives, never direct | `intel_engine/WebPivot/tools/pivot_extract.py --no-live`; `intel_engine/tools/collect_core.py` (`no_live`); `intel_engine/tools/intel.py` (`cti --passive`, `_case_hostile`); `commands/cti.md` |
+| `toolkit/guides/infrastructure-mapping.md` §3 false-positive controls | W | A path hit equal to the home page is a soft-404; a hostname label on a rotating cloud address binds only with the certificate of the same observation; a customer-chosen load-balancer name is a fact, never an edge | `scripts/webpivot/sensitive_paths.py` + `scripts/references/soft404_baseline.json`; `intel_engine/tools/quarry_bridge.py`; `wp_origin_history.py` / `wp_ippivot.py` / `ingest_webpivot.py` / `case_state.py` + `WebPivot/references/origin_history.json` `rotating_cloud_lb`; `techniques/fx-dns-cert-history.md` §2.8 |
+| `toolkit/guides/infrastructure-mapping.md` §2 (DMARC at `_dmarc`) | W | A `v=DMARC1` string on the bare domain is ignored by receivers: flagged `dmarc_misplaced`, still graded as no policy | `scripts/webpivot/email_hygiene.py` |
+| `toolkit/guides/infrastructure-mapping.md` §5 | W | Stealth-company mailbox prediction with negative controls, departure dating from archived leadership pages, first-name/career/timing dependence, naming bar and candidate handling | `techniques/email-osint.md` *Stealth company*; `techniques/username-osint.md` §7.7; `experience/case-templates/tpl-due-diligence.md` |
+| `toolkit/guides/collection.md` (registers that refuse; court judgments; file-number dating) | W | Refused register → manual search with its key; formation-only anchors and interpolation; judgments-portal search limits | `techniques/people-records-global.md` *Registry craft*, *Vietnam* |
+| `toolkit/guides/person-investigation.md` (Vietnam notes) and `general-investigation.md` (multi-level selling) | W | CCCD/CMND structure, tax lookup by ID number, never the social-insurance lookup, accent loss in text layers, licensed multi-level selling list | `techniques/people-records-global.md` *Vietnam* |
+| `toolkit/guides/executive-brief.md`; `toolkit/AGENTS.md` §2 Writing; `toolkit/casekit/check.sh` (behaviour as documented) | W | A brief never contradicts or re-hedges the full report; graded tables carry a Source column; long sentences, undefined abbreviations, number words at sentence start and separator characters are flagged; split grades are kept, never averaged; scanner warnings are resolved one by one; the records that would settle each open judgment are listed | `intel_engine/tools/report_sections.py` lint + `kb/references/report_sections.json`; `evidence_import.py`; `house_report*.py`; `tpl-due-diligence.md` honesty rail |
+| Case lessons (synthetic restatement) | W | Registrar vs registry RDAP expiry under gTLD auto-renew; a managed certificate replaced off its renewal lead dates an operator action | `techniques/whois-universal.md` §9; `intel_engine/IntelGraph/scripts/case_timeline.py` + `references/operator_tempo.json` `cert_renewal_cycles`; `house_report_correlations.py` |
+
+### VR — tadyuh76 *bao-cao-tieng-viet* (2026)
+
+[github.com/tadyuh76/bao-cao-tieng-viet](https://github.com/tadyuh76/bao-cao-tieng-viet) — **MIT**,
+pinned at commit `a666feadc6c87a3366796bb2d48e148a4149d0bb`. Not vendored: it is installed as a
+companion skill (`~/.claude/skills/bao-cao-tieng-viet`, `CTI_VI_REPORT_SKILL`) and every Vietnamese
+deliverable is written under it and checked with its `scripts/kiem_tra.py`.
+
+| Upstream path | St. | Used for | Landed in |
+|---------------|-----|----------|-----------|
+| `SKILL.md`, `references/*.md` | E | Register, structure, Vietnamese number/date format, first-use term glosses, *Thuật ngữ* appendix | `handbook/report-export.md` § Vietnamese reports; SKILL.md Deliver contract step 7; `AGENTS.md` report contract |
+| `scripts/kiem_tra.py` | E | Run on the Markdown before any Vietnamese render; JSON saved beside it | the Vietnamese render path (`intel_engine/IntelReport/scripts/render_report.py`) |
+
 ## Pending — commercial books (publisher/contents review only, not converted)
 
 Full-chapter conversion needs a legally obtained PDF/EPUB. A purchase does not authorise public
