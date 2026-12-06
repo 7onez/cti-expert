@@ -416,6 +416,18 @@ claude plugin install cti-expert@7onez
 
 This installs the skill, the nine `/cti*` commands, the safety hooks and the `intel` MCP server in one unit. `claude plugin marketplace update 7onez` picks up new releases. The engine's Python dependencies are not part of the plugin, so run `bash scripts/install.sh` once from a clone (Option B below). It builds `~/.claude/skills/.venv`, which the plugin's MCP server uses. See [Plugin disclosure](#plugin-disclosure--what-it-runs-sends-and-fetches) for everything the plugin runs and contacts.
 
+> [!WARNING]
+> **A plugin update replaces the plugin folder, and your data inside it.** Claude Code installs each plugin version into its own folder under `~/.claude/plugins/` and cleans up the old one after an update. CTI Expert still keeps its state inside that folder:
+> - cases in `intel_engine/cases/`
+> - the knowledge base in `intel_engine/knowledge/`
+> - memory in `intel_engine/MEMORY/`
+> - API keys in `.env`, including keys written by `/apikeys set`
+>
+> An update or uninstall leaves that state behind, and its cleanup deletes it. Until the stores move to the persistent plugin data folder:
+> - **For real casework, use Option B (a clone).** `git pull` keeps your data in place.
+> - **Keep API keys outside the plugin.** Put them in a file such as `~/.config/cti-expert/.env`, then `export CTI_API_KEYS_ENV=~/.config/cti-expert/.env` in your shell profile before you start `claude`.
+> - **Copy out `intel_engine/cases/`, `knowledge/` and `MEMORY/` before you run `claude plugin update`.**
+
 ### Option B &mdash; Clone and run the installer (full workflow)
 
 ### Why Claude Code CLI?
