@@ -68,6 +68,24 @@ def _install_research_egress() -> None:
               f"may leave from this machine's own IP", file=sys.stderr)
 
 
+def _ensure_data_home() -> None:
+    """Link the state stores to the data root (tools/data_home.py) before any tool touches them.
+    The SessionStart hook does this too; the server can start first, and ensure() is idempotent."""
+    try:
+        import importlib.util
+        path = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                             "..", "tools", "data_home.py"))
+        spec = importlib.util.spec_from_file_location("cti_data_home", path)
+        data_home = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(data_home)
+        line = data_home.summary(data_home.ensure())
+        if line:
+            print(f"[mcp_server] {line}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001 — degrade loudly, never block the server
+        print(f"[mcp_server] WARNING: data root not checked ({e!r})", file=sys.stderr)
+
+
+_ensure_data_home()
 _install_research_egress()
 import audit  # noqa: E402  — the shared tool-call gate + ledger (front-end neutral)
 import tools as T  # noqa: E402  (imports claude_agent_sdk — needs the WebPivot venv)

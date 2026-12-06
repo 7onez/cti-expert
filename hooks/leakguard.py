@@ -82,6 +82,21 @@ def find_skill_root(path):
         d = parent
 
 
+def in_data_store(root, path):
+    """True if `path` is in one of the state stores intel_engine/tools/data_home.py lists — the
+    answer git gives in a clone, for a plugin install where there is no git to ask. False on any
+    failure, so the payload gets checked."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "cti_data_home", os.path.join(root, "intel_engine", "tools", "data_home.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.in_store(path, root)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def is_git_ignored(root, path):
     """True if git ignores `path` — i.e. it is one of the case/knowledge/MEMORY stores.
 
@@ -141,6 +156,10 @@ def main():
         return 0
     if is_git_ignored(root, file_path):
         print(json.dumps(_allow()))          # the case/knowledge stores are where case data BELONGS
+        return 0
+    if not os.path.exists(os.path.join(root, ".git")) and in_data_store(root, file_path):
+        # No git to ask (a plugin install): the store list itself says where case data belongs.
+        print(json.dumps(_allow()))
         return 0
 
     payload = "\n".join(str(ti[k]) for k in CONTENT_KEYS if ti.get(k))

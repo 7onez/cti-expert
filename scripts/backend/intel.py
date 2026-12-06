@@ -49,6 +49,25 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import backend  # noqa: E402  (sibling resolver: resolve()/status())
 
+
+def _ensure_data_home():
+    """Link the state stores to the data root (intel_engine/tools/data_home.py) before any op
+    reads or writes them. Idempotent; a clone is left as it is. Loaded by path: the engine's
+    tools/ directory also holds an `intel` module, so it must not go on sys.path."""
+    try:
+        import importlib.util
+        path = os.path.normpath(os.path.join(HERE, "..", "..", "intel_engine", "tools",
+                                             "data_home.py"))
+        spec = importlib.util.spec_from_file_location("cti_data_home", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        line = mod.summary(mod.ensure())
+        if line:
+            print(line, file=sys.stderr)
+    except Exception as e:  # noqa: BLE001 — degrade loudly, never block an op
+        print(f"WARNING: data root not checked ({e!r})", file=sys.stderr)
+
+
 for _s in (sys.stdout, sys.stderr):
     try:
         _s.reconfigure(encoding="utf-8")
@@ -790,6 +809,7 @@ def _absolutize_paths(rest, keep=()):
 
 def main(argv):
     import uuid
+    _ensure_data_home()
     os.environ.setdefault("INTEL_RUN_ID", uuid.uuid4().hex)   # wp_wayback_guard: one breaker per run
     dry = False
     if argv and argv[0] in ("--dry-run", "-n"):

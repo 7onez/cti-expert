@@ -416,17 +416,22 @@ claude plugin install cti-expert@7onez
 
 This installs the skill, the nine `/cti*` commands, the safety hooks and the `intel` MCP server in one unit. `claude plugin marketplace update 7onez` picks up new releases. The engine's Python dependencies are not part of the plugin, so run `bash scripts/install.sh` once from a clone (Option B below). It builds `~/.claude/skills/.venv`, which the plugin's MCP server uses. See [Plugin disclosure](#plugin-disclosure--what-it-runs-sends-and-fetches) for everything the plugin runs and contacts.
 
-> [!WARNING]
-> **A plugin update replaces the plugin folder, and your data inside it.** Claude Code installs each plugin version into its own folder under `~/.claude/plugins/` and cleans up the old one after an update. CTI Expert still keeps its state inside that folder:
-> - cases in `intel_engine/cases/`
-> - the knowledge base in `intel_engine/knowledge/`
-> - memory in `intel_engine/MEMORY/`
-> - API keys in `.env`, including keys written by `/apikeys set`
->
-> An update or uninstall leaves that state behind, and its cleanup deletes it. Until the stores move to the persistent plugin data folder:
-> - **For real casework, use Option B (a clone).** `git pull` keeps your data in place.
-> - **Keep API keys outside the plugin.** Put them in a file such as `~/.config/cti-expert/.env`, then `export CTI_API_KEYS_ENV=~/.config/cti-expert/.env` in your shell profile before you start `claude`.
-> - **Copy out `intel_engine/cases/`, `knowledge/` and `MEMORY/` before you run `claude plugin update`.**
+**Your data survives plugin updates.** Claude Code installs each plugin version into its own folder under `~/.claude/plugins/cache/` and cleans up the old one after an update. CTI Expert therefore keeps its state in a separate data root, `~/.config/cti-expert/`, and leaves links at the usual paths inside the plugin folder:
+- cases: `intel_engine/cases/`
+- the knowledge base: `intel_engine/knowledge/`
+- memory and the usage ledger: `intel_engine/MEMORY/`
+- the response cache: `intel_engine/cache/`
+- `osint-reports/`
+- API keys: `.env`, including keys written by `/apikeys set`
+- the proxy pool: `scripts/proxy/proxies.json`
+
+The session-start hook, the MCP server and the CLI dispatcher set this up on first use. They also move in any state an older plugin version left in its own folder:
+- Nothing is overwritten. If the same path already exists in the data root, the incoming copy is kept under `~/.config/cti-expert/_migration-conflicts/<version>/`.
+- To put the data root somewhere else, export `CTI_DATA_HOME=/path` before you start `claude`. A value in `.env` is not read, because `.env` itself lives in the data root.
+- `python3 intel_engine/tools/data_home.py` shows the data root in use.
+- `claude plugin uninstall` leaves the data root in place.
+
+A clone (Option B) is never relinked: its stores stay in the checkout and `git pull` leaves them alone.
 
 ### Option B &mdash; Clone and run the installer (full workflow)
 
@@ -1471,7 +1476,7 @@ Installing CTI Expert as a plugin (or cloning it) gives Claude Code the followin
 - **Keyed vendors — only when you add their key to `.env`**. Each receives only the selector you are pivoting on. [`scripts/apikeys/registry.json`](scripts/apikeys/registry.json) maps keys to what they unlock. They include ANY.RUN, Censys, Cert Spotter, ChongLuaDao, UK Companies House, DNSlytics, FOFA, GrayHatWarfare, Hudson Rock, Hunter.how, Intelligence X, IPinfo, Netlas, OpenCorporates, OSINT Industries, CIRCL Passive DNS, PublicWWW, Quake, Quarry, SecurityTrails, SerpApi, Shodan, Spamhaus, Telegram (your own research account), urlscan.io, Validin, VirusTotal, AbuseIPDB, Webamon, WhoisXML, WiGLE and ZoomEye. `--free-only` (or `no_spend` in a case scope) turns off every metered call.
 - **Gated outbound actions** — detonating a sample in ANY.RUN or Webamon, creating an account on a target (`engage_account`), and pushing or publishing to MISP. Each tool refuses without explicit confirmation, and `actionguard.py` asks again.
 
-**What it never does**: no telemetry and no analytics, and nothing is sent to the author. API keys are read from your environment or the gitignored `.env` and go only to the vendor they belong to. Case data stays on disk under `intel_engine/cases/`, `intel_engine/knowledge/` and `intel_engine/MEMORY/`, which are all gitignored.
+**What it never does**: no telemetry and no analytics, and nothing is sent to the author. API keys are read from your environment or the gitignored `.env` and go only to the vendor they belong to. Case data stays on disk: in a clone under `intel_engine/cases/`, `intel_engine/knowledge/` and `intel_engine/MEMORY/`, all gitignored; in a plugin install under the data root `~/.config/cti-expert/` (or `$CTI_DATA_HOME`), linked from those paths.
 
 <br>
 

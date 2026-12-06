@@ -179,6 +179,9 @@ def load_store(path=None):
 
 
 def save_store(cfg, path=STORE_PATH):
+    # Write through a link: in a plugin install proxies.json links into the data root
+    # (intel_engine/tools/data_home.py), and os.replace onto the link would swap it for a file.
+    path = os.path.realpath(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:

@@ -1,0 +1,19 @@
+{
+  "_comment": "Where analyst state lives when the skill runs from a versioned folder (a Claude Code marketplace plugin). Read by tools/data_home.py through kb_refs.load_ref. Each listed path is relative to the skill root; ensure() moves it into the data root once and links the skill-root path to it, so every module keeps using the path it already knows. A missing or broken file falls back to the four stores whose loss is unrecoverable (cases, knowledge, MEMORY, .env), with a stderr WARNING. Paths only, never case data (RULE 1).",
+
+  "dirs": {
+    "_comment": "Directories of state. Moved whole on first run; a later run merges what a sibling plugin version wrote, never overwriting (a clash goes to <data root>/_migration-conflicts/). Not listed on purpose: generated config and token caches rebuilt from the keys (.subfinder-provider-config.yaml, .spamhaus-token.json).",
+    "values": ["intel_engine/cases", "intel_engine/knowledge", "intel_engine/MEMORY",
+               "intel_engine/cache", "osint-reports"]
+  },
+
+  "files": {
+    "_comment": "Single files of state. A writer that replaces one of these with os.replace must write to os.path.realpath(path), or it swaps the link for a plain file inside the plugin folder (scripts/proxy/cti_proxy.py save_store does).",
+    "values": [".env", "scripts/proxy/proxies.json"]
+  },
+
+  "plugin_default": {
+    "_comment": "The data root used when the skill runs from a plugin cache and $CTI_DATA_HOME is unset. Outside ~/.claude/plugins/ on purpose: Claude Code deletes ${CLAUDE_PLUGIN_DATA} on uninstall, and cases must survive an uninstall/reinstall.",
+    "path": "~/.config/cti-expert"
+  }
+}

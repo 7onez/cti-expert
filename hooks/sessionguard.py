@@ -76,16 +76,35 @@ def write_state(d):
         pass          # state is a convenience; losing it costs one redundant notice
 
 
+def ensure_data_home():
+    """Link the state stores to the data root (intel_engine/tools/data_home.py) BEFORE anything
+    reads or writes them — STATE below lives in one. Returns (data root, notice or "")."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "cti_data_home", os.path.join(ROOT, "intel_engine", "tools", "data_home.py"))
+        data_home = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(data_home)
+        rep = data_home.ensure(ROOT)
+        return rep["home"], data_home.summary(rep)
+    except Exception as e:  # noqa: BLE001
+        return "", f"cti-expert data root: not checked ({type(e).__name__}: {e})."
+
+
 def main():
     n = tool_count()
     if n is None:
         return 0                      # not a cti-expert checkout, or no engine — say nothing
 
+    home, home_notice = ensure_data_home()
     tier = backend_line()
     state = read_state()
     prev = state.get("tool_count")
 
     ctx = [f"cti-expert engine: {n} MCP @tool on disk."]
+    if home and os.path.realpath(home) != os.path.realpath(ROOT):
+        ctx.append(f"Cases, knowledge base, MEMORY and API keys live in the data root {home} "
+                   "(linked from the skill folder), so plugin updates keep them.")
     if tier:
         ctx.append(tier)
     ctx.append("Outbound actions (engage_account, anyrun_submit, harvest_authenticated, any "
@@ -95,12 +114,17 @@ def main():
     out = {"hookSpecificOutput": {"hookEventName": "SessionStart",
                                   "additionalContext": " ".join(ctx)}}
 
+    notices = []
     if prev is not None and prev != n:
-        out["systemMessage"] = (
+        notices.append(
             f"cti-expert: the engine now serves {n} MCP tools (was {prev} when last seen). "
             "Claude Code caches an MCP server's tool list at CONNECT time — if /mcp shows fewer "
             f"than {n}, reconnect the `intel` server or restart, or this session will drive the "
             "old surface with no error.")
+    if home_notice:
+        notices.append(home_notice)
+    if notices:
+        out["systemMessage"] = " ".join(notices)
 
     state["tool_count"] = n
     write_state(state)
