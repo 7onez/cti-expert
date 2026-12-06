@@ -28,7 +28,7 @@ This module defaults to **passive** enumeration only.
 | Priority | Tool | Sources | Install |
 |----------|------|---------|---------|
 | Primary | Subfinder | 45+ passive sources | `go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest` |
-| Secondary | Amass | 87 passive sources | `go install github.com/owasp-amass/amass/v4/...@master` |
+| Secondary | Amass | 87 passive sources | `go install github.com/owasp-amass/amass/v5/cmd/amass@latest` |
 | CT Logs | crt.sh | Certificate Transparency | `curl` + `jq` (no install) |
 | Network | ASN Tool | BGP/ASN/CIDR/peers | `pip3 install asn` or `go install github.com/nitefood/asn@latest` |
 | Historical | **Waymore** | Wayback + Common Crawl + OTX + URLScan + VT + more (7 sources) | `pip3 install waymore` |

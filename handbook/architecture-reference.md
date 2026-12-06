@@ -123,7 +123,7 @@ cti-expert/
 │   ├── cti-report-template.html     PRIMARY: interactive HTML report template — self-contained & OFFLINE (charts + 2D entity graph + topology + timeline + indicator panel + search; dark/light + print-to-PDF)
 │   ├── generate-cti-html.py         HTML report generator — injects the report JSON into the template + builds the embedded Archify Blueprint (`CTI_ARCHIFY=1|force|0`; PEP 723 / `uv run`, zero-dep, self-heals UTF-8)
 │   ├── cti_archify.py               CTI case → Archify `architecture` IR converter (drives the report's inline Blueprint diagram; folds dense estates to apex level + hub-and-spoke placement; stdlib-only, reuses the engine's PSL reducer when present)
-│   ├── vendor/archify/              Vendored zero-dep Archify render subset (v2.16.0, MIT) — renders the Blueprint diagram; needs Node.js (see vendor/archify/VENDOR.md)
+│   ├── vendor/archify/              Vendored zero-dep Archify render subset (v3.3.4, Apache-2.0) — renders the Blueprint diagram; needs Node.js (see vendor/archify/VENDOR.md)
 │   ├── cti_diagram_design.py        CTI case → Diagram Design editorial SVG (entity + topology); cairosvg rasterizer for DOCX (stdlib SVG)
 │   ├── cti_cloud_arch.py            CTI case → Diagram AI Generator cloud figure (diagrams+graphviz, cloud-gated, opt-in; isolated uv subprocess)
 │   ├── vendor/diagram-design/       Vendored Diagram Design style-guide + self_check + LICENSE (MIT) — editorial token/rule source

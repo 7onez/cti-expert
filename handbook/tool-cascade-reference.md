@@ -18,7 +18,7 @@ Quick reference for all CLI tools used by Free OSINT Expert modules. Covers inst
 | TruffleHog | `brew install trufflehog` or release binary from [GitHub](https://github.com/trufflesecurity/trufflehog/releases) (`install.sh --go`) | Go | Secrets |
 | Gitleaks | `go install github.com/gitleaks/gitleaks@latest` | Go | Secrets |
 | Subfinder | `go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest` | Go | Subdomains |
-| Amass | `go install github.com/owasp-amass/amass/v4/...@master` | Go | Subdomains |
+| Amass | `go install github.com/owasp-amass/amass/v5/cmd/amass@latest` | Go | Subdomains |
 | GAU | `go install github.com/lc/gau/v2/cmd/gau@latest` | Go | URL discovery |
 | ASN | `bash <(curl -sL https://raw.githubusercontent.com/nitefood/asn/master/asn)` | Bash | Network |
 | Xeuledoc | `pip3 install xeuledoc` | Python | Google Doc Intel |

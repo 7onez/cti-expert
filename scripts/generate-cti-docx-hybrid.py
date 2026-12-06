@@ -19,7 +19,8 @@ Options:
                       supports a malicious classification (report JSON `verdict`), never by default.
     --no-brief        do not write the executive brief. By default the brief is derived from the same
                       Markdown (engine report_brief: copied, never rephrased) and built beside the full
-                      report as <out stem>-BRIEF.md / -BRIEF.docx (+ -BRIEF.pdf with --pdf).
+                      report as <out stem>-BRIEF.md / -BRIEF.docx (+ -BRIEF.pdf with --pdf). Exit 2 =
+                      the full DOCX was written but the brief (or its PDF) was not.
 
 Phase 1: pandoc converts MD to DOCX (preserves all tables, lists, formatting).
 Phase 2: python-docx post-processes to add CTI styling, cover page, TOC, and
@@ -335,9 +336,13 @@ def build_brief_docx(md_path, json_data, output_path, want_pdf, lang):
         case["label"] = (str(case.get("label") or "") + str(words.get("title_suffix") or "")).strip(" —")
         build_docx(brief_md, {"case": case}, None, stem + "-BRIEF.docx", want_pdf, lang, heatmaps=False,
                    sections=False)
+        missing = [p for p in [stem + "-BRIEF.docx"] + ([stem + "-BRIEF.pdf"] if want_pdf else [])
+                   if not os.path.isfile(p)]
+        if missing:
+            raise RuntimeError("not produced: " + ", ".join(missing))
         return stem + "-BRIEF.docx"
     except Exception as e:  # noqa: BLE001 — the brief never fails the full report
-        print(f"  Executive brief skipped: {e}")
+        sys.stderr.write(f"ERROR: executive brief NOT written (full DOCX kept): {e}\n")
         return None
 
 
@@ -363,7 +368,8 @@ def main():
 
     build_docx(md_path, json_data, json_path, output_path, want_pdf, lang, heatmaps)
     if brief:   # full + executive brief side by side, same formats
-        build_brief_docx(md_path, json_data, output_path, want_pdf, lang)
+        if not build_brief_docx(md_path, json_data, output_path, want_pdf, lang):
+            sys.exit(2)      # the full DOCX is written; the executive brief is not
 
 
 if __name__ == "__main__":

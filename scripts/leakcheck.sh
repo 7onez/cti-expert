@@ -83,6 +83,9 @@ PUBLIC_CONST="$PUBLIC_CONST"'|0x4Fabb145d64652a948d72533023f6E7A623C7C53|TEkxiTe
 PUBLIC_CONST="$PUBLIC_CONST"'|0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045|0xde0B295669a9FD93d5F28D9Ec85E40f4cb697BAe'
 PUBLIC_CONST="$PUBLIC_CONST"'|0x71C7656EC7ab88b098defB751B7401B5f6d8976F|T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb'
 PUBLIC_CONST="$PUBLIC_CONST"'|THPvaUhoh2Qn2y9THCZML3H815hhFhn5YC'
+# Archify maintainer's published feedback address in the vendored template footer (public
+# upstream contact in third-party code, never rendered: cti_archify sets meta.feedback_links false).
+PUBLIC_CONST="$PUBLIC_CONST"'|2801884530@qq\.com'
 ALLOW="$ALLOW|$PUBLIC_CONST"
 
 HITS="$(

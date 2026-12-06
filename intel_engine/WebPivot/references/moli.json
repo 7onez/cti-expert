@@ -2,22 +2,22 @@
   "_comment": "Moli (github.com/lexmount/moli) — the DOM-first headless renderer wp_moli.py drives through `moli fetch`, and the routing policy wp_browser.py applies between Moli and Chromium. Moli renders DOM/Markdown/JSON only in this engine: evidence PIXELS (wp_screenshot, house-report captures, engage) and the Cloudflare-escalation render always stay on Chromium, because Moli's software paint is not pixel-parity with what a victim's Chrome shows and a non-Chromium engine cannot clear a managed challenge. Overrides the inline _MOLI_FALLBACK in wp_moli.py; a missing/bad file degrades to that fallback (fewer verified proxy schemes, Chromium as default engine) with a warning.",
   "release": {
     "_comment": "The pinned release. The installers (scripts/install.sh, scripts/install.ps1) read THIS group, download exactly the listed asset and verify its sha256 before installing — never the vendor's `curl | sh` installer script. Move the pin only after re-running tests/test_render_parity.py and the Gate-0 proxy probe against the new build. Digests are the ones GitHub publishes on the release (api.github.com/repos/lexmount/moli/releases).",
-    "version": "1.1.10",
-    "base_url": "https://github.com/lexmount/moli/releases/download/v1.1.10"
+    "version": "1.1.30",
+    "base_url": "https://github.com/lexmount/moli/releases/download/v1.1.30"
   },
   "assets": {
     "_comment": "Per-platform archive name + sha256, keyed <os>-<arch> as the installers compute it (os: linux|darwin|windows, arch: x86_64|aarch64). Each archive holds one top-level directory moli-v<version>-<triple>/ containing the `moli` (or `moli.exe`) binary.",
     "entries": {
-      "linux-x86_64": {"name": "moli-x86_64-unknown-linux-gnu.tar.gz", "sha256": "8f3d840287ef183033c513b869c410a0f1cf06a906402df9218c9067c7c03df7"},
-      "linux-aarch64": {"name": "moli-aarch64-unknown-linux-gnu.tar.gz", "sha256": "7aa10072144c5d493bd47d4bd543809437d56bc10cfcf312d85384d6337ce887"},
-      "darwin-x86_64": {"name": "moli-x86_64-apple-darwin.tar.gz", "sha256": "d2fb76cd298af45b9b518dd90b8037a2f0cc03ad07f7b823b68dc6d60882e8d4"},
-      "darwin-aarch64": {"name": "moli-aarch64-apple-darwin.tar.gz", "sha256": "bf98e9f01fcf504a26e7e5c9b10b0a02ea1196c59622c6a6fb9ba7f2c21c457a"},
-      "windows-x86_64": {"name": "moli-x86_64-pc-windows-msvc.zip", "sha256": "412daca3240f64cdecd21c889eb4ea1b7f7bfc21b18d47c1f51865a039cddbce"},
-      "windows-aarch64": {"name": "moli-aarch64-pc-windows-msvc.zip", "sha256": "863c6f2b44d18a2c7e5d26d171151dd0f1da0dfa2ad0a2f7cba27c10e90cbc76"}
+      "linux-x86_64": {"name": "moli-x86_64-unknown-linux-gnu.tar.gz", "sha256": "260f57f67b84af88efd0eea99d6595567a734e339e7f1b175595ae99d8ea3f21"},
+      "linux-aarch64": {"name": "moli-aarch64-unknown-linux-gnu.tar.gz", "sha256": "5cac9796e809ce6f27014b5e60e8c52ffb87fcabd810344208261c8cf655043f"},
+      "darwin-x86_64": {"name": "moli-x86_64-apple-darwin.tar.gz", "sha256": "5efafe09202b2617c52404220612f67fd0e6e95357e48f830376e3022ff2c231"},
+      "darwin-aarch64": {"name": "moli-aarch64-apple-darwin.tar.gz", "sha256": "8e2f8301a0ab9ac810301db16d559986df4ef315d4372fff9b25063fc6f6cd16"},
+      "windows-x86_64": {"name": "moli-x86_64-pc-windows-msvc.zip", "sha256": "e1c3d550f7abaaa83ecbfb3284673ece5bcbf0d553536d1fdf573fcb19e343f0"},
+      "windows-aarch64": {"name": "moli-aarch64-pc-windows-msvc.zip", "sha256": "2c18ec0bca9ea1496fd3f2e38c3128e1f01164b8abf75f56235178a94c2a14e8"}
     }
   },
   "proxy": {
-    "_comment": "`verified_schemes` are the research-egress proxy schemes PROVEN to carry a Moli fetch (Gate 0, moli 1.1.10, 2026-09-25): a credentialed proxy (URL-encoded user:pass with '@' and ':' in the password) received every request — plain-HTTP forward, HTTPS via CONNECT, SOCKS5 with RFC 1929 auth — wrong credentials and a dead proxy failed closed with no direct connection to the origin. Proved for both delivery routes; wp_moli uses the ENVIRONMENT route (http_proxy/https_proxy/all_proxy) so pool credentials never appear in the world-readable process command line. A proxy whose scheme is NOT listed (socks4/socks4a and https:// proxies were not exercised) is never handed to Moli: wp_browser routes that render to Chromium or refuses it. Add a scheme only after running the same probe for it.",
+    "_comment": "`verified_schemes` are the research-egress proxy schemes PROVEN to carry a Moli fetch (Gate 0, moli 1.1.30, 2026-12-06; first proved on moli 1.1.10, 2026-09-25): a credentialed proxy (URL-encoded user:pass with '@' and ':' in the password) received every request — plain-HTTP forward, HTTPS via CONNECT, SOCKS5 with RFC 1929 auth, against both http and https origins (1.1.30 sends SOCKS targets as hostnames, so socks5 and socks5h both resolve proxy-side) — wrong credentials and a dead proxy failed closed with no direct connection to the origin. 1.1.10 was proved for both delivery routes; 1.1.30 was re-proved on the ENVIRONMENT route (http_proxy/https_proxy/all_proxy), the one wp_moli uses so pool credentials never appear in the world-readable process command line. A proxy whose scheme is NOT listed (socks4/socks4a and https:// proxies were not exercised) is never handed to Moli: wp_browser routes that render to Chromium or refuses it. Add a scheme only after running the same probe for it.",
     "verified_schemes": ["http", "socks5", "socks5h"]
   },
   "fetch": {

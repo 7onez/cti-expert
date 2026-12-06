@@ -8,6 +8,9 @@ Usage:
     python3 generate-cti-docx.py <input.json>  # outputs CTI-REPORT-<id>-<date>.docx
     python3 generate-cti-docx.py <input.json> [output.docx] --lang vi   # Vietnamese furniture; the saved
         # DOCX then goes through the Vietnamese report checker (<docx stem>.kiem_tra.json; warns if absent)
+    Also writes the executive brief, <out stem>-BRIEF.docx (+ -BRIEF.md), derived from the full-report
+    markdown (scripts/cti_brief.py): --full-md PATH, else the JSON's `report_markdown`, else the sibling
+    <input.json stem>.md. Exit 2 = the full DOCX was written but the brief was not; --no-brief skips it.
 
 Input: JSON file matching the CTI report data schema (see sample-cti-report-data.json)
 Output: Professional .docx with cover page, TOC, charts, diagrams, styled sections.
@@ -249,19 +252,13 @@ def build_report(data: dict, lang: str = "en", base: str = None) -> Document:
 
 
 def main():
-    argv = sys.argv[1:]
-    lang = "en"
-    if "--lang" in argv:
-        i = argv.index("--lang")
-        lang = (argv[i + 1] if i + 1 < len(argv) else "en").strip().lower()
-        del argv[i:i + 2]
-    for a in list(argv):
-        if a.startswith("--lang="):
-            lang = a.split("=", 1)[1].strip().lower()
-            argv.remove(a)
+    import cti_brief
+    argv, brief = cti_brief.pop_brief_flags(sys.argv[1:])
+    lang = brief["lang"] or "en"
     if len(argv) < 1:
-        print("Usage: python3 generate-cti-docx.py <input.json> [output.docx] [--lang en|vi]")
-        print("       Generates a professional CTI report in DOCX format.")
+        print("Usage: python3 generate-cti-docx.py <input.json> [output.docx] [--lang en|vi] "
+              "[--full-md REPORT.md] [--no-brief]")
+        print("       Generates a professional CTI report in DOCX format, and its executive brief.")
         sys.exit(1)
 
     json_path = argv[0]
@@ -285,6 +282,13 @@ def main():
     print(f"  Findings: {len(data.get('findings', []))}")
     print(f"  Connections: {len(data.get('connections', []))}")
     print(f"  Timeline events: {len(data.get('timeline', []))}")
+    if not brief["no_brief"]:
+        # the executive brief beside it (<out stem>-BRIEF.docx), derived from the full-report markdown;
+        # exit 2 = the full DOCX is written but the brief is not
+        rc = cti_brief.brief_for_export(json_path, data, output_path, {"docx"}, brief["full_md"],
+                                        lang if lang != "en" else None)
+        if rc:
+            sys.exit(rc)
 
 
 if __name__ == "__main__":

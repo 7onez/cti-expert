@@ -48,7 +48,7 @@ from wp_timeouts import CALL_TIMEOUT  # noqa: E402
 # Conservative minimum: the pin, ONE verified proxy scheme (plain HTTP), Chromium as the default
 # engine and no downloadable assets — a missing reference file narrows Moli's reach, never widens it.
 _MOLI_FALLBACK = {
-    "release": {"version": "1.1.10", "base_url": "https://github.com/lexmount/moli/releases/download/v1.1.10"},
+    "release": {"version": "1.1.30", "base_url": "https://github.com/lexmount/moli/releases/download/v1.1.30"},
     "assets": {},
     "proxy": {"verified_schemes": ["http"]},
     "fetch": {"wait": "done", "min_timeout_seconds": 25, "min_html_bytes": 200},
@@ -91,7 +91,7 @@ def _version_of(path: str) -> str | None:
 
 
 def version() -> str | None:
-    """Installed Moli version (e.g. '1.1.10'), or None when absent or not runnable."""
+    """Installed Moli version (e.g. '1.1.30'), or None when absent or not runnable."""
     b = moli_bin()
     return _version_of(b) if b else None
 

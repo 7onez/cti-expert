@@ -155,6 +155,27 @@ Both installers **bootstrap uv first**, create the skill venv with `uv venv`, in
 libraries with `uv pip`, and install CLI tools with `uv tool` — falling back to
 `python -m venv` + `pip`/`pipx` only if uv cannot be installed.
 
+**Runtimes the installers manage (re-runs upgrade them in place):**
+
+- **Python 3.12+ for the venv.** The current numpy (2.5) and networkx (3.7) need CPython 3.12
+  (matplotlib 3.11 needs 3.11); on an older interpreter the resolver silently settles on old
+  releases. A system Python ≥ 3.12 is used as-is; below that (Ubuntu 22.04 ships 3.10) uv
+  installs a managed CPython — 3.14 first, the version the skill is tested on — and an existing
+  venv below 3.12 is rebuilt on it. Without uv, the venv falls back to the system Python with a
+  warning.
+- **Node.js** at or above `^22.23.4 || ^24.22.1 || >=26.12.1` (REA 7.0.0's engines range; agent-browser
+  needs ≥ 22, Pele ≥ 20, Archify ≥ 18). A Node that meets it is left alone; otherwise the latest
+  LTS is downloaded from nodejs.org, verified against its `SHASUMS256.txt`, and unpacked into
+  `/usr/local` (root) or `~/.local` (Windows: winget `OpenJS.NodeJS.LTS`, else the verified zip
+  in `%LOCALAPPDATA%\Programs\cti-expert-node`). The distro package (Node 18/20 on Ubuntu 24.04 /
+  Debian 13) is only the fallback.
+- **Go** (with `--go`): kept when ≥ 1.21, otherwise the latest stable from `go.dev/dl/?mode=json`,
+  sha256-verified, into `/usr/local/go` (root) or `~/.local/go` (Windows: winget `GoLang.Go`, else
+  the verified zip). Module installs run with `GOTOOLCHAIN=auto`, so a newer go line in a tool's
+  go.mod pulls the toolchain it names. `$(go env GOPATH)/bin` is added to PATH.
+- **GitHub release binaries** (gh, PhoneInfoga, TruffleHog) are verified against the sha256 the
+  release publishes (the asset digest, else its checksums file) and refused when none exists.
+
 After the bulk install, use the just-in-time table below for any single tool that
 turns out to be missing mid-investigation.
 
@@ -189,7 +210,7 @@ The **Kind** column says which uv command to use: `CLI` → `uv tool`, `lib` →
 | Scrapling | lib | `scrapling` | `scrapling` | add `[fetchers]` + `scrapling install` for headless |
 | AgentFlow | lib | `agentflow` | `agentflow` (`--no-deps`) | `uv pip install --no-deps`; avoids urllib3 clash with msftrecon |
 | MSFTRecon | CLI/lib | `msftrecon` | `uv pip install "git+https://github.com/Arcanum-Sec/msftrecon.git"` | install from git |
-| Blackbird | lib | `blackbird` | clone `github.com/p1ngul1n0/blackbird` + `uv pip install -r requirements.txt` | no PyPI package |
+| Blackbird | lib | `blackbird` | clone `github.com/antoniaci/blackbird` (moved from `p1ngul1n0/blackbird`) + `uv pip install -r` its requirements with the `==` pins turned into `>=` floors | no PyPI package; exact pins would downgrade the shared venv and lack CPython 3.14 wheels |
 | ShareTrace | lib | `sharetrace` | clone `github.com/7onez/sharetrace` + `uv pip install -r requirements.txt` | no PyPI package |
 
 ### System tools (OS package manager)
@@ -197,7 +218,7 @@ The **Kind** column says which uv command to use: `CLI` → `uv tool`, `lib` →
 | Tool | Check | Windows (`winget`) | macOS (`brew`) | Linux (`apt`) |
 |------|-------|--------------------|----------------|----------------|
 | git | `git` | `winget install Git.Git` | `brew install git` | `sudo apt install -y git` |
-| GitHub CLI | `gh` | `winget install GitHub.cli` | `brew install gh` | `sudo apt install -y gh` |
+| GitHub CLI | `gh` | `winget install GitHub.cli` | `brew install gh` | not in Debian/Ubuntu default repos — installer: the `cli/cli` release tarball (sha256-verified) into `~/.local/bin` |
 | jq | `jq` | `winget install jqlang.jq` | `brew install jq` | `sudo apt install -y jq` |
 | exiftool | `exiftool` | `winget install OliverBetz.ExifTool` | `brew install exiftool` | `sudo apt install -y libimage-exiftool-perl` |
 | pandoc | `pandoc` | `winget install JohnMacFarlane.Pandoc` | `brew install pandoc` | `sudo apt install -y pandoc` |
@@ -210,14 +231,16 @@ The **Kind** column says which uv command to use: `CLI` → `uv tool`, `lib` →
 
 > **whois, dig, and asn are now auto-installed** by the bundled installers (`install.ps1` / `install.sh`) — no longer manual steps.
 | mat2 | `mat2` | **not supported** → use `exiftool -all= -overwrite_original <file>` | `brew install mat2` | `sudo apt install -y mat2` |
-| Go | `go` | `winget install GoLang.Go` | `brew install go` | `sudo apt install -y golang` (or go.dev/dl) |
-| agent-browser | `agent-browser` | `npm i -g agent-browser` / `cargo install agent-browser` → `agent-browser install` | `brew install agent-browser` → `agent-browser install` | `npm i -g agent-browser` / `cargo install` → `agent-browser install` |
+| Go (1.21+; module go lines up to 1.27 are fetched by `GOTOOLCHAIN=auto`) | `go` | `winget install GoLang.Go` (else the go.dev zip) | `brew install go` | installer: latest stable from `go.dev/dl/?mode=json`, sha256-verified, into `/usr/local/go` (root) or `~/.local/go` |
+| agent-browser | `agent-browser` | `npm i -g --allow-scripts=agent-browser agent-browser@latest` / `cargo install agent-browser` → `agent-browser install` | `brew install agent-browser` → `agent-browser install` | `npm i -g --allow-scripts=agent-browser agent-browser@latest` → `agent-browser install --with-deps` |
 | ffmpeg | `ffmpeg` | `winget install Gyan.FFmpeg` | `brew install ffmpeg` | `sudo apt install -y ffmpeg` |
 | imagemagick | `convert` (`magick` on v7) | `winget install ImageMagick.ImageMagick` | `brew install imagemagick` | `sudo apt install -y imagemagick` |
-| Node.js 20+ (npx) | `npx` | `winget install OpenJS.NodeJS.LTS` | `brew install node` | `sudo apt install -y nodejs npm` |
-| rmbg-cli (optional) | `rmbg` | `npm i -g rmbg-cli` | `npm i -g rmbg-cli` | `npm i -g rmbg-cli` |
+| Node.js (floor `^22.23.4 \|\| ^24.22.1 \|\| >=26.12.1`, set by REA 7.0.0) | `node` | `winget install OpenJS.NodeJS.LTS` (else the nodejs.org zip, SHASUMS256-verified) | `brew install node` | installer: latest LTS from nodejs.org (SHASUMS256-verified) into `/usr/local` (root) or `~/.local`; distro `nodejs` is too old on Ubuntu 24.04 / Debian 13 |
+| rmbg-cli (optional) | `rmbg` | `npm i -g rmbg-cli@latest` | `npm i -g rmbg-cli@latest` | `npm i -g rmbg-cli@latest` (no install scripts needed) |
 | tesseract + OCR langs (fallback) | `tesseract` | `winget install UB-Mannheim.TesseractOCR` (bundles langs) | `brew install tesseract tesseract-lang` | `sudo apt install -y tesseract-ocr tesseract-ocr-vie tesseract-ocr-chi-sim` |
 | Whisper local ASR (optional) | `whisper-ctranslate2` | `uv tool install whisper-ctranslate2` | `uv tool install whisper-ctranslate2` | `uv tool install whisper-ctranslate2` |
+
+> **npm install scripts.** npm 12 blocks every package install script that is not on its `allow-scripts` list (npm 11.x knows the setting but still runs them). The installers pass `--allow-scripts=` for exactly the package that needs it — `agent-browser`, whose postinstall links its native binary — and only when the local npm knows the flag; nothing else is allowed. rmbg-cli works without its dependencies' scripts (onnxruntime-node's fetches only the optional CUDA provider; sharp's is a check). REA (`npm install --global rea-agents@7.0.0`) also works without them: the script npm blocks is frida's, used only for dynamic instrumentation, which the skill never runs.
 
 > **LibreOffice (soffice)** renders the **DOCX-style report PDF** — `generate-cti-docx-hybrid.py … --pdf` builds the DOCX (cover/TOC/charts injected post-pandoc via python-docx) then converts it with soffice, so the PDF matches the DOCX exactly. It is **not** an HTML-to-PDF print. The generator's `ensure_soffice()` auto-installs it on demand (apt uses `--no-install-recommends` → Writer + core only, ~10x smaller than the full suite); the bundled installers provision it too.
 
@@ -225,23 +248,25 @@ The **Kind** column says which uv command to use: `CLI` → `uv tool`, `lib` →
 
 > **agent-browser** ([vercel-labs](https://github.com/vercel-labs/agent-browser)) is the skill's primary interactive browser collector (CDP, accessibility-tree snapshots, screenshots). No API key for core automation. `agent-browser install` downloads Chrome for Testing (first run). It is complementary to Scrapling — see `techniques/agent-browser.md`. The bundled installers add it under `--headless`/`-Headless`.
 
-> **Vision / A-V analysis** uses the standalone [`multix`](https://github.com/mrgoonie/multix-cli) CLI via `npx @mrgoonie/multix@latest` (no global install) plus `ffmpeg`/`imagemagick` for keyframe/audio/image preprocessing. Needs **Node.js 20+**; `GEMINI_API_KEY` (`/apikeys set gemini <KEY>`) is **optional** — see the keyless fallback below. See `techniques/media-vision-analysis.md`. The bundled installers provision ffmpeg, imagemagick, Node, and tesseract.
+> **Vision / A-V analysis** uses the standalone [`multix`](https://github.com/mrgoonie/multix-cli) CLI via `npx @mrgoonie/multix@latest` (no global install) plus `ffmpeg`/`imagemagick` for keyframe/audio/image preprocessing. Needs **Node.js** (the installers provide the latest LTS); `GEMINI_API_KEY` (`/apikeys set gemini <KEY>`) is **optional** — see the keyless fallback below. See `techniques/media-vision-analysis.md`. The bundled installers provision ffmpeg, imagemagick, Node, and tesseract.
 
 > **ImageMagick version split:** Debian/Ubuntu `apt install imagemagick` yields **IM6** (`convert`/`mogrify`, no `magick` binary); brew/winget yield **IM7** (`magick`). Resolve at call time — `IM="$(command -v magick || command -v convert)"` — and invoke `"$IM"`.
 
 > **No Gemini key? Keyless fallback.** OCR + sign/landmark/logo/scene read fall back to the host agent's own vision (Claude Code / Codex read the image directly) plus `tesseract` for dense OCR; A/V transcription falls back to local **Whisper** (`whisper-ctranslate2`, offline) after `ffmpeg` audio extraction. A `GEMINI_API_KEY` only upgrades quality/scene-reading. See `techniques/media-vision-analysis.md`.
 
-### Go tools (need Go installed first; then identical on all OSes)
+### Go tools (need Go 1.21+; then identical on all OSes)
 
 `go install <module>` works the same everywhere — only the resulting `$GOPATH/bin`
-location differs (`%USERPROFILE%\go\bin` vs `$HOME/go/bin`); ensure it's on PATH.
+location differs (`%USERPROFILE%\go\bin` vs `$HOME/go/bin`); the installers put it on PATH.
+Run it with `GOTOOLCHAIN=auto` (a distro `go.env` often pins `local`): httpx's go.mod asks
+for go 1.27.4, amass 1.27.3, subfinder 1.26.10, and the go command fetches that toolchain.
 
 | Tool | Check | Module |
 |------|-------|--------|
 | Subfinder | `subfinder` | `github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest` |
-| Amass | `amass` | `github.com/owasp-amass/amass/v4/...@master` |
+| Amass | `amass` | `github.com/owasp-amass/amass/v5/cmd/amass@latest` |
 | GAU | `gau` | `github.com/lc/gau/v2/cmd/gau@latest` |
-| Gitleaks | `gitleaks` | `github.com/zricethezav/gitleaks/v8@latest` |
+| Gitleaks | `gitleaks` | `github.com/zricethezav/gitleaks/v8@latest` (repo moved to `gitleaks/gitleaks`; go.mod keeps this path) |
 | httpx | `httpx` | `github.com/projectdiscovery/httpx/cmd/httpx@latest` |
 | PhoneInfoga | `phoneinfoga` | go module broken — fetch the GitHub **release binary** for the OS/arch (`Windows_`, `Darwin_`, `Linux_` + `x86_64`/`arm64`) |
 
@@ -376,14 +401,14 @@ If uv genuinely cannot be installed, fall back to the per-OS `pip`/`pipx`/`venv`
 | Tool(s) | Windows | macOS | Linux |
 |---------|---------|-------|-------|
 | git, gh, jq, exiftool, pandoc, poppler/pdfinfo, qpdf, whois | `winget install <Id>` | `brew install <pkg>` | `sudo apt install -y <pkg>` |
-| Go toolchain | `winget install GoLang.Go` | `brew install go` | `sudo apt install -y golang` |
+| Go toolchain (1.21+) | `winget install GoLang.Go` | `brew install go` | latest stable from go.dev (what `install.sh --go` does) |
 | mat2 (metadata strip) | n/a → `exiftool -all= -overwrite_original <file>` | `brew install mat2` | `sudo apt install -y mat2` |
-| **agent-browser** (interactive browser) | `npm i -g agent-browser` or `cargo install agent-browser` → `agent-browser install` | `brew install agent-browser` → `agent-browser install` | `npm i -g agent-browser` (or `cargo install`) → `agent-browser install` |
-| **ffmpeg, imagemagick (`magick`), rmbg-cli** — A/V + image evidence preprocessing (keyframes, audio extract, resize, bg-removal) | `winget install Gyan.FFmpeg ImageMagick.ImageMagick` + `npm i -g rmbg-cli` | `brew install ffmpeg imagemagick` + `npm i -g rmbg-cli` | `sudo apt install -y ffmpeg imagemagick` + `npm i -g rmbg-cli` |
+| **agent-browser** (interactive browser) | `npm i -g --allow-scripts=agent-browser agent-browser@latest` or `cargo install agent-browser` → `agent-browser install` | `brew install agent-browser` → `agent-browser install` | `npm i -g --allow-scripts=agent-browser agent-browser@latest` (or `cargo install`) → `agent-browser install --with-deps` |
+| **ffmpeg, imagemagick (`magick`), rmbg-cli** — A/V + image evidence preprocessing (keyframes, audio extract, resize, bg-removal) | `winget install Gyan.FFmpeg ImageMagick.ImageMagick` + `npm i -g rmbg-cli@latest` | `brew install ffmpeg imagemagick` + `npm i -g rmbg-cli@latest` | `sudo apt install -y ffmpeg imagemagick` + `npm i -g rmbg-cli@latest` |
 
-**Go tools** (after Go is present — identical on all OSes): `go install <module>` for subfinder, amass, gau, gitleaks, httpx. PhoneInfoga and TruffleHog → GitHub release binary per OS/arch (`go install` rejects TruffleHog's module for its `replace` directives; the PyPI `trufflehog` is the abandoned v2 Python tool and does not accept v3 syntax). **ASN** → Git Bash/WSL `bash <(curl -sL …/nitefood/asn/master/asn)` on Windows, native bash on macOS/Linux, or RDAP/ipwho.is HTTP fallback.
+**Go tools** (after Go 1.21+ is present — identical on all OSes): `GOTOOLCHAIN=auto go install <module>` for subfinder, amass, gau, gitleaks, httpx. PhoneInfoga and TruffleHog → GitHub release binary per OS/arch, verified against the release's published sha256 (`go install` rejects TruffleHog's module for its `replace` directives; the PyPI `trufflehog` is the abandoned v2 Python tool and does not accept v3 syntax). **ASN** → Git Bash/WSL `bash <(curl -sL …/nitefood/asn/master/asn)` on Windows, native bash on macOS/Linux, or RDAP/ipwho.is HTTP fallback.
 
-**Vision / A-V analysis — `multix` CLI (standalone, `npx`, OS-identical):** no install step — run via `npx --yes --prefer-online --package=@mrgoonie/multix@latest -- multix ...`. Needs **Node.js 20+** (`winget install OpenJS.NodeJS.LTS` / `brew install node` / `sudo apt install -y nodejs npm`) and `GEMINI_API_KEY` (read from env or the skill's own `$SKILL_DIR/.env`; env-var override applies, same as every other key). Pre-warm the npm cache with `... multix --version` before network-restricted runs. Missing key/Node → log a collection gap and fall back to `exiftool` metadata.
+**Vision / A-V analysis — `multix` CLI (standalone, `npx`, OS-identical):** no install step — run via `npx --yes --prefer-online --package=@mrgoonie/multix@latest -- multix ...`. Needs **Node.js** (the installers provide the latest LTS; by hand: `winget install OpenJS.NodeJS.LTS` / `brew install node` / the nodejs.org LTS tarball — the distro `nodejs` package is too old on Ubuntu 24.04 and Debian 13) and `GEMINI_API_KEY` (read from env or the skill's own `$SKILL_DIR/.env`; env-var override applies, same as every other key). Pre-warm the npm cache with `... multix --version` before network-restricted runs. Missing key/Node → log a collection gap and fall back to `exiftool` metadata.
 
 The exact winget IDs, brew formulae, apt packages, uv commands, import names, and Go module paths for **every** tool are tabulated in [`scripts/platform-setup.md`](platform-setup.md) §5. To provision a fresh machine in one shot, run the bundled installer for the detected OS:
 

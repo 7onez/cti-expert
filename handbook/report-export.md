@@ -23,11 +23,20 @@ Re-run the Step 1 build / dash-normalizer after merging, then continue. Only onc
 | 4 | **IOC / selector bundle** | `IOC-[CASE-ID]-[YYYY-MM-DD].{stix.json,txt,csv,jsonl}` | Comprehensive indicators & selectors — STIX 2.1 + flat + CSV + JSONL |
 | 5 | **Executive brief (Markdown)** | `CTI-BRIEF-[CASE-ID]-[YYYY-MM-DD].md` | The 2–4 page brief for decision makers, **derived from the full report, never written separately**: the full report's bottom line, Key judgments (same likelihood and confidence words; no grade or source columns), key findings, the limits of the evidence and the recommendations, with links, citations and grade codes stripped and a closing pointer to the full report. **Pipeline case:** `house-report` writes it beside the full report (`cases/<CASE-ID>/report/CTI-BRIEF-<CASE-ID>-<date>.house.md`; `--no-brief` skips it). **No case dir:** `uv run "$SKILL_DIR/scripts/generate-cti-brief.py" CTI-REPORT-….md CTI-BRIEF-[CASE-ID]-[YYYY-MM-DD]`. Both run `lint-brief` against the full report and save `<stem>.lint.json` |
 
-**Full report and brief ship together.** Every export produces the pair: whatever presentation
-format Step B builds for the full report is built for the brief too, in the same language —
-`house-report` renders `CTI-BRIEF-…{pdf,docx}` in the same run, `generate-cti-docx-hybrid.py`
-writes `<out>-BRIEF.docx` (and `.pdf` with `--pdf`) beside the full DOCX, and for HTML run
-`generate-cti-brief.py <full .md> <brief stem> --format html` beside `generate-cti-html.py`.
+**Full report and brief ship together.** Every export produces the pair, the brief derived from the
+full-report markdown (copied, never rephrased), in the same formats and language:
+
+- `house-report` → `CTI-BRIEF-<case>-<date>` `.house.md/.pdf/.docx` beside `CTI-REPORT-…`;
+- `generate-cti-docx-hybrid.py` → `<out>-BRIEF.docx` (+ `.pdf` with `--pdf`);
+- `generate-cti-html.py REPORT.json OUT.html` → `OUT-BRIEF.html`;
+- `generate-cti-docx.py REPORT.json OUT.docx` → `OUT-BRIEF.docx`;
+- a hand-written report → `generate-cti-brief.py REPORT.md OUT_STEM --format all`.
+
+The JSON exporters find the markdown via `--full-md`, else REPORT.json `report_markdown` (set by
+`build_report_data.py` from the case's house report), else the sibling `.md` with the same stem as
+the JSON. **Exit codes:** 0 = full report and brief written; 2 = full report written, brief not
+(stderr says why and which inputs were tried); 1 = the full report failed. `--no-brief` opts out
+(exit 0). A non-zero exit is never ignored: fix the cause, or re-run with `--no-brief` deliberately.
 Confirm both files of each format to the user. `/report brief` / `/brief` alone builds only the brief.
 
 **Step B — ASK which presentation report to render**, then build the choice on top of the base bundle. This prompt is the default (interactive) behavior:
@@ -234,7 +243,7 @@ below. The full host list stays in the Network Graph and Editorial views. The
 It also renders two print-ready figures shared across HTML, **PDF** and **DOCX**:
 an **Editorial** view — the entity map and infrastructure topology drawn as
 [Diagram Design](https://github.com/cathrynlavery/diagram-design) editorial SVG
-(atomic-tangerine accent on 1–2 focal nodes, hairlines, no shadows), inlined as
+(burnt-tangerine accent on 1–2 focal nodes, hairlines, no shadows), inlined as
 vector in HTML/PDF and rasterized via **cairosvg** for DOCX; and, only when a case
 reveals cloud infrastructure, a **Cloud Architecture** figure applying
 [Diagram AI Generator](https://github.com/carlosmgv02/diagram-ai-generator) —

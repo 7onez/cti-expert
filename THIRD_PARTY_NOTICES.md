@@ -44,25 +44,36 @@ with the copyright line given in that entry:
 
 ### Archify
 
-- **Upstream:** <https://github.com/tt-a1i/archify>, version **2.16.0** (tag `v2.16.0`, commit
-  `c826e6c3a7abad19c0f3cd1ca57207d54b1ad8de`). All 39 vendored files are byte-identical to that
-  tag (compared 2026-11-17).
-- **Licence:** MIT at v2.16.0. Upstream changed to Apache-2.0 on 2026-10-25 (commit `9c306ee`)
-  and kept the earlier MIT grants, so the vendored 2.16.0 copy stays MIT. Upgrading past that
-  commit changes the licence to Apache-2.0 (see `scripts/vendor/archify/VENDOR.md`).
+- **Upstream:** <https://github.com/tt-a1i/archify>, version **3.3.4** (tag `v3.3.4`, commit
+  `0bca221f87be336615c56f1e93dcb16a038e5ec7`, 2026-12-01). Every vendored file except
+  `renderers/shared/brand-marks.mjs` is byte-identical to that tag (compared 2026-12-06).
+- **Licence:** Apache-2.0. Upstream moved from MIT to Apache-2.0 on 2026-10-25 (commit `9c306ee`)
+  and kept the earlier MIT grants; the copy ships upstream's `LICENSE`, `NOTICE`, the preserved
+  historical `LICENSE-MIT` and upstream's `THIRD_PARTY_NOTICES.md` (Simple Icons marks, JetBrains
+  Mono under the SIL OFL 1.1), and the renderer embeds all four in every diagram it writes. The
+  earlier vendored 2.16.0 copy (commit `c826e6c3a7abad19c0f3cd1ca57207d54b1ad8de`) was MIT.
+- **Modification:** `renderers/shared/brand-marks.mjs` refuses remote brand capture unless
+  `ARCHIFY_BRAND_REMOTE=1`; the changed lines are marked in the file (Apache-2.0 §4(b)) and in
+  `scripts/vendor/archify/VENDOR.md`.
 - **Use:** a trimmed vendored copy containing only the `archify render architecture` path. It draws
   the Blueprint diagram in the HTML report.
 - **Location:** `scripts/vendor/archify/` (tracked; see the note above), driven by
   `scripts/cti_archify.py` and `scripts/generate-cti-html.py`.
-- **Required notice (kept in `scripts/vendor/archify/LICENSE`):**
+- **Required notice (kept in `scripts/vendor/archify/NOTICE`, with `LICENSE` and `LICENSE-MIT`):**
+  > Archify
   > Copyright (c) 2026 tt-a1i (Archify)
-  > Copyright (c) 2025 Cocoon AI (original "architecture-diagram-generator")
+  > Copyright (c) 2025 Cocoon AI
+  >
+  > Archify is distributed under the Apache License, Version 2.0 (LICENSE), except where a file,
+  > package manifest, or third-party notice specifies otherwise.
 
 ### Diagram Design
 
 - **Upstream:** <https://github.com/cathrynlavery/diagram-design>, pinned at commit
-  `b52a33bfeef85d43995193ee52c13b485154b7b4` (2026-08-30). No version was recorded at copy time;
-  the three files were matched byte-for-byte to that commit on 2026-11-17.
+  `d493a68c765801dc4dd656f023d30534df41f51a` (2026-12-05; the two files last changed in
+  `3c988387d159ae79dfcebc37067bd130f5a6d406`, 2026-11-30). No version is published for the files;
+  the three files were matched byte-for-byte to that commit on 2026-12-06 (first copied at
+  `b52a33bfeef85d43995193ee52c13b485154b7b4`, 2026-08-30).
 - **Licence:** MIT, verified against the upstream LICENSE.
 - **Use:** an unmodified vendored copy of `style-guide.md` and `self_check.py` (reference only;
   nothing in the build runs them). Its editorial design rules are adapted in tracked code that
@@ -199,10 +210,10 @@ None of these is committed to the repository.
 
 | Tool | Upstream · version | Licence (verified) | How it is used | Repo touch-point |
 |------|--------------------|--------------------|----------------|------------------|
-| REA (`rea-agents`) | <https://github.com/morluto/rea> · pinned **6.9.0** | MIT (upstream LICENSE; npm `license` field), Copyright (c) 2026 morluto | Optional deep-static binary layer. The analyst installs it by hand (`npm install --global rea-agents@6.9.0`), and only static commands run. | `intel_engine/BinaryPivot/references/rea.json`, `intel_engine/BinaryPivot/tools/bp_rea.py` |
-| Pele | <https://github.com/obsidianmd/pele> · npm **1.8.0** (sha512 integrity pinned) | MIT, Copyright (c) 2026 kepano. Its LICENSE also carries an ISC notice for one Lucide icon. | Mermaid → SVG renderer. It is fetched at install time or on first render into the gitignored `intel_engine/IntelGraph/vendor/pele/`, and its `LICENSE` is extracted alongside the module. | `intel_engine/IntelGraph/references/pele.json`, `intel_engine/IntelGraph/scripts/pele_fetch.py`, `pele_render.mjs` |
+| REA (`rea-agents`) | <https://github.com/morluto/rea> · pinned **7.0.0** | MIT (upstream LICENSE; npm `license` field), Copyright (c) 2026 morluto | Optional deep-static binary layer. The analyst installs it by hand (`npm install --global rea-agents@7.0.0`), and only static commands run. | `intel_engine/BinaryPivot/references/rea.json`, `intel_engine/BinaryPivot/tools/bp_rea.py` |
+| Pele | <https://github.com/obsidianmd/pele> · npm **1.13.0** (sha512 integrity pinned) | MIT, Copyright (c) 2026 kepano. Its LICENSE also carries an ISC notice for one Lucide icon. | Mermaid → SVG renderer. It is fetched at install time or on first render into the gitignored `intel_engine/IntelGraph/vendor/pele/`, and its `LICENSE` is extracted alongside the module. | `intel_engine/IntelGraph/references/pele.json`, `intel_engine/IntelGraph/scripts/pele_fetch.py`, `pele_render.mjs` |
 | diagrams | <https://github.com/mingrammer/diagrams> · unpinned | MIT, Copyright (c) 2020 MinJae Kwon | Cloud-architecture figure. It is provisioned on demand with `uv run --with diagrams`. | `scripts/cti_cloud_arch.py` |
-| book-to-skill | <https://github.com/virgiliojr94/book-to-skill> · v1.4.0 | MIT, Copyright (c) 2025 virgiliojr94 | Maintainer-side PDF/EPUB extractor for research fold-ins. It lives outside the tracked tree. | `docs/research-sources.md` (Method, Next fold-in) |
+| book-to-skill | <https://github.com/virgiliojr94/book-to-skill> · latest release (v2.1.0 on 2026-12-06; earlier fold-ins used v1.4.0) | MIT, Copyright (c) 2025 virgiliojr94 | Maintainer-side PDF/EPUB extractor for research fold-ins. It lives outside the tracked tree. | `docs/research-sources.md` (Method, Next fold-in) |
 | Hayabusa · Takajō · Suzaku | <https://github.com/Yamato-Security/hayabusa> · <https://github.com/Yamato-Security/takajo> · <https://github.com/Yamato-Security/suzaku> | AGPL-3.0 | Named only, as the engines that run the indexed rules on the consumer's own logs. cti-expert never bundles or runs them. | `hunt_rules_yamato.json` (`runs_with`) |
 | phish.report IOK (Indicator Of Kit) rules | <https://github.com/phish-report/IOK> · unpinned (`main`; checked at commit `142f762`, 2026-11-24) | ODbL-1.0 (upstream LICENSE) | Public phishing-kit rule set. **Not redistributed:** `scripts/kit_rules_import.py update` downloads it on the analyst's command into the git-ignored `intel_engine/cache/kit_rules/iok.json` and converts the rules the kit matcher can express. The ODbL attribution is printed on every update and stored in the cache file. A database made from it and shared outside the machine would fall under ODbL share-alike. | `scripts/kit_rules_import.py`, `intel_engine/WebPivot/tools/wp_iok.py` |
 

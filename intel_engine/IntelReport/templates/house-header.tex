@@ -3,7 +3,10 @@
 % generated defs.tex (which defines \CLSLINE and \CASEID).
 \usepackage{fontspec}
 \usepackage[a4paper,margin=2.4cm,headheight=16pt,headsep=14pt,footskip=26pt]{geometry}
-\usepackage[table]{xcolor}   % [table] -> colortbl: \rowcolors zebra + \rowcolor header band
+% [table] -> colortbl: \rowcolors zebra + \rowcolor header band. pandoc >= 3.2 already loads
+% xcolor in its template (option clash otherwise); render_report passes -V classoption=table so
+% the option still reaches it.
+\makeatletter\@ifpackageloaded{xcolor}{}{\usepackage[table]{xcolor}}\makeatother
 \usepackage{titlesec}
 \usepackage{fancyhdr}
 \usepackage{booktabs}

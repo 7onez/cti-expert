@@ -46,6 +46,9 @@ LLM involvement and zero egress — reading only what the pipeline already wrote
                        sections (actor_profile object with its threat_score, claim_confidence,
                        pivot_opportunities, playbook in tactic order, hunt_hypotheses,
                        telemetry_priorities) plus the derived attack_coverage index
+  report/CTI-REPORT-*.house.md   the newest full house-report markdown -> `report_markdown` (relative to
+                       the output JSON when possible): the JSON-only exporters derive the executive
+                       brief from it (scripts/cti_brief.py)
   report/card_map_*.png, fig_exposure_*.png   relationship card maps + affiliate-exposure charts
                        (house_report_charts / house_report_exposure_charts) -> `report_figures`;
                        drawn into report/report-data/ unless --no-figures; paths are relative to
@@ -1317,7 +1320,24 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
     for w in warns:
         sys.stderr.write(f"build_report_data: METRIC WARNING — {w}\n")
     report["metric_warnings"] = warns
+    md = _house_markdown(case_dir, out_dir)
+    if md:
+        report["report_markdown"] = md
     return _strip_credentials(report)
+
+
+def _house_markdown(case_dir, out_dir=None):
+    """The case's newest full house-report markdown (report/CTI-REPORT-*.house.md), relative to the
+    output JSON's directory when it can be (else absolute), or None. JSON-only exporters derive the
+    executive brief from it (scripts/cti_brief.py)."""
+    paths = glob.glob(os.path.join(case_dir, "report", "CTI-REPORT-*.house.md"))
+    if not paths:
+        return None
+    newest = max(paths, key=lambda p: (os.path.getmtime(p), p))
+    try:
+        return os.path.relpath(newest, os.path.abspath(out_dir or case_dir))
+    except ValueError:                                   # another drive (Windows): keep it absolute
+        return os.path.abspath(newest)
 
 
 def _strip_credentials(obj):

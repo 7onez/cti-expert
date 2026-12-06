@@ -5,7 +5,9 @@
 #               Playwright + Chromium (~200MB) for evidence screenshots, engage and the
 #               Cloudflare-escalation render, plus CloakBrowser. DOM renders use Moli,
 #               installed by default.
-#   --go        Install Go-based tools (requires Go 1.21+)
+#   --go        Install Go-based tools (installs the latest stable Go from go.dev when
+#               `go` is missing or older than 1.21; newer module go-lines are fetched
+#               by GOTOOLCHAIN=auto)
 #   --telegram  Install the Telegram stack into the skill venv (telethon, opentele2,
 #               qrcode[pil], python-socks[asyncio]) — research account only
 #   --ghunt     Install GHunt as an isolated CLI (uv tool / pipx)
@@ -13,6 +15,12 @@
 #   --help      Show this help and exit without installing
 #
 # Opt-outs (env): NO_CLOAKBROWSER=1 NO_TELEGRAM=1 NO_GHUNT=1 NO_PLAYWRIGHT=1 NO_MOLI=1
+#
+# Runtimes it manages: Node.js (latest LTS from nodejs.org, SHASUMS256-verified, into
+# /usr/local as root or ~/.local otherwise) when `node` is missing or below the floor the
+# Node consumers declare; Go (latest stable from go.dev, sha256-verified) for --go. A
+# Node/Go found elsewhere that already meets the floor is left alone; a copy in the managed
+# prefix is upgraded in place on re-run.
 #
 # Package engine: uv-first (Astral's uv handles the venv, `uv pip`, and `uv tool`);
 # bootstraps uv automatically, and falls back to python3 -m venv + pip/pipx when uv
@@ -127,11 +135,15 @@ UV_BIN=""; UV_PIP_BIN=""; PY3_BIN=""; PIP3_BIN=""; PIPX_BIN=""
 detect_bins
 
 # Root/sudo handling — VPSes & containers frequently run as root with no `sudo`
-# binary installed, so never hard-assume `sudo` exists.
+# binary installed, so never hard-assume `sudo` exists. Package installs must never stop
+# at a debconf prompt (tzdata, pulled in by texlive/libreoffice, asks for a zone and hangs a
+# non-interactive run), so DEBIAN_FRONTEND rides along — through `env`, because sudo's
+# env_reset would drop an exported value. It only affects Debian-family tools.
+export DEBIAN_FRONTEND="${DEBIAN_FRONTEND:-noninteractive}"
 if [[ "$(id -u 2>/dev/null)" == "0" ]]; then
   SUDO=""
 elif has sudo; then
-  SUDO="sudo"
+  SUDO="sudo env DEBIAN_FRONTEND=$DEBIAN_FRONTEND"
 else
   SUDO=""   # non-root without sudo: system-package installs may fail, but uv/pip --user still work
 fi
@@ -160,23 +172,28 @@ uv_pip_note() {
   echo -e "  ${YELLOW}!${NC} \`uv pip\` is intercepted by a PATH wrapper ($UV_BIN) — using the venv's pip for package installs"
 }
 
+# On a fresh Linux box (esp. minimal VPS/containers) install the prerequisites every later
+# step needs — fetchers, TLS roots, git, archive tools and the Python the venv fallback uses —
+# before anything else, and refresh the package index once (a fresh image ships none, so
+# every later install would fail). python3-pip matters because the pip fallback is what runs
+# whenever uv is unusable. Runs whether or not uv is already present.
+ensure_prereqs() {
+  [[ "$OS" == "linux" ]] && [[ "$(pkg_mgr)" != none ]] || return 0
+  pkg_update &>/dev/null 2>&1 || true
+  case "$(pkg_mgr)" in
+    apt)            pkg_install_raw curl ca-certificates git tar gzip xz-utils unzip python3 python3-venv python3-pip &>/dev/null 2>&1 || true ;;
+    dnf|yum|zypper) pkg_install_raw curl ca-certificates git tar gzip xz unzip python3 python3-pip &>/dev/null 2>&1 || true ;;
+    pacman)         pkg_install_raw curl ca-certificates git tar gzip xz unzip python python-pip &>/dev/null 2>&1 || true ;;
+    apk)            pkg_install_raw curl ca-certificates git tar gzip xz unzip python3 py3-pip py3-virtualenv &>/dev/null 2>&1 || true ;;
+  esac
+  detect_bins
+}
+
 ensure_uv() {
   if [[ -n "$UV_BIN" ]]; then
     log_ok "uv $(probe "$UV_BIN" --version 2>/dev/null | awk '{print $2}') (present)"
     uv_pip_note
     return 0
-  fi
-  # On a fresh Linux box (esp. minimal VPS/containers) install the prerequisites the
-  # uv installer + venv fallback need, before anything else. python3-pip matters
-  # because the pip fallback is what runs whenever uv is unusable.
-  if [[ "$OS" == "linux" ]] && [[ "$(pkg_mgr)" != none ]]; then
-    pkg_update &>/dev/null 2>&1 || true
-    case "$(pkg_mgr)" in
-      apt)            pkg_install_raw curl ca-certificates git python3 python3-venv python3-pip &>/dev/null 2>&1 || true ;;
-      dnf|yum|zypper) pkg_install_raw curl ca-certificates git python3 python3-pip &>/dev/null 2>&1 || true ;;
-      pacman)         pkg_install_raw curl ca-certificates git python python-pip &>/dev/null 2>&1 || true ;;
-      apk)            pkg_install_raw curl ca-certificates git python3 py3-pip py3-virtualenv &>/dev/null 2>&1 || true ;;
-    esac
   fi
   if [[ "$OS" == "macos" ]] && has brew; then brew install uv &>/dev/null 2>&1 || true; fi
   detect_bins
@@ -203,12 +220,38 @@ ensure_uv() {
   fi
 }
 
+# Global npm install of the LATEST release of $1. npm 11.x/12.x carry an install-script
+# allowlist (`allow-scripts`) and npm 12 blocks every install script not on it. $2 names
+# exactly the packages whose script the tool needs (comma-separated) — never an allow-all.
+# Older npm has no such setting and runs scripts anyway, so the flag is only passed where
+# this npm knows it (an unknown flag would just be a warning, but say what we mean).
+npm_global() {
+  local spec="$1" allow="${2:-}" args=(install -g)
+  if [[ -n "$allow" ]] && npm config ls -l 2>/dev/null | grep -q '^allow-scripts '; then
+    args+=("--allow-scripts=$allow")
+  fi
+  npm "${args[@]}" "$spec"
+}
+
 # Interactive browser collector (vercel-labs/agent-browser) — primary browser tool.
+# Its postinstall links the per-platform native binary (an optional dependency) over the JS
+# launcher, so it is the one script allowed; the launcher would link on first run otherwise.
 ensure_agent_browser() {
-  if has agent-browser; then
-    log_ok "agent-browser (present)"
-  elif has npm; then
-    npm install -g agent-browser &>/dev/null 2>&1 && log_ok "agent-browser (npm)" || log_fail "agent-browser" "npm install -g agent-browser failed"
+  local was=""
+  has agent-browser && was="$(version_of "$(probe agent-browser --version 2>&1 | head -1 || true)")"
+  if has npm && { [[ -z "$was" ]] || npm ls -g --depth=0 agent-browser &>/dev/null; }; then
+    if npm_global agent-browser@latest agent-browser &>/dev/null 2>&1 && hash -r && has agent-browser; then
+      local now; now="$(version_of "$(probe agent-browser --version 2>&1 | head -1 || true)")"
+      if [[ -n "$was" && "$was" != "$now" ]]; then log_ok "agent-browser $was -> $now (npm)"; else log_ok "agent-browser ${now:-} (npm, latest)"; fi
+    else
+      log_fail "agent-browser" "npm install -g agent-browser@latest failed"
+    fi
+  elif [[ -n "$was" ]]; then
+    if [[ "$OS" == "macos" ]] && has brew && brew list agent-browser &>/dev/null; then
+      brew upgrade agent-browser &>/dev/null 2>&1 || true; log_ok "agent-browser (brew)"
+    else
+      log_skip "agent-browser $was (present; not npm-managed)"
+    fi
   elif [[ "$OS" == "macos" ]] && has brew; then
     brew install agent-browser &>/dev/null 2>&1 && log_ok "agent-browser (brew)" || log_fail "agent-browser" "brew install agent-browser failed"
   elif has cargo; then
@@ -217,7 +260,13 @@ ensure_agent_browser() {
     log_skip "agent-browser (needs npm, brew, or cargo — see techniques/agent-browser.md)"
   fi
   if has agent-browser; then
-    agent-browser install &>/dev/null 2>&1 && log_ok "agent-browser Chrome runtime" || log_skip "agent-browser Chrome (run: agent-browser install)"
+    # --with-deps also installs Chrome's shared libraries a server image lacks; it runs the
+    # package manager as root or through sudo, so only ask for it when that cannot prompt.
+    local ab_args=(install)
+    if [[ "$OS" == "linux" ]] && { [[ -z "$SUDO" && "$(id -u)" == "0" ]] || { [[ -n "$SUDO" ]] && sudo -n true 2>/dev/null; }; }; then
+      ab_args+=(--with-deps)
+    fi
+    agent-browser "${ab_args[@]}" &>/dev/null 2>&1 && log_ok "agent-browser Chrome runtime" || log_skip "agent-browser Chrome (run: agent-browser install --with-deps)"
   fi
 }
 
@@ -339,31 +388,40 @@ pip_install() {
   fi
 }
 
+# Clone $2 into $1, or bring an existing checkout to the remote's current HEAD. fetch + hard
+# reset (not `pull`): these are disposable vendor checkouts, and a pull refuses on any local
+# edit or rewritten upstream history and then silently leaves the tool stale forever. A moved
+# upstream (renamed or transferred repo) is followed by repointing origin.
+git_sync() {
+  local dir="$1" repo="$2"
+  if [[ -d "$dir/.git" ]]; then
+    [[ "$(git -C "$dir" remote get-url origin 2>/dev/null)" == "$repo" ]] || git -C "$dir" remote set-url origin "$repo"
+    git -C "$dir" fetch --quiet --depth 1 origin HEAD && git -C "$dir" reset --quiet --hard FETCH_HEAD
+  else
+    rm -rf "$dir"; mkdir -p "$(dirname "$dir")"
+    git clone --quiet --depth 1 "$repo" "$dir"
+  fi
+}
+
+# Vendor checkouts live in the skill's own (gitignored) vendor/ — wherever the skill is.
+VENDOR_DIR="$SKILL_DIR/vendor"
+
 blackbird_install() {
   local already=false
-  local blackbird_repo="https://github.com/p1ngul1n0/blackbird.git"
-  local blackbird_dir="$HOME/.claude/skills/cti-expert/vendor/blackbird"
+  # Upstream moved from p1ngul1n0/blackbird; GitHub redirects the old URL, but follow it.
+  local blackbird_repo="https://github.com/antoniaci/blackbird.git"
+  local blackbird_dir="$VENDOR_DIR/blackbird"
+  local relaxed=""
   has_py "blackbird" && already=true
-  mkdir -p "$(dirname "$blackbird_dir")"
-  if [[ -d "$blackbird_dir/.git" ]]; then
-    git -C "$blackbird_dir" pull --quiet 2>/dev/null || true
-  else
-    rm -rf "$blackbird_dir" 2>/dev/null
-    git clone --quiet --depth 1 "$blackbird_repo" "$blackbird_dir" 2>/dev/null
+  if git_sync "$blackbird_dir" "$blackbird_repo" 2>/dev/null && [[ -f "$blackbird_dir/requirements.txt" ]]; then
+    # requirements.txt pins every package exactly (==). Installed as-is into the SHARED skill
+    # venv those pins downgrade what the harness and report layers need (requests, urllib3,
+    # rich, pillow …), and the pinned aiohttp/pillow have no CPython 3.14 wheels. Install the
+    # pins as floors from a temp copy — the checkout stays pristine, so the next sync is clean.
+    relaxed="$(mktemp)"
+    sed -E 's/^([A-Za-z0-9_.-]+(\[[^]]*\])?)==/\1>=/' "$blackbird_dir/requirements.txt" > "$relaxed"
   fi
-  # Relax version pins that prevent Python 3.14 binary wheels from being used
-  if [[ -f "$blackbird_dir/requirements.txt" ]]; then
-    sed -i \
-      -e 's/aiohttp==.*/aiohttp>=3.13/' \
-      -e 's/yarl==.*/yarl>=1.17/' \
-      -e 's/multidict==.*/multidict>=6.0/' \
-      -e 's/aiohappyeyeballs==.*/aiohappyeyeballs>=2.3/' \
-      -e 's/aiosignal==.*/aiosignal>=1.3/' \
-      -e 's/frozenlist==.*/frozenlist>=1.4/' \
-      -e 's/propcache==.*/propcache>=0.2/' \
-      "$blackbird_dir/requirements.txt" 2>/dev/null || true
-  fi
-  if [[ -f "$blackbird_dir/requirements.txt" ]] && { { [[ -n "$UV_PIP_BIN" ]] && "$UV_PIP_BIN" pip install --python "$VENV_PYTHON" --quiet --upgrade -r "$blackbird_dir/requirements.txt"; } || { ensure_venv_pip && "$VENV_PYTHON" -m pip install --quiet --upgrade --prefer-binary -r "$blackbird_dir/requirements.txt"; }; } 2>/dev/null; then
+  if [[ -n "$relaxed" ]] && { { [[ -n "$UV_PIP_BIN" ]] && "$UV_PIP_BIN" pip install --python "$VENV_PYTHON" --quiet --upgrade -r "$relaxed"; } || { ensure_venv_pip && "$VENV_PYTHON" -m pip install --quiet --upgrade --prefer-binary -r "$relaxed"; }; } 2>/dev/null; then
     SITE_PKG="$("$VENV_PYTHON" -c "import site; print(site.getsitepackages()[0])" 2>/dev/null)"
     if [[ -n "$SITE_PKG" ]]; then
       echo "$blackbird_dir" > "$SITE_PKG/blackbird.pth"
@@ -378,6 +436,8 @@ blackbird_install() {
   else
     log_fail "blackbird" "clone/update or pip install -r requirements.txt failed"
   fi
+  [[ -n "$relaxed" ]] && rm -f "$relaxed"
+  return 0
 }
 
 agentflow_install() {
@@ -434,7 +494,9 @@ go_install() {
   local tool="$1" cmd="$2" mod="$3"
   local already=false
   has "$cmd" && already=true
-  if go install "$mod" &>/dev/null 2>&1; then
+  # GOTOOLCHAIN=auto overrides a distro go.env that pins `local` (Debian/Ubuntu/Fedora do), so a
+  # module whose go line is newer than the installed go builds with the toolchain it names.
+  if GOTOOLCHAIN=auto go install "$mod" &>/dev/null 2>&1; then
     if [[ "$already" == true ]]; then
       log_ok "$tool updated"
     else
@@ -462,80 +524,294 @@ gh_binary_shadow_warn() {
   echo -e "  ${YELLOW}!${NC} PATH resolves $cmd to $active${shadow_ver:+ ($shadow_ver)} — shadows $install_dir/$cmd"
 }
 
+# sha256 of a file, hex.
+sha256_of() {
+  if has sha256sum; then sha256sum "$1" | awk '{print $1}'; else shasum -a 256 "$1" | awk '{print $1}'; fi
+}
+
+# Fetch $1 to file $2 over HTTPS (curl, else wget). Fails on any HTTP error.
+fetch_to() {
+  if has curl; then curl --proto '=https' --tlsv1.2 -fsSL -o "$2" "$1"
+  elif has wget; then wget -q -O "$2" "$1"
+  else return 1; fi
+}
+
+# The latest-release JSON of GitHub repo $1 on stdout. gh is tried first but is often present
+# and unauthenticated (it was just installed), so the anonymous REST API is the fallback.
+gh_release_json() {
+  local api="repos/$1/releases/latest"
+  if has gh && gh api "$api" 2>/dev/null; then return 0; fi
+  if has curl; then curl -fsSL "https://api.github.com/$api"
+  elif has wget; then wget -qO- "https://api.github.com/$api"
+  else return 1; fi
+}
+
 # Download pre-built binary from GitHub releases, upgrading in place when the
-# release is newer than what is installed.
+# release is newer than what is installed. Every archive is checked against the sha256 the
+# release publishes — the asset's own `digest` field (GitHub computes it on upload), else
+# the release's checksums file — and is NOT installed when neither exists or it mismatches.
 gh_binary_install() {
   local tool="$1" cmd="$2" repo="$3" asset_pattern="$4" install_dir="${5:-/usr/local/bin}" ver_args="${6:---version}"
   local already=false
   has "$cmd" && already=true
 
-  local api_path="repos/$repo/releases/latest"
-  local api_url="https://api.github.com/$api_path"
+  local tmp; tmp=$(mktemp -d)
+  if ! gh_release_json "$repo" > "$tmp/release.json" 2>/dev/null; then
+    log_fail "$tool" "could not query the latest $repo release (GitHub API)"
+    rm -rf "$tmp"; return
+  fi
+  # tag \t asset name \t url \t sha256 from digest ("" if none) \t checksums-file url ("" if none)
+  local meta tag name url digest sums_url
+  meta="$("$VENV_PYTHON" - "$tmp/release.json" "$asset_pattern" <<'PY' 2>/dev/null || true
+import json, re, sys
+r = json.load(open(sys.argv[1]))
+assets = r.get("assets") or []
+a = next((x for x in assets if re.search(sys.argv[2], x["name"])), None)
+if a is None:
+    sys.exit(0)
+d = a.get("digest") or ""
+d = d.split(":", 1)[1] if d.startswith("sha256:") else ""
+c = next((x["browser_download_url"] for x in assets
+          if re.search(r"(?i)(checksums?|sha256sums?)[^/]*\.txt$", x["name"])), "")
+# \x1f, not a tab: tab is IFS whitespace to `read`, so an empty field (no digest) would collapse
+# and shift the checksums URL into the digest slot.
+print(r.get("tag_name", ""), a["name"], a["browser_download_url"], d, c, sep="\x1f")
+PY
+)"
+  IFS=$'\x1f' read -r tag name url digest sums_url <<< "$meta"
+  if [[ -z "$url" ]]; then
+    log_fail "$tool" "no matching release asset (pattern: $asset_pattern)"
+    rm -rf "$tmp"; return
+  fi
 
-  # Compare installed vs latest before downloading ~35MB. Skipping purely because
-  # the command exists (the old behaviour) pins the box to whatever stale copy
-  # happens to be on PATH and makes the tool un-upgradable.
-  local cur_ver="" latest_ver="" latest_tag=""
+  # Compare installed vs latest before downloading tens of MB. Skipping purely because
+  # the command exists pins the box to whatever stale copy happens to be on PATH.
+  local cur_ver="" latest_ver
+  latest_ver="$(version_of "$tag")"
   if [[ "$already" == true ]]; then
     # $ver_args is intentionally unquoted — tools differ ("--version" vs "version").
     cur_ver="$(version_of "$(probe "$cmd" $ver_args 2>&1 | head -1 || true)")"
-    if has gh; then
-      latest_tag=$(gh api "$api_path" --jq .tag_name 2>/dev/null) || true
-    elif has curl && has jq; then
-      latest_tag=$(curl -sL "$api_url" | jq -r .tag_name 2>/dev/null) || true
-    fi
-    latest_ver="$(version_of "$latest_tag")"
     if [[ -n "$cur_ver" && -n "$latest_ver" && "$cur_ver" == "$latest_ver" ]]; then
       log_ok "$tool $cur_ver (latest)"
       gh_binary_shadow_warn "$cmd" "$install_dir" "$ver_args"
-      return
+      rm -rf "$tmp"; return
     fi
   fi
-  # Resolve the release asset URL. Prefer gh; fall back to curl/wget + jq (both
-  # ensured earlier) so PhoneInfoga installs on boxes without the GitHub CLI.
-  # $asset_pattern is a regex being embedded in a jq *string literal*, so each of
-  # its backslashes must survive JSON unescaping. Passing `\.` through verbatim
-  # makes both jq and gh's gojq abort with "invalid escape sequence".
-  local jq_pattern="${asset_pattern//\\/\\\\}"
-  local jq_filter=".assets[] | select(.name | test(\"$jq_pattern\")) | .browser_download_url"
-  local url=""
-  # Each lookup is `|| true`: under `set -e` a bare `url=$(failing cmd)` is a
-  # simple command, so a failed API call would kill the whole installer instead
-  # of falling through to the log_fail below.
-  if has gh; then
-    url=$(gh api "$api_path" --jq "$jq_filter" 2>/dev/null | head -1) || true
-  elif has jq && has curl; then
-    url=$(curl -sL "$api_url" | jq -r "$jq_filter" 2>/dev/null | head -1) || true
-  elif has jq && has wget; then
-    url=$(wget -qO- "$api_url" | jq -r "$jq_filter" 2>/dev/null | head -1) || true
-  else
-    log_fail "$tool" "need gh, or curl/wget + jq, to query GitHub releases"
-    return
+
+  if [[ -z "$digest" && -n "$sums_url" ]] && fetch_to "$sums_url" "$tmp/sums.txt"; then
+    digest="$(awk -v f="$name" '$2 == f || $2 == "*" f {print tolower($1); exit}' "$tmp/sums.txt")"
   fi
-  if [[ -z "$url" ]]; then
-    log_fail "$tool" "no matching release asset (pattern: $asset_pattern)"
-    return
+  if [[ -z "$digest" ]]; then
+    log_fail "$tool" "$repo $tag publishes no sha256 for $name — NOT installed"
+    rm -rf "$tmp"; return
   fi
-  local tmp; tmp=$(mktemp -d)
-  if curl -sL "$url" | tar -xz -C "$tmp" 2>/dev/null; then
-    local bin; bin=$(find "$tmp" -name "$cmd" -type f | head -1)
+  if ! fetch_to "$url" "$tmp/$name"; then
+    log_fail "$tool" "download failed ($url)"
+    rm -rf "$tmp"; return
+  fi
+  local got; got="$(sha256_of "$tmp/$name")"
+  if [[ "$got" != "$digest" ]]; then
+    log_fail "$tool" "sha256 mismatch for $name (got $got, published $digest) — NOT installed"
+    rm -rf "$tmp"; return
+  fi
+  mkdir -p "$tmp/x"
+  if { [[ "$name" == *.zip ]] && unzip -q "$tmp/$name" -d "$tmp/x"; } || tar -xzf "$tmp/$name" -C "$tmp/x" 2>/dev/null; then
+    local bin; bin=$(find "$tmp/x" -name "$cmd" -type f | head -1)
     if [[ -n "$bin" ]]; then
       chmod +x "$bin" 2>/dev/null || true
       mkdir -p "$install_dir" "$HOME/.local/bin" 2>/dev/null || true
       $SUDO mv "$bin" "$install_dir/$cmd" 2>/dev/null || mv "$bin" "$HOME/.local/bin/$cmd" 2>/dev/null
+      hash -r
       if [[ "$already" == true && -n "$cur_ver" ]]; then
-        log_ok "$tool ${cur_ver} -> ${latest_ver:-latest}"
+        log_ok "$tool ${cur_ver} -> ${latest_ver:-latest} (sha256 verified)"
       else
-        log_ok "$tool ${latest_ver:-}"
+        log_ok "$tool ${latest_ver:-} (sha256 verified)"
       fi
       gh_binary_shadow_warn "$cmd" "$install_dir" "$ver_args"
     else
       log_fail "$tool" "binary '$cmd' not found in archive"
     fi
   else
-    log_fail "$tool" "download/extract failed"
+    log_fail "$tool" "could not extract $name"
   fi
   rm -rf "$tmp"
+}
+
+# a >= b for dotted versions (sort -V; GNU coreutils and BSD sort both have it).
+ver_ge() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" == "$2" ]]; }
+
+# Persist "$1 on PATH" for future login and interactive shells (one marked line per file;
+# re-runs never duplicate it). This run's PATH is updated by the caller.
+persist_path() {
+  local dir="$1" rc line
+  line="export PATH=\"$dir:\$PATH\"  # added by cti-expert install.sh"
+  for rc in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
+    [[ -f "$rc" || "$rc" == "$HOME/.profile" ]] || continue
+    grep -qF "$line" "$rc" 2>/dev/null || printf '\n%s\n' "$line" >> "$rc"
+  done
+}
+
+# ── Node.js ───────────────────────────────────────────────────
+# The floor is set by the strictest Node consumer: rea-agents 7.0.0 (the optional REA layer,
+# intel_engine/BinaryPivot/references/rea.json) declares engines
+# "^22.23.4 || ^24.22.1 || >=26.12.1"; agent-browser needs >=22, Pele >=20, Archify >=18.
+# One entry per accepted major line; the last entry also admits every later major.
+NODE_FLOORS=(22.23.4 24.22.1 26.12.1)
+NODE_FLOOR_LAST="${NODE_FLOORS[${#NODE_FLOORS[@]}-1]}"
+node_meets_floor() {
+  local v="$1" maj="${1%%.*}" f last="$NODE_FLOOR_LAST"
+  ver_ge "$v" "$last" && return 0
+  for f in "${NODE_FLOORS[@]}"; do
+    [[ "${f%%.*}" == "$maj" ]] && ver_ge "$v" "$f" && return 0
+  done
+  return 1
+}
+# Managed prefix: the nodejs.org layout (bin/ lib/node_modules/ include/ share/) unpacked
+# straight into it, so `npm -g` installs land in $NODE_PREFIX/bin — already on PATH
+# (/usr/local/bin for root; ~/.local/bin is put on PATH by the uv step above).
+if [[ "$(id -u 2>/dev/null)" == "0" ]]; then NODE_PREFIX="/usr/local"; else NODE_PREFIX="$HOME/.local"; fi
+
+# Install the latest Node LTS from nodejs.org into $NODE_PREFIX, verified against the
+# release's SHASUMS256.txt. $1 = the version already in the prefix (no download when it is
+# the latest). Echoes the latest version. Fails (non-zero) on musl, an unsupported arch, or
+# any download / checksum problem — the caller then falls back.
+node_install_official() {
+  local have="${1:-}" os arch ver name tmp want got
+  case "$OS" in linux) os=linux ;; macos) os=darwin ;; *) return 1 ;; esac
+  case "$ARCH" in x86_64) arch=x64 ;; arm64) arch=arm64 ;; *) return 1 ;; esac
+  # nodejs.org publishes glibc builds only (musl lives on unofficial-builds).
+  [[ "$os" == linux ]] && ldd --version 2>&1 | grep -qi musl && return 1
+  tmp="$(mktemp -d)"
+  fetch_to "https://nodejs.org/dist/index.json" "$tmp/index.json" || { rm -rf "$tmp"; return 1; }
+  ver="$("$VENV_PYTHON" -c 'import json,sys; print(next(r["version"] for r in json.load(open(sys.argv[1])) if r.get("lts")))' "$tmp/index.json" 2>/dev/null || true)"
+  [[ -n "$ver" ]] || { rm -rf "$tmp"; return 1; }
+  [[ "${ver#v}" == "$have" ]] && { rm -rf "$tmp"; echo "$have"; return 0; }
+  name="node-$ver-$os-$arch.tar.gz"
+  if fetch_to "https://nodejs.org/dist/$ver/SHASUMS256.txt" "$tmp/SHASUMS256.txt" \
+     && want="$(awk -v f="$name" '$2 == f {print $1; exit}' "$tmp/SHASUMS256.txt")" && [[ -n "$want" ]] \
+     && fetch_to "https://nodejs.org/dist/$ver/$name" "$tmp/$name" \
+     && got="$(sha256_of "$tmp/$name")" && [[ "$got" == "$want" ]] \
+     && tar -xzf "$tmp/$name" -C "$tmp"; then
+    # Drop the previous bundled npm/corepack first so no stale file of theirs survives the
+    # upgrade; globally installed packages beside them are kept. No sudo: the prefix is
+    # /usr/local only when running as root, otherwise the user's own ~/.local.
+    mkdir -p "$NODE_PREFIX/lib/node_modules" "$NODE_PREFIX/bin"
+    rm -rf "$NODE_PREFIX/lib/node_modules/npm" "$NODE_PREFIX/lib/node_modules/corepack" "$NODE_PREFIX/include/node"
+    if cp -RP "$tmp/node-$ver-$os-$arch/bin" "$tmp/node-$ver-$os-$arch/include" \
+         "$tmp/node-$ver-$os-$arch/lib" "$tmp/node-$ver-$os-$arch/share" "$NODE_PREFIX/"; then
+      rm -rf "$tmp"; echo "${ver#v}"; return 0
+    fi
+  fi
+  rm -rf "$tmp"; return 1
+}
+
+ensure_node() {
+  local active have="" latest
+  active="$(command -v node 2>/dev/null || true)"
+  [[ -n "$active" ]] && have="$(probe node --version 2>/dev/null | sed 's/^v//' || true)"
+  local managed=false
+  [[ "$active" == "$NODE_PREFIX/bin/node" ]] && managed=true
+  if [[ -n "$have" && "$managed" == false ]] && node_meets_floor "$have"; then
+    log_ok "node v$have (present at $active; meets the floor ${NODE_FLOORS[*]})"
+    return
+  fi
+  # Missing, below the floor, or our own managed copy (kept at the latest LTS on re-run).
+  local in_prefix=""; [[ "$managed" == true ]] && in_prefix="$have"
+  if latest="$(node_install_official "$in_prefix")"; then
+    hash -r
+    if [[ "$have" == "$latest" ]]; then log_ok "node v$latest (latest LTS, $NODE_PREFIX)"
+    elif [[ -n "$have" ]]; then log_ok "node v$have -> v$latest (latest LTS from nodejs.org, SHASUMS256 verified)"
+    else log_ok "node v$latest (latest LTS from nodejs.org → $NODE_PREFIX, SHASUMS256 verified)"; fi
+    case ":$PATH:" in *":$NODE_PREFIX/bin:"*) ;; *) export PATH="$NODE_PREFIX/bin:$PATH" ;; esac
+    if [[ "$(command -v node)" != "$NODE_PREFIX/bin/node" ]]; then
+      echo -e "  ${YELLOW}!${NC} PATH resolves node to $(command -v node) — put $NODE_PREFIX/bin first"
+    fi
+    return
+  fi
+  # Fallback: the distro / Homebrew package (may be older than the floor — say so).
+  if [[ -z "$have" ]]; then
+    if [[ "$OS" == "linux" ]] && [[ "$(pkg_mgr)" != none ]]; then
+      pkg_install_raw nodejs npm &>/dev/null 2>&1 || true
+    elif [[ "$OS" == "macos" ]] && has brew; then
+      brew install node &>/dev/null 2>&1 || true
+    fi
+    hash -r
+    have="$(probe node --version 2>/dev/null | sed 's/^v//' || true)"
+  fi
+  if [[ -z "$have" ]]; then
+    log_fail "node" "nodejs.org download and the package manager both failed — install Node v$NODE_FLOOR_LAST+ by hand"
+  elif node_meets_floor "$have"; then
+    log_ok "node v$have (package manager)"
+  else
+    log_fail "node" "v$have is below the floor (${NODE_FLOORS[*]}) and the nodejs.org LTS could not be installed — agent-browser/REA need a newer Node"
+  fi
+}
+
+# ── Go ────────────────────────────────────────────────────────
+# 1.21 is the oldest go that honours GOTOOLCHAIN=auto; from there each module's own go line
+# (httpx 1.27.4, amass 1.27.3, subfinder 1.26.10 …) pulls the matching toolchain itself.
+GO_FLOOR=1.21
+if [[ "$(id -u 2>/dev/null)" == "0" ]]; then GO_ROOT="/usr/local/go"; GO_LINK_DIR="/usr/local/bin"
+else GO_ROOT="$HOME/.local/go"; GO_LINK_DIR="$HOME/.local/bin"; fi
+
+# Install the latest stable Go from go.dev into $GO_ROOT (sha256 from go.dev/dl/?mode=json),
+# linking go/gofmt into $GO_LINK_DIR. $1 = the version already there (no download when it
+# is the latest). Echoes the latest version (e.g. 1.27.4).
+go_install_official() {
+  local have="${1:-}" os arch tmp meta file sha ver got
+  case "$OS" in linux) os=linux ;; macos) os=darwin ;; *) return 1 ;; esac
+  case "$ARCH" in x86_64) arch=amd64 ;; arm64) arch=arm64 ;; *) return 1 ;; esac
+  tmp="$(mktemp -d)"
+  fetch_to "https://go.dev/dl/?mode=json" "$tmp/dl.json" || { rm -rf "$tmp"; return 1; }
+  meta="$("$VENV_PYTHON" - "$tmp/dl.json" "$os" "$arch" <<'PY' 2>/dev/null || true
+import json, sys
+rel = next(r for r in json.load(open(sys.argv[1])) if r.get("stable"))
+f = next(f for f in rel["files"] if f["os"] == sys.argv[2] and f["arch"] == sys.argv[3] and f["kind"] == "archive")
+print(f["filename"], f["sha256"], rel["version"].removeprefix("go"), sep="\t")
+PY
+)"
+  IFS=$'\t' read -r file sha ver <<< "$meta"
+  [[ -n "$file" && -n "$sha" ]] || { rm -rf "$tmp"; return 1; }
+  [[ "$ver" == "$have" ]] && { rm -rf "$tmp"; echo "$have"; return 0; }
+  if fetch_to "https://go.dev/dl/$file" "$tmp/$file" && got="$(sha256_of "$tmp/$file")" && [[ "$got" == "$sha" ]] \
+     && tar -xzf "$tmp/$file" -C "$tmp"; then
+    rm -rf "$GO_ROOT" && mkdir -p "$(dirname "$GO_ROOT")" "$GO_LINK_DIR" \
+      && mv "$tmp/go" "$GO_ROOT" \
+      && ln -sf "$GO_ROOT/bin/go" "$GO_LINK_DIR/go" && ln -sf "$GO_ROOT/bin/gofmt" "$GO_LINK_DIR/gofmt" \
+      && { rm -rf "$tmp"; echo "$ver"; return 0; }
+  fi
+  rm -rf "$tmp"; return 1
+}
+
+# Make `go` usable: keep a found go >= $GO_FLOOR, install the latest stable when missing or
+# older, and keep the managed copy at the latest stable on re-run. Returns non-zero when
+# no usable go is left.
+ensure_go() {
+  local have="" active latest
+  active="$(command -v go 2>/dev/null || true)"
+  # GOTOOLCHAIN=local: report the installed toolchain, not one a go.mod in $PWD switches to.
+  [[ -n "$active" ]] && have="$(version_of "$(probe env GOTOOLCHAIN=local go version 2>/dev/null || true)")"
+  local managed=false
+  [[ -n "$active" && "$(readlink -f "$active" 2>/dev/null || echo "$active")" == "$GO_ROOT/bin/go" ]] && managed=true
+  if [[ -n "$have" && "$managed" == false ]] && ver_ge "$have" "$GO_FLOOR"; then
+    log_ok "go $have (present at $active; GOTOOLCHAIN=auto fetches newer toolchains a module asks for)"
+    return 0
+  fi
+  local in_root=""; [[ "$managed" == true ]] && in_root="$have"
+  if latest="$(go_install_official "$in_root")"; then
+    hash -r
+    case ":$PATH:" in *":$GO_LINK_DIR:"*) ;; *) export PATH="$GO_LINK_DIR:$PATH" ;; esac
+    if [[ "$have" == "$latest" ]]; then log_ok "go $latest (latest stable, $GO_ROOT)"
+    elif [[ -n "$have" ]]; then log_ok "go $have -> $latest (go.dev, sha256 verified)"
+    else log_ok "go $latest (go.dev → $GO_ROOT, sha256 verified)"; fi
+    return 0
+  fi
+  if [[ -n "$have" ]] && ver_ge "$have" "$GO_FLOOR"; then
+    log_skip "go $have (go.dev download failed — keeping the installed copy)"
+    return 0
+  fi
+  log_fail "Go" "could not install Go from go.dev (go ${have:-missing}; need $GO_FLOOR+ — https://go.dev/dl/)"
+  return 1
 }
 
 # ── Header ───────────────────────────────────────────────────
@@ -550,22 +826,57 @@ echo "Installer: uv-first (pip/pipx/venv fallback)"
 [[ "$OPT_GHUNT" == true ]]    && echo "Mode:     +ghunt"
 [[ "$OPT_ALL" == true ]]      && echo "Mode:     +all (headless + go + telegram + ghunt)"
 
-# ── uv bootstrap ────────────────────────────────────────────
+# ── Prerequisites + uv bootstrap ─────────────────────────────
 section "uv (Astral package manager)"
+ensure_prereqs
 ensure_uv
 # uv installs CLI tools (maigret) into ~/.local/bin, and we drop the `asn` script there
 # too. Put it on PATH for this run and persist it (uv's own shell hook) for new shells.
 UV_TOOL_BIN="$HOME/.local/bin"
+mkdir -p "$UV_TOOL_BIN"
 [[ ":$PATH:" != *":$UV_TOOL_BIN:"* ]] && export PATH="$UV_TOOL_BIN:$PATH"
-if [[ -n "$UV_BIN" ]]; then
-  "$UV_BIN" tool update-shell &>/dev/null 2>&1 && log_ok "~/.local/bin on PATH (uv tool update-shell — open a new shell)" || true
+if [[ -n "$UV_BIN" ]] && "$UV_BIN" tool update-shell &>/dev/null 2>&1; then
+  log_ok "~/.local/bin on PATH (uv tool update-shell — open a new shell)"
+else
+  persist_path "$UV_TOOL_BIN"
 fi
 
 # ── Venv check / create ─────────────────────────────────────
+# Python floor for the skill venv: the current numpy (2.5) and networkx (3.7) need CPython 3.12+
+# (matplotlib 3.11 needs 3.11+); on an older interpreter the resolver silently settles on old
+# releases. A system Python at or above the floor is used as-is; below it, uv supplies a managed
+# CPython, newest first (3.14 is the version the skill is tested on).
+PY_FLOOR=3.12
+PY_MANAGED_PREFS=(3.14 3.13 3.12)
+py_ver() { "$1" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true; }
+# Echo the first preferred CPython version uv can install (a no-op when already installed).
+uv_managed_python() {
+  local v
+  for v in "${PY_MANAGED_PREFS[@]}"; do
+    if "$UV_BIN" python install "$v" &>/dev/null 2>&1; then echo "$v"; return 0; fi
+  done
+  return 1
+}
 section "Python environment"
+if [[ -f "$VENV_PYTHON" && -n "$UV_BIN" ]]; then
+  _venv_ver="$(py_ver "$VENV_PYTHON")"
+  # An existing venv below the floor is rebuilt on a managed CPython; every later step
+  # reinstalls into it, so nothing the installer provides is lost.
+  if [[ -n "$_venv_ver" ]] && ! ver_ge "$_venv_ver" "$PY_FLOOR" && _py_spec="$(uv_managed_python)"; then
+    rm -rf "$VENV_DIR"
+    "$UV_BIN" venv --python "$_py_spec" "$VENV_DIR" &>/dev/null 2>&1 \
+      && log_ok "rebuilt venv on uv-managed CPython $_py_spec (was $_venv_ver, below $PY_FLOOR)"
+  fi
+fi
 if [[ ! -f "$VENV_PYTHON" ]]; then
-  if [[ -n "$UV_BIN" ]] && "$UV_BIN" venv "$VENV_DIR" &>/dev/null 2>&1; then
-    log_ok "created venv via uv: $VENV_DIR"
+  _sys_ver=""; [[ -n "$PY3_BIN" ]] && _sys_ver="$(py_ver "$PY3_BIN")"
+  _py_spec=""
+  if [[ -n "$UV_BIN" ]]; then
+    if [[ -n "$_sys_ver" ]] && ver_ge "$_sys_ver" "$PY_FLOOR"; then _py_spec="$PY3_BIN"
+    else _py_spec="$(uv_managed_python || true)"; fi
+  fi
+  if [[ -n "$UV_BIN" ]] && "$UV_BIN" venv ${_py_spec:+--python "$_py_spec"} "$VENV_DIR" &>/dev/null 2>&1; then
+    log_ok "created venv via uv: $VENV_DIR${_py_spec:+ (python $_py_spec)}"
   elif [[ -n "$PY3_BIN" ]] && "$PY3_BIN" -m venv "$VENV_DIR" &>/dev/null 2>&1; then
     log_ok "created venv: $VENV_DIR"
   elif [[ -z "$UV_BIN" && -z "$PY3_BIN" ]]; then
@@ -580,6 +891,10 @@ if [[ ! -f "$VENV_PYTHON" ]]; then
   echo -e "  ${RED}✘${NC} Venv python missing at $VENV_PYTHON after creation attempt"; exit 1
 fi
 echo -e "  ${GREEN}✔${NC} $("$VENV_PYTHON" --version 2>&1)"
+_venv_ver="$(py_ver "$VENV_PYTHON")"
+if [[ -n "$_venv_ver" ]] && ! ver_ge "$_venv_ver" "$PY_FLOOR"; then
+  echo -e "  ${YELLOW}!${NC} venv Python $_venv_ver is below $PY_FLOOR and uv could not supply a newer CPython — numpy/networkx/matplotlib resolve to older releases (install uv, then re-run)"
+fi
 if [[ -n "$UV_PIP_BIN" ]]; then
   log_ok "uv manages package installs (pip bootstrap not needed)"
 elif ensure_venv_pip && "$VENV_PYTHON" -m pip install --quiet --upgrade pip 2>/dev/null; then
@@ -598,6 +913,19 @@ apt_install poppler-utils pdfinfo poppler              # brew formula is `popple
 apt_install qpdf qpdf
 if [[ "$OS" != "windows" ]]; then apt_install mat2 mat2; else log_skip "mat2 (requires GLib — Linux/macOS only)"; fi
 apt_install pandoc pandoc
+# The report renderer reads markdown with pandoc's `mark` extension (pandoc 3.0+). Ubuntu 22.04
+# ships 2.9, which refuses it, so a distro pandoc below 3.0 is fronted by the upstream release
+# (sha256-verified) in /usr/local/bin (root) or ~/.local/bin; a copy put there is kept at the
+# latest release on re-run. macOS (brew) and Windows (winget) already ship current pandoc.
+PANDOC_FLOOR=3.0
+if [[ "$OS" == "linux" ]]; then
+  _pd_have="$(version_of "$(probe pandoc --version 2>/dev/null | head -1 || true)")"
+  if [[ "$(id -u)" == "0" ]]; then _pd_dir="/usr/local/bin"; else _pd_dir="$HOME/.local/bin"; fi
+  if [[ -z "$_pd_have" ]] || ! ver_ge "$_pd_have" "$PANDOC_FLOOR" || [[ "$(command -v pandoc)" == "$_pd_dir/pandoc" ]]; then
+    _pd_arch="amd64"; [[ "$ARCH" == "arm64" ]] && _pd_arch="arm64"
+    gh_binary_install "pandoc (upstream release)" pandoc "jgm/pandoc" "linux-${_pd_arch}\\.tar\\.gz$" "$_pd_dir"
+  fi
+fi
 apt_install graphviz dot            # IntelGraph link graphs need the `dot` binary
 # PlantUML renders the workflow .puml sources -> SVG/PNG (assets/workflow-*.svg). The apt
 # `plantuml` package pulls a headless JRE + graphviz; brew's `plantuml` formula pulls openjdk.
@@ -610,7 +938,11 @@ if [[ "$OS" == "macos" ]]; then
   if has brew; then brew install --cask libreoffice &>/dev/null 2>&1 && log_ok "libreoffice (brew cask)" || log_skip "libreoffice (brew install --cask libreoffice)"; fi
 elif [[ "$OS" == "linux" ]] && [[ "$(pkg_mgr)" != none ]]; then
   if has soffice; then
-    log_skip "libreoffice-writer (present)"
+    if [[ "$(pkg_mgr)" == apt ]] && $SUDO apt-get install --only-upgrade -y --no-install-recommends libreoffice-writer &>/dev/null 2>&1; then
+      log_ok "libreoffice-writer updated"
+    else
+      log_skip "libreoffice-writer (present)"
+    fi
   else
     case "$(pkg_mgr)" in
       apt)     $SUDO apt-get install -y --no-install-recommends libreoffice-writer &>/dev/null 2>&1 ;;
@@ -653,26 +985,32 @@ if [[ "$OS" == "linux" ]]; then
 elif [[ "$OS" == "macos" ]] && has brew; then
   brew install tesseract-lang &>/dev/null 2>&1 && log_ok "tesseract-lang (all languages)" || log_skip "tesseract-lang"
 fi
-if has npx; then
-  log_skip "node/npx (present)"
-elif [[ "$OS" == "linux" ]] && [[ "$(pkg_mgr)" != none ]]; then
-  pkg_install_raw nodejs npm &>/dev/null 2>&1 && log_ok "nodejs + npm" || log_fail "nodejs" "install Node 20+ — needed for npx multix + agent-browser"
-elif [[ "$OS" == "macos" ]] && has brew; then
-  brew install node &>/dev/null 2>&1 && log_ok "node (brew)" || log_fail "node" "brew install node"
-else
-  log_skip "node/npx (install Node 20+ manually for npx multix)"
-fi
-# rmbg-cli — optional AI background removal (needs npm)
-if has rmbg; then
-  log_skip "rmbg-cli (present)"
-elif has npm; then
-  npm install -g rmbg-cli &>/dev/null 2>&1 && log_ok "rmbg-cli (npm)" || log_skip "rmbg-cli (optional; npm install failed)"
+ensure_node
+# rmbg-cli — optional AI background removal (needs npm). No install script is allowed: its
+# blocked ones are onnxruntime-node's (fetches the optional CUDA provider only — the CPU
+# runtime ships in the package) and sharp's (a no-op check when its prebuilt @img package is
+# present), and both load without them.
+if has npm && { ! has rmbg || npm ls -g --depth=0 rmbg-cli &>/dev/null; }; then
+  _had_rmbg=false; has rmbg && _had_rmbg=true
+  if npm_global rmbg-cli@latest "" &>/dev/null 2>&1 && hash -r && has rmbg; then
+    [[ "$_had_rmbg" == true ]] && log_ok "rmbg-cli updated (npm)" || log_ok "rmbg-cli (npm)"
+  else
+    log_skip "rmbg-cli (optional; npm install -g rmbg-cli failed)"
+  fi
+elif has rmbg; then
+  log_skip "rmbg-cli (present; not npm-managed)"
 else
   log_skip "rmbg-cli (needs npm; optional)"
 fi
 # Local Whisper — keyless offline A/V transcription fallback (no GEMINI_API_KEY). Optional: pulls CTranslate2 + a model on first run.
 if has whisper-ctranslate2; then
-  log_skip "whisper-ctranslate2 (present)"
+  if [[ -n "$UV_BIN" ]] && "$UV_BIN" tool upgrade whisper-ctranslate2 &>/dev/null 2>&1; then
+    log_ok "whisper-ctranslate2 updated (uv tool)"
+  elif [[ -n "$PIPX_BIN" ]] && "$PIPX_BIN" upgrade whisper-ctranslate2 &>/dev/null 2>&1; then
+    log_ok "whisper-ctranslate2 updated (pipx)"
+  else
+    log_skip "whisper-ctranslate2 (present)"
+  fi
 elif [[ -n "$UV_BIN" ]] && "$UV_BIN" tool install whisper-ctranslate2 &>/dev/null 2>&1; then
   log_ok "whisper-ctranslate2 (local transcription fallback)"
 elif [[ -n "$PIPX_BIN" ]] && "$PIPX_BIN" install whisper-ctranslate2 &>/dev/null 2>&1; then
@@ -682,15 +1020,15 @@ else
 fi
 # gh is NOT in Debian/Ubuntu default repos, so `apt install gh` fails there. Use the GitHub
 # release binary on Linux (cross-distro), brew on macOS. Powers /github-osint's `gh api` recon.
-if has gh; then
-  log_skip "gh (present)"
-elif [[ "$OS" == "macos" ]]; then
-  apt_install gh gh                                 # -> brew install gh
-elif [[ "$OS" == "linux" ]]; then
+# A gh this installer put in ~/.local/bin is kept at the latest release; one from elsewhere
+# (the cli.github.com apt repo, a distro package) belongs to that package manager.
+if [[ "$OS" == "linux" ]] && { ! has gh || [[ "$(command -v gh)" == "$HOME/.local/bin/gh" ]]; }; then
   GH_ARCH="amd64"; [[ "$ARCH" == "arm64" ]] && GH_ARCH="arm64"
   gh_binary_install "GitHub CLI" gh "cli/cli" "linux_${GH_ARCH}\\.tar\\.gz$" "$HOME/.local/bin"
+elif has gh && [[ "$OS" != "macos" ]]; then
+  log_skip "gh (present at $(command -v gh))"
 else
-  apt_install gh gh
+  apt_install gh gh                                 # macOS -> brew install/upgrade gh
 fi
 # zbar shared lib for pyzbar QR decoding (/webpivot --decode-qr)
 if [[ "$OS" == "linux" ]] && [[ "$(pkg_mgr)" != none ]]; then
@@ -858,25 +1196,12 @@ fi
 
 # sharetrace — not on PyPI, no setup.py; clone + install deps + register via .pth
 SHARETRACE_REPO="https://github.com/7onez/sharetrace.git"
-SHARETRACE_DIR="$HOME/.claude/skills/cti-expert/vendor/sharetrace"
+SHARETRACE_DIR="$VENDOR_DIR/sharetrace"
 SHARETRACE_ALREADY=false
 "$VENV_PYTHON" -c "import sharetrace" &>/dev/null 2>&1 && SHARETRACE_ALREADY=true
 
-mkdir -p "$(dirname "$SHARETRACE_DIR")"
-if [[ -d "$SHARETRACE_DIR/.git" ]]; then
-  CURRENT_ORIGIN="$(git -C "$SHARETRACE_DIR" remote get-url origin 2>/dev/null)"
-  if [[ "$CURRENT_ORIGIN" == "$SHARETRACE_REPO" ]]; then
-    git -C "$SHARETRACE_DIR" pull --quiet 2>/dev/null || true
-  else
-    echo "  sharetrace: origin mismatch ($CURRENT_ORIGIN) — re-cloning from 7onez fork"
-    rm -rf "$SHARETRACE_DIR" 2>/dev/null
-    git clone --quiet --depth 1 "$SHARETRACE_REPO" "$SHARETRACE_DIR" 2>/dev/null
-  fi
-else
-  rm -rf "$SHARETRACE_DIR" 2>/dev/null
-  git clone --quiet --depth 1 "$SHARETRACE_REPO" "$SHARETRACE_DIR" 2>/dev/null
-fi
-if [[ -d "$SHARETRACE_DIR/sharetrace" ]] &&    vpip --quiet --upgrade -r "$SHARETRACE_DIR/requirements.txt" 2>/dev/null; then
+if git_sync "$SHARETRACE_DIR" "$SHARETRACE_REPO" 2>/dev/null && [[ -d "$SHARETRACE_DIR/sharetrace" ]] \
+   && vpip --quiet --upgrade -r "$SHARETRACE_DIR/requirements.txt" 2>/dev/null; then
   SITE_PKG="$("$VENV_PYTHON" -c "import site; print(site.getsitepackages()[0])" 2>/dev/null)"
   if [[ -n "$SITE_PKG" ]]; then
     echo "$SHARETRACE_DIR" > "$SITE_PKG/sharetrace.pth"
@@ -1056,7 +1381,9 @@ elif [[ "${NO_GHUNT:-}" == "1" ]]; then
   echo -e "  ${YELLOW}–${NC} GHunt skipped (NO_GHUNT=1)"
 else
   GHUNT_OK=false
-  if [[ -n "$UV_BIN" ]] && "$UV_BIN" tool install --force ghunt &>/dev/null 2>&1; then
+  # ghunt 2.3.4 caps pillow below 11, which has no wheels past CPython 3.13 — and uv may
+  # already hold a newer managed CPython (theHarvester needs >= 3.14), so bound the interpreter.
+  if [[ -n "$UV_BIN" ]] && "$UV_BIN" tool install --force --python '>=3.10,<3.14' ghunt &>/dev/null 2>&1; then
     GHUNT_OK=true; log_ok "ghunt (uv tool)"
   elif [[ -n "$PIPX_BIN" ]] && "$PIPX_BIN" install --force ghunt &>/dev/null 2>&1; then
     GHUNT_OK=true; log_ok "ghunt (pipx)"
@@ -1069,19 +1396,22 @@ fi
 # ── Go tools (optional) ────────────────────────────────────────
 section "Go tools"
 if [[ "$OPT_GO" == true ]]; then
-  if ! has go; then
-    log_fail "Go tools" "Go not found — install from https://go.dev/dl/ then re-run with --go"
-  else
-    echo -e "  ${GREEN}✔${NC} $(go version)"
-    GOBIN="${GOPATH:-$HOME/go}/bin"
-    [[ ":$PATH:" != *":$GOBIN:"* ]] && echo -e "  ${YELLOW}!${NC} Add to shell: export PATH=\"\$PATH:$GOBIN\""
+  if ensure_go; then
+    # Where `go install` drops binaries (GOBIN, else the first GOPATH entry's bin). It is not
+    # on a fresh shell's PATH, so put it there for this run and persist it.
+    GO_BIN_DIR="$(go env GOBIN 2>/dev/null || true)"
+    [[ -z "$GO_BIN_DIR" ]] && GO_BIN_DIR="$(go env GOPATH 2>/dev/null | cut -d: -f1)/bin"
+    [[ "$GO_BIN_DIR" == "/bin" ]] && GO_BIN_DIR="$HOME/go/bin"
+    mkdir -p "$GO_BIN_DIR"
+    case ":$PATH:" in *":$GO_BIN_DIR:"*) ;; *) export PATH="$PATH:$GO_BIN_DIR" ;; esac
+    persist_path "$GO_BIN_DIR"
 
     # PhoneInfoga: go module path broken — use pre-built binary instead
     local_os="Linux"; [[ "$OS" == "macos" ]] && local_os="Darwin"; [[ "$OS" == "windows" ]] && local_os="Windows"
     gh_binary_install "PhoneInfoga" "phoneinfoga" \
       "sundowndev/phoneinfoga" \
-      "${local_os}_${ARCH}\\.tar\\.gz" \
-      "$GOBIN" "version"
+      "${local_os}_${ARCH}\\.tar\\.gz$" \
+      "$GO_BIN_DIR" "version"
 
     # TruffleHog: `go install` refuses this module ("go.mod contains replace
     # directives"), so take the release binary. Its assets use lowercase GOOS and
@@ -1091,16 +1421,20 @@ if [[ "$OPT_GO" == true ]]; then
     gh_binary_install "TruffleHog" "trufflehog" \
       "trufflesecurity/trufflehog" \
       "_${go_os}_${go_arch}\\.tar\\.gz$" \
-      "$GOBIN" "--version"
+      "$GO_BIN_DIR" "--version"
 
     go_install "Subfinder"  subfinder  "github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest"
-    go_install "Amass"      amass      "github.com/owasp-amass/amass/v4/...@master"
+    # Amass v5 moved the module to /v5 and the CLI to cmd/amass (the old v4/...@master path
+    # no longer resolves to a release).
+    go_install "Amass"      amass      "github.com/owasp-amass/amass/v5/cmd/amass@latest"
     go_install "GAU"        gau        "github.com/lc/gau/v2/cmd/gau@latest"
+    # The repo now lives at github.com/gitleaks/gitleaks, but its go.mod still declares
+    # github.com/zricethezav/gitleaks/v8 — `go install` must use the declared module path.
     go_install "Gitleaks"   gitleaks   "github.com/zricethezav/gitleaks/v8@latest"
     go_install "httpx"      httpx      "github.com/projectdiscovery/httpx/cmd/httpx@latest"
   fi
 else
-  echo -e "  ${YELLOW}–${NC} Skipped (add --go to install Go tools, requires Go 1.21+)"
+  echo -e "  ${YELLOW}–${NC} Skipped (add --go to install Go tools; installs Go itself when missing)"
 fi
 
 # ── Report diagram engine: Pele ──────────────────────────────
@@ -1124,7 +1458,7 @@ fi
 # already installed above) then drop the script into ~/.local/bin. Linux/macOS/WSL.
 section "ASN lookup tool (nitefood/asn)"
 ASN_RAW="https://raw.githubusercontent.com/nitefood/asn/master/asn"
-ASN_DIR="$HOME/.claude/skills/cti-expert/vendor/asn"
+ASN_DIR="$VENDOR_DIR/asn"
 ASN_BIN="$HOME/.local/bin"
 if [[ "$OS" == "linux" ]] && [[ "$(pkg_mgr)" != none ]]; then
   if [[ "$(pkg_mgr)" == apt ]]; then

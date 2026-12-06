@@ -11,6 +11,7 @@ the map, and the rules that keep the two from drifting.
 - `scripts/` — collectors (`scripts/webpivot/`), the backend dispatcher (`scripts/backend/`), report generators,
   `register.sh` (Claude Code) + `register_agents.py` (`/cti` for every other coding agent)
 - `scripts/generate-cti-brief.py` (the executive brief beside a full report: md/pdf/docx/html, `--lang vi`)
+- `scripts/cti_brief.py` (the one brief export path for the root exporters: markdown lookup, md→html, render, exit-2 contract)
 - `scripts/cti_report_sections.py` (shared report-section spec + anti-inflation check), `scripts/references/report_metrics.json`, `email_spoofability.json`, `stealer_triage.json`, `handle_rarity.json` (pivot_suggest handle-rarity grade), `soft404_baseline.json` (sensitive_paths soft-404 / catch-all rail)
 - `scripts/osint/references/phone_osint.json`, `exposure_executive.json`, `exposure_organisation.json` (organisation risk-by-domain model, weight-engine §8), `exposure_actor.json` (actor Threat Score model, §9), `severity_tiers.json` (Severity Tier Matrix, §10; operator reference `handbook/severity-tiers.md`), `agentic_signatures.json`
 - `scripts/osint/references/dork_builder.json`, `username_enum.json`

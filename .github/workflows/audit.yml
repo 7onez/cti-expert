@@ -13,7 +13,7 @@ jobs:
     name: structural audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run scripts/audit.sh (DISPATCH resolve, shim integrity, @tool count, compile)
         run: bash scripts/audit.sh
 
@@ -22,7 +22,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0            # need the base ref to diff against
       - name: Scan only the lines this PR ADDS for case data
