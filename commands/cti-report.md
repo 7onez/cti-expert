@@ -30,8 +30,13 @@ names scrubbed; the landing-page step is the only egress — proxy-gated, `--no-
 
 ```bash
 python3 scripts/backend/intel.py house-report <CASE-ID>          # → cases/<CASE-ID>/report/CTI-REPORT-<CASE-ID>-<date>.{pdf,docx,house.md}
+                                                                  #   + CTI-BRIEF-<CASE-ID>-<date>.{pdf,docx,house.md}
 ```
 The house markdown is written as `.house.md` so it never overwrites the base bundle's analyst `.md`.
+The same run writes the **executive brief** beside the full report, derived from it (bottom line,
+key judgments with the same likelihood and confidence, key findings, limits, recommendations; no
+grades, sources or links) and checked with `lint-brief` against it; `--no-brief` skips it. With no
+case dir: `uv run "$SKILL_DIR/scripts/generate-cti-brief.py" <full .md> <brief stem> --format all`.
 Two optional analyst files in the case dir steer what a shareable report shows:
 `report_keep.json` — a JSON list of the operator's OWN identifiers that are not in WHOIS (tax id,
 support e-mail/phone) to keep in clear; `report_exclude.json` — values that must never become an

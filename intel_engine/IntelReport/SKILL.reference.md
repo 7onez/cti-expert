@@ -486,6 +486,23 @@ not spelled out at first use or in the glossary, a number word starting a senten
 as a separator, and a handling label in the body (the cover carries it). house_report runs both on
 its own markdown.
 
+**Executive brief beside every full report** (`tools/report_brief.py`, rules in
+`tools/kb/references/report_brief.json`). The brief is *derived* from the finished full-report
+markdown — copied, never rephrased, so every judgment keeps its likelihood and confidence words — in
+three blocks: *What we found* (purpose, bottom line, the Key judgments table, Overall risk, Key
+findings), *Limits of the evidence* (the opening of Gaps and limitations, Missing evidence) and
+*What we recommend* (the analyst's recommendations, then the P1 → P3 roadmap; action notices, next
+pivots and usernames to reserve are left out), closed by a line naming the full report. The evidence
+apparatus stays in the full report: Grade / Admiralty / Source / Basis / Link columns, links, `[n]`
+citations, bare URLs, parenthesised grades, figures, References, appendices and the glossary are
+stripped; tables and lists are capped. Headings are matched in English and Vietnamese; the brief
+inherits `lang` (Vietnamese furniture, and the Vietnamese report checker on render). It is linted
+against the full report (`lint_brief` + `lint_prose` → `<brief stem>.lint.json`). house_report
+writes `CTI-BRIEF-<case>-<date>.house.md` (+ PDF/DOCX at `--audience executive`) beside the full
+report unless `--no-brief`; `scripts/generate-cti-brief.py REPORT.md OUT_STEM --format
+md|pdf|docx|html|all` and `generate-cti-docx-hybrid.py` (`<out>-BRIEF.docx`, `--no-brief`) do the same
+for a hand-written report.
+
 ## Audience — ASK first, then tailor the report
 
 A report has a reader, and different readers need different reports. When the user asks to "produce

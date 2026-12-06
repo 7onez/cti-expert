@@ -33,6 +33,11 @@ linked Source, long sentences, undefined abbreviations, number-word starts, midd
 labels in the body) and lint_brief against itself (summary vs Key judgments, unnamed candidates,
 unsourced source assertions, grading key); warnings go to stderr and <stem>.lint.json.
 
+Every build also writes the EXECUTIVE BRIEF beside the full report, same formats (report_brief.py:
+copied from the finished markdown, never rephrased): CTI-BRIEF-<case>-<date>.house.md (+ .pdf/.docx
+rendered at audience executive), linted against the full report into <brief stem>.lint.json.
+`--no-brief` skips it; a brief failure is reported as brief_error and never fails the full report.
+
 House rules enforced here (IntelReport SKILL Rules 0–23): decision statement first, BLUF table and
 bottom-line callout, Methodology early with both scales, headings unnumbered (the template numbers
 them), one captured landing page per estate host inline in the cluster section, per-domain dossiers,
@@ -44,7 +49,7 @@ Usage:
     python3 tools/house_report.py <CASE-ID|case-dir> [--stem NAME] [--classification TLP:AMBER]
                                   [--audience technical|executive|le] [--no-figures] [--md-only]
                                   [--no-screenshots] [--max-screenshots 40] [--screenshot-timeout 30] [--no-archive-fallback]
-                                  [--show-sensitive]
+                                  [--show-sensitive] [--no-brief]
 """
 from __future__ import annotations
 
@@ -1519,13 +1524,14 @@ def compose(c: dict, figs: dict, classification: str, observed: str) -> str:
 
     # X — Recommendations
     L += ["# Recommendations", ""]
+    # the analyst's own recommendation text opens the section, so it never lands under a sub-heading
+    rec = find_section(secs, "recommendation")
+    if rec:
+        L += [demote_headings(scrub(rec)), ""]
     if rs["roadmap"]:
         L += [rs["roadmap"], ""]
     if rs["usernames_to_reserve"]:
         L += [rs["usernames_to_reserve"], ""]
-    rec = find_section(secs, "recommendation")
-    if rec:
-        L += [demote_headings(scrub(rec)), ""]
     notices = notices_md(c)
     if notices:
         L += ["## Action notices", "", notices, ""]
@@ -1592,10 +1598,52 @@ def cluster_hosts(c: dict) -> list:
     return [c["seed"]] + sorted(members - {c["seed"]})
 
 
+def brief_stem(stem: str) -> str:
+    """The executive brief's stem beside a full report: CTI-REPORT-… -> CTI-BRIEF-…, else <stem>-BRIEF."""
+    return stem.replace("CTI-REPORT", "CTI-BRIEF", 1) if "CTI-REPORT" in stem else f"{stem}-BRIEF"
+
+
+def _render(md_path: str, rep_dir: str, stem: str, case: str, classification: str, audience: str,
+            no_figures: bool) -> tuple:
+    """render_report.py -> ({pdf, docx: path}, error text or '')."""
+    cmd = [PY, RENDER_REPORT, md_path, os.path.join(rep_dir, stem), "--case-id", case,
+           "--classification", classification, "--audience", audience, "--pdf", "--docx"]
+    if no_figures:
+        cmd.append("--no-figures")
+    r = _run(cmd, timeout=600)
+    got = {ext: os.path.join(rep_dir, f"{stem}.{ext}") for ext in ("pdf", "docx")
+           if os.path.exists(os.path.join(rep_dir, f"{stem}.{ext}"))}
+    err = (r.stderr or r.stdout or "").strip()[-1200:] if (r.returncode != 0 or "pdf" not in got) else ""
+    return got, err
+
+
+def build_brief(md: str, rep_dir: str, stem: str, c: dict, classification: str, md_only: bool) -> dict:
+    """The executive brief derived from the finished full markdown (report_brief), side by side with it:
+    <brief stem>.house.md (+ .pdf/.docx at audience executive unless md_only). A failure is recorded as
+    brief_error and never fails the full report."""
+    out: dict = {}
+    try:
+        import report_brief  # noqa: E402 — sibling module
+        bstem = brief_stem(stem)
+        res = report_brief.write_brief(md, os.path.join(rep_dir, bstem + ".house.md"), full_name=stem,
+                                       sections=c.get("report_sections"),
+                                       lint_path=os.path.join(rep_dir, bstem + ".lint.json"))
+        out["brief_markdown"] = res["markdown"]
+        out["brief_lint"] = f"{len(res['warnings'])} warning(s) -> {res['lint']}"
+        if not md_only:
+            got, err = _render(res["markdown"], rep_dir, bstem, c["case"], classification, "executive", True)
+            out.update({f"brief_{k}": v for k, v in got.items()})
+            if err:
+                out["brief_error"] = err
+    except Exception as e:  # noqa: BLE001 — the brief never fails the full report
+        out["brief_error"] = f"brief not built: {e}"
+    return out
+
+
 def build(case_arg: str, stem: str | None, classification: str, audience: str,
           no_figures: bool, md_only: bool, screenshots: bool = True,
           max_screenshots: int = 40, screenshot_timeout: int = 30, archives: bool = True,
-          mask_personas: bool = False, show_sensitive: bool = False) -> dict:
+          mask_personas: bool = False, show_sensitive: bool = False, brief: bool = True) -> dict:
     case_dir = _case_dir(case_arg)
     if not os.path.isdir(case_dir):
         sys.exit(f"case dir not found: {case_dir}")
@@ -1689,19 +1737,13 @@ def build(case_arg: str, stem: str | None, classification: str, audience: str,
            + (f" ({sum(1 for e in figs['captures'].values() if (e.get('source') or 'live') != 'live')} from archives)" if figs["captures"] else ""),
            "analytic_charts": ", ".join(n for n in hrg.FIGURES if figs["charts"].get(n)) or "none"}
     out["report_lint"] = deliverable_lint(md, c.get("report_sections"), os.path.join(rep_dir, stem + ".lint.json"))
-    if md_only:
-        return out
-    cmd = [PY, RENDER_REPORT, md_path, os.path.join(rep_dir, stem), "--case-id", c["case"],
-           "--classification", classification, "--audience", audience, "--pdf", "--docx"]
-    if no_figures:
-        cmd.append("--no-figures")
-    r = _run(cmd, timeout=600)
-    for ext in ("pdf", "docx"):
-        p = os.path.join(rep_dir, f"{stem}.{ext}")
-        if os.path.exists(p):
-            out[ext] = p
-    if r.returncode != 0 or "pdf" not in out:
-        out["render_error"] = (r.stderr or r.stdout or "").strip()[-1200:]
+    if not md_only:
+        got, err = _render(md_path, rep_dir, stem, c["case"], classification, audience, no_figures)
+        out.update(got)
+        if err:
+            out["render_error"] = err
+    if brief:   # full + executive brief side by side, same formats
+        out.update(build_brief(md, rep_dir, stem, c, classification, md_only))
     return out
 
 
@@ -1729,13 +1771,16 @@ def main():
     ap.add_argument("--show-sensitive", action="store_true",
                     help="print client-provided details marked sensitive (default: rendered as "
                          "'provided by client — withheld' in the Client-provided details table and identity card)")
+    ap.add_argument("--no-brief", action="store_true",
+                    help="do not write the executive brief (<CTI-BRIEF-…> md/pdf/docx, derived from the full "
+                         "report) beside the full report")
     a = ap.parse_args()
     out = build(a.case, a.stem, a.classification, a.audience, a.no_figures, a.md_only,
                 screenshots=not a.no_screenshots, max_screenshots=a.max_screenshots,
                 screenshot_timeout=a.screenshot_timeout, archives=not a.no_archive_fallback,
-                mask_personas=a.mask_personas, show_sensitive=a.show_sensitive)
+                mask_personas=a.mask_personas, show_sensitive=a.show_sensitive, brief=not a.no_brief)
     for k, v in out.items():
-        print(f"  {k:14s} {v if k != 'render_error' else chr(10) + v}")
+        print(f"  {k:14s} {chr(10) + v if k in ('render_error', 'brief_error') else v}")
     sys.exit(1 if "render_error" in out else 0)
 
 

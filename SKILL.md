@@ -1054,7 +1054,9 @@ schema, the report formats, the visual outputs and the connectors. In order:
    collected by manual investigation (findings, subjects, indicators, selectors, timeline events,
    sources, screenshots, notes) and merge it into the report JSON before anything is built.
 2. **Base bundle (Step A) — always saved, no prompt:** `CTI-REPORT-[CASE-ID]-[YYYY-MM-DD]` `.md` +
-   `.json` + `.csv`, plus the IOC / selector bundle `IOC-[CASE-ID]-[YYYY-MM-DD].{stix.json,txt,csv,jsonl}`.
+   `.json` + `.csv`, plus the IOC / selector bundle `IOC-[CASE-ID]-[YYYY-MM-DD].{stix.json,txt,csv,jsonl}`,
+   plus the executive brief `CTI-BRIEF-[CASE-ID]-[YYYY-MM-DD].md` derived from the full report. Every
+   presentation format of Step B is built for **both** the full report and the brief.
 3. **Presentation prompt (Step B).** Then ask which report to render — (a) PDF · (b) DOCX · (c) HTML ·
    (d) All — and build it on top of the base bundle; when HTML is among them, confirm the export and
    its Blueprint mode first (Step C). Explicit `/report html|docx|pdf|json|csv|ioc` skips this prompt.

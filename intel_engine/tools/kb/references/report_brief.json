@@ -1,0 +1,53 @@
+{
+  "_comment": "Reference data for tools/report_brief.py — the executive brief DERIVED from a finished full-report markdown (house report or hand-written REPORT.md). The brief copies, never rephrases: every judgment, likelihood and confidence word comes from the full report, so the two cannot disagree. This file holds only the section-matching vocabulary, the evidence apparatus to strip, the row caps and the generated furniture wording. RULE 1: vocabulary only, never case data.",
+
+  "blocks": {
+    "_comment": "The three brief blocks, in order. needles: per language, lower-case substrings matched against the full report's TOP-LEVEL ('# ') headings; every matching top-level section feeds the block, in document order, and a section feeds only the first block that claims it. keep_subsections: the '##' subsections the block keeps (substring match); preamble: 'all' keeps everything before the first '##', 'first' keeps only the first paragraph or the first list (the opening of Gaps and limitations). max_rows: table rows kept per table; max_items: list items kept per list.",
+    "found": {"needles": {"en": ["executive summary", "key judgment", "key judgement", "bottom line", "bluf", "conclusion"],
+                          "vi": ["tóm tắt", "nhận định chính", "kết luận"]},
+              "keep_subsections": ["key judgment", "key judgement", "bottom line", "overall risk", "key findings",
+                                   "nhận định", "kết luận", "rủi ro tổng thể", "phát hiện chính"],
+              "preamble": "all", "max_rows": 8, "max_items": 8},
+    "limits": {"needles": {"en": ["gaps and limitations", "limitations", "limits", "gaps"],
+                           "vi": ["hạn chế", "giới hạn", "khoảng trống"]},
+               "keep_subsections": ["missing evidence", "bằng chứng còn thiếu"],
+               "preamble": "first", "max_rows": 5, "max_items": 5},
+    "recommend": {"needles": {"en": ["recommendation"], "vi": ["khuyến nghị"]},
+                  "keep_subsections": ["*"],
+                  "preamble": "all", "max_rows": 8, "max_items": 8}
+  },
+
+  "exclude_subsections": {
+    "_comment": "Subsections never copied into the brief, whatever block holds them (lower-case substring match): operational detail an executive does not act on.",
+    "values": ["action notices", "next pivots", "usernames to reserve", "subject identity card", "key questions",
+               "thông báo hành động", "hướng truy vết tiếp"]
+  },
+
+  "drop_columns": {
+    "_comment": "A table column whose header matches this regex is dropped from every brief table — the evidence apparatus (grades, sources, links) stays in the full report.",
+    "pattern": "(?i)\\b(?:grade|grades|admiralty|source|sources|basis|evidence|links?|refs?|url|nguồn|mức đánh giá)\\b"
+  },
+
+  "strip": {
+    "_comment": "Evidence apparatus removed from every copied line. grade_parenthesis: a parenthesised Admiralty grade, split parts included — '(B2)', '(B2 (website: A1))', '(A1 for the register; C2 for the link)'. Links become their text, [n] citations and bare http(s) URLs are removed; defanged indicators (hxxp://, example[.]com) are text and stay. stop_headings: top-level sections after which nothing is read (references, appendices, glossary). keep_figures: image file-name substrings a brief may keep (default none — a brief stays 2-4 pages).",
+    "grade_parenthesis": "\\s*\\(\\s*[A-F][1-6]\\b(?:[^()]|\\([^()]*\\))*\\)",
+    "stop_headings": ["references", "sources", "glossary", "appendix", "artifact register", "evidence ledger",
+                      "tài liệu tham khảo", "phụ lục", "thuật ngữ"],
+    "keep_figures": []
+  },
+
+  "furniture": {
+    "_comment": "Generated wording per language. title_suffix is appended to the full report's title; closing names the full report ({full_name}). The brief's language is the explicit argument, else the full report's frontmatter `lang`, else Vietnamese when a Vietnamese block heading matched, else English.",
+    "en": {"found": "What we found", "limits": "Limits of the evidence", "recommend": "What we recommend",
+           "title_suffix": " — Executive brief",
+           "closing": "The full report, {full_name}, holds the evidence, sources and grades."},
+    "vi": {"found": "Những gì chúng tôi phát hiện", "limits": "Giới hạn của bằng chứng",
+           "recommend": "Khuyến nghị của chúng tôi", "title_suffix": " — Bản tóm tắt",
+           "closing": "Báo cáo đầy đủ, {full_name}, chứa bằng chứng, nguồn và mức đánh giá."}
+  },
+
+  "frontmatter_keys": {
+    "_comment": "Full-report frontmatter keys copied into the brief (title is rewritten with the suffix; audience is always executive).",
+    "values": ["case_id", "classification", "date", "basis", "lang", "report_id"]
+  }
+}

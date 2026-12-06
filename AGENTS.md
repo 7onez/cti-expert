@@ -217,8 +217,10 @@ There is no formatter, linter, or lockfile in the repo; `audit.sh` is the only g
   Never write key values into tracked files, tests, plans, or chat.
 - **Report contract (all agents):** first ask whether to import manual evidence
   (`evidence-images.py`, extra findings) and merge into REPORT.json; always save the base bundle
-  (MD + JSON + CSV + STIX/txt/csv/jsonl IOCs); then ask PDF / DOCX / HTML / all (`--yolo` → HTML,
-  `/report legal` → all). Pipeline cases build REPORT.json with `build_report_data.py`, never by hand.
+  (MD + JSON + CSV + STIX/txt/csv/jsonl IOCs + the executive brief `CTI-BRIEF-*.md` derived from the
+  full report); then ask PDF / DOCX / HTML / all (`--yolo` → HTML, `/report legal` → all) and build
+  every chosen format for both the full report and the brief. Pipeline cases build REPORT.json with
+  `build_report_data.py`, never by hand.
   A Vietnamese report is written under the companion skill `bao-cao-tieng-viet`
   (`~/.claude/skills/bao-cao-tieng-viet`, `CTI_VI_REPORT_SKILL`) and checked with its
   `scripts/kiem_tra.py` before rendering (SKILL.md Deliver contract step 7).
