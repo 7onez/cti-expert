@@ -148,7 +148,11 @@ _REF_FALLBACK = {
              # Unnamed candidates: name / e-mail / phone only, exact last-9-digit phone match.
              "candidates": {"identifier_fields": ["name", "email", "phone"], "phone_match_digits": 9},
              # Brief lint: the seven primary ICD-203 terms, stricter matching, no source-assertion check.
-             "brief": {"key_judgment_headers": ["key judgment", "key judgement"], "judgment_ref_pattern": "(?!)",
+             "brief": {"key_judgment_headers": ["key judgment", "key judgement"],
+                       "key_judgment_column_headers": ["judgment", "judgement"], "judgment_ref_pattern": "(?!)",
+                       # no verdict vocabulary: the concept-inversion check is off on the fallback
+                       "verdict_concepts": {}, "concept_negators": [],
+                       "toc_markers": ["table of contents"],
                        "likelihood_canonical": {t: t for t in ("almost no chance", "very unlikely", "unlikely",
                                                                "roughly even chance", "likely", "very likely",
                                                                "almost certain")},
@@ -1063,6 +1067,29 @@ def _confidences(text) -> list:
     return out
 
 
+def _concept_mentions(text, base=1) -> dict:
+    """Verdict concepts (lint.brief verdict_concepts: 'fraud' <- fraud / scam / sham / fake company…)
+    asserted in `text`: {concept: +1 asserted | -1 denied | None ambiguous}. Each mention takes the
+    sign of the ICD-203 likelihood in its own clause (none = `base`, a bare assertion) and flips when
+    a concept negator ('no', 'nothing', 'not'…) precedes it in that clause. A concept asserted in one
+    clause and denied in another is ambiguous and never checked."""
+    B = _cfg("brief")
+    neg = {str(x).lower() for x in B["concept_negators"]}
+    out = {}
+    for clause in re.split(r"[;!?()]|[.](?=\s|$)|\s[—–]\s", str(text or "")):   # not inside a domain
+        pols = {x["polarity"] for x in _likelihoods(clause) if x["polarity"]}
+        if len(pols) > 1:
+            continue
+        sign = next(iter(pols)) if pols else base
+        for concept, phrases in (B["verdict_concepts"] or {}).items():
+            if str(concept).startswith("_"):
+                continue
+            for s, _e, _p in _find_terms(clause, [str(p).lower() for p in phrases]):
+                v = -sign if any(w in neg for w in _WORD_RE.findall(clause[:s].lower())) else sign
+                out[concept] = v if out.get(concept, v) == v else None
+    return out
+
+
 def _content_words(text) -> set:
     B = _cfg("brief")
     stop = {str(w).lower() for w in B["stopwords"]} | {str(w).lower() for w in B["negators"]}
@@ -1091,16 +1118,26 @@ def key_judgments(md) -> list:
     (references lint.brief key_judgment_headers), else the numbered items under a heading that does.
     Each: {n, text, likelihood (canonical ICD-203 term or ''), polarity, confidence, line}."""
     heads = [str(h).lower() for h in _cfg("brief")["key_judgment_headers"]]
+    cols = [str(h).lower() for h in _cfg("brief")["key_judgment_column_headers"]]
     lines = _body_lines(md)
+    under, cur = {}, ""                     # line -> the nearest heading above it
+    for n, ln in lines:
+        h = _HEADING_RE.match(ln)
+        if h:
+            cur = h.group(2).lower()
+        under[n] = cur
     out = []
     for t in _tables(lines):
         hdr = [_plain(c).lower() for c in t["header"]]
         jcol = next((i for i, c in enumerate(hdr) if any(h in c for h in heads)), None)
+        if jcol is None and any(h in under.get(t["line"], "") for h in heads):
+            # A table under a "Key judgments" heading whose column is just "Judgment".
+            jcol = next((i for i, c in enumerate(hdr) if any(h in c for h in cols)), None)
         if jcol is None:
             continue
         ccol = next((i for i, c in enumerate(hdr) if "confidence" in c or "độ tin cậy" in c), None)
         lcol = next((i for i, c in enumerate(hdr) if any(w in c for w in ("likelihood", "probability", "khả năng"))), None)
-        ncol = next((i for i, c in enumerate(hdr) if c.strip() in ("#", "n", "no", "no.", "kj", "stt")), None)
+        ncol = next((i for i, c in enumerate(hdr) if c.strip().lstrip("\\") in ("#", "n", "no", "no.", "kj", "stt")), None)
         for idx, (n, cells) in enumerate(t["rows"], 1):
             def cell(i):
                 return cells[i] if i is not None and i < len(cells) else ""
@@ -1158,7 +1195,7 @@ def _candidate_probes(cand) -> list:
     probes = []
     tokens = _WORD_RE.findall(str(cand.get("name") or ""))
     if tokens:
-        sep = r"[\s,.]+"
+        sep = r"[\s,._-]+"                  # also a URL slug: /veteran-joins-alice-example-team
         rx = [re.compile(r"(?<![^\W_])" + sep.join(map(re.escape, order)) + r"(?![^\W_])", re.I)
               for order in ([tokens, tokens[::-1]] if len(tokens) > 1 else [tokens])]
         probes.append(("name", lambda t, rx=rx: any(r.search(t) for r in rx)))
@@ -1287,13 +1324,30 @@ def lint_brief(brief_md, report_md=None, sections=None) -> list:
     terms = [str(t).lower() for t in B["source_class_terms"]] + [str(v).lower() for v in SOURCE_CLASSES.values()
                                                                  if isinstance(v, str)]
     gloss_heads = [str(g).lower() for g in _cfg("prose")["glossary_headings"]]
+    kj_concepts = {}                        # concept -> [(kj n, likelihood, signed polarity)]
+    for k in kjs:
+        if k["polarity"]:
+            for c, sign in _concept_mentions(k["text"], base=k["polarity"]).items():
+                if sign:
+                    kj_concepts.setdefault(c, []).append((k["n"], k["likelihood"], sign))
     for u in _units(lines, skip=skip):
         if any(g in u["heading"].lower() for g in gloss_heads):     # term definitions, not claims
             continue
+        if u["plain"].lower().startswith(tuple(str(t).lower() for t in B["toc_markers"])):
+            continue                                                 # a contents list, not prose
         liks = _likelihoods(u["plain"])
         confs = _confidences(u["plain"])
+        bottom = any(m in u["plain"].lower()[:40] or m in u["heading"].lower() for m in markers)
+        if bottom and kj_concepts:
+            # A verdict on a named concept (fraud, scam…) with the opposite sign of the key judgment
+            # on the same concept — the inversion word overlap cannot see.
+            for c, said in _concept_mentions(u["plain"]).items():
+                against = [f"{n} ({lik or 'stated'})" for n, lik, p in kj_concepts.get(c, ()) if said and p * said < 0]
+                if against:
+                    warns.append(f"Verdict inversion (line {u['line']}): this bottom line asserts {c!r} "
+                                 f"{'is' if said > 0 else 'is not'} the case, the opposite of key judgment "
+                                 f"{', '.join(against)} — restate the report's judgment.")
         if kjs and (liks or confs) and len(liks) <= 2:          # 3+ terms = a scale / definition line
-            bottom = any(m in u["plain"].lower()[:40] or m in u["heading"].lower() for m in markers)
             k = _match_kj(u["plain"], kjs, B["polarity_min_overlap"] if bottom else B["restate_min_overlap"])
             if k is not None:
                 stated = {x["canon"] for x in liks if not x["negated"]}

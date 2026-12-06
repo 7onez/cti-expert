@@ -325,9 +325,15 @@ Vietnamese) is written under the companion skill **`bao-cao-tieng-viet`**
 
 **Before releasing any brief** (`/report brief`, `/brief`, a client brief written by hand) run
 `intel.py report-sections lint-brief BRIEF.md --report REPORT.md --case <id>` and resolve every
-warning: the brief restates each key judgment with the same likelihood and confidence, never
-inverts the verdict, never names or identifies a person the report holds below the naming bar,
-and cites a real source for every "appears in / according to" claim.
+warning. It flags a key judgment restated with another likelihood or confidence, a bottom line that
+asserts a verdict concept (fraud / scam, phishing, malware — `lint.brief.verdict_concepts`) the
+key judgments rule out, a person the case holds below the naming bar identified in the brief, and a
+source claim with no link, citation or source class. **Its limits:** the candidate check sees only
+people recorded as `candidates` rows in the case (no `--case`, or no rows → nothing to match); the
+source check is syntactic — a link or a source-class word passes even when the cited record does
+not exist or does not say what the brief claims; verdicts outside the configured concepts are not
+compared. It assists the reviewer; it is not the review. Convert a Word brief first
+(`pandoc BRIEF.docx -t gfm -o BRIEF.md`).
 
 Every narrative report **always** auto-saves the **base data bundle** (.md + .json + .csv + IOC bundle: .stix.json/.txt/.csv/.jsonl — see Mandatory File Export above), then **asks which presentation format to render** — (a) PDF · (b) DOCX · (c) HTML · (d) all. `/report legal` defaults to **all**; `--yolo`/guided-auto default to **HTML**. Machine-only subcommands (`json`, `csv`, `ioc`) emit their native format directly.
 
