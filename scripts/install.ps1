@@ -1,6 +1,6 @@
 <#
 CTI Expert - all-in-one PowerShell tool installer
-Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 [-Headless] [-Go] [-Telegram] [-GHunt] [-All] [-Help]
+Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 [-Headless] [-Go] [-Telegram] [-GHunt] [-All] [-KeepVenv] [-Help]
   -Headless  Auto-install the Chromium stack: Scrapling headless, agent-browser, and Playwright +
              Chromium (~200MB) for evidence screenshots, engage and the Cloudflare-escalation
              render, plus CloakBrowser. DOM renders use Moli, installed by default
@@ -11,9 +11,17 @@ Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 [-Headless
              qrcode[pil], python-socks[asyncio]) - research account only
   -GHunt     Install GHunt as an isolated CLI (uv tool / pipx)
   -All       Install everything including headless + Go + Telegram + GHunt
+  -KeepVenv  Never rebuild an existing skill venv that is below Python 3.12 (same as
+             $env:CTI_KEEP_VENV=1); the install continues on it with a warning
   -Help      Show this help and exit without installing
 
-Opt-outs (env): NO_CLOAKBROWSER=1 NO_TELEGRAM=1 NO_GHUNT=1 NO_MOLI=1
+Opt-outs (env): NO_CLOAKBROWSER=1 NO_TELEGRAM=1 NO_GHUNT=1 NO_MOLI=1 CTI_KEEP_VENV=1
+
+Shared venv: %USERPROFILE%\.claude\skills\.venv is shared with other skills. When it is below
+Python 3.12 the installer builds a replacement BESIDE it on a uv-provided CPython, carries every
+non-CTI package over, verifies it, and only then swaps the two directories by rename; the old
+venv is kept as .venv.py<old>-<UTC>.bak (restore command printed). Any failure before the swap
+leaves the old venv untouched and in use.
 
 Runtimes it manages: Node.js latest LTS (winget OpenJS.NodeJS.LTS, else the nodejs.org zip
 verified against SHASUMS256.txt into %LOCALAPPDATA%\Programs\cti-expert-node) when `node` is
@@ -33,6 +41,7 @@ param(
     [switch]$Telegram,
     [switch]$GHunt,
     [switch]$All,
+    [switch]$KeepVenv,
     [switch]$Help
 )
 
@@ -766,16 +775,235 @@ function Get-UvPythonSpec {
     }
     return ""
 }
-if ((Test-Path $VenvPython) -and (Test-Command "uv")) {
+# Baseline CTI packages are reinstalled below; optional packages must be carried
+# because a core-only run would not reinstall them.
+function Get-CtiVenvNames {
+    $names = @()
+    foreach ($f in @((Join-Path $SkillDir "scripts\requirements.txt"), (Join-Path $SkillDir "requirements.txt"))) {
+        if (!(Test-Path $f)) { continue }
+        foreach ($l in Get-Content $f) {
+            $l = ($l -replace '#.*$', '').Trim()
+            if ($l -match '^([A-Za-z0-9][A-Za-z0-9._-]*)') { $names += $Matches[1] }
+        }
+    }
+    $names += @("cairosvg", "diagrams", "cloudscraper", "oletools", "agentflow", "msftrecon")
+    return ($names -join ",")
+}
+
+# Carry-over planner, run by the OLD venv's python (mirrors install.sh venv_carry_plan): reads
+# its freeze output and maps editable / URL installs to distribution names via direct_url.json.
+# TSV rows: carry <name> <requirement line> / skip <name> <reason> / pth <file> <path>.
+$VenvCarryPlanPy = @'
+import json, os, re, sys, sysconfig
+from importlib import metadata
+from pathlib import Path
+from urllib.parse import urlparse
+from urllib.request import url2pathname
+
+def norm(n):
+    return re.sub(r"[-_.]+", "-", n).lower()
+
+exclude = {norm(x) for x in sys.argv[2].split(",") if x}
+site = Path(sysconfig.get_paths()["purelib"])
+url_name, owned = {}, set()
+rows = []
+# Legacy pip editables have .egg-link files, not direct_url.json. A link whose
+# source is gone is invisible to freeze, but still needs to be reported.
+for link in sorted(site.glob("*.egg-link")):
+    lines = link.read_text(encoding="utf-8", errors="replace").splitlines()
+    if lines and lines[0]:
+        path = (site / lines[0]).resolve()
+        url_name[path.as_uri()] = link.stem
+        if not path.is_dir():
+            rows.append(("skip", link.stem, f"editable source no longer exists: {path}"))
+for d in metadata.distributions():
+    name = d.metadata["Name"]
+    if not name:
+        continue
+    try:
+        du = json.loads(d.read_text("direct_url.json") or "{}")
+    except (OSError, ValueError):
+        du = {}
+    if isinstance(du, dict) and du.get("url"):
+        url_name[du["url"].rstrip("/")] = name
+    owned.update(os.path.realpath(f.locate()) for f in d.files or () if f.suffix == ".pth")
+
+VCS = ("git+", "hg+", "svn+", "bzr+")
+def local_path(target):
+    if target.startswith("file:"):
+        url = urlparse(target)
+        return url2pathname(("//" + url.netloc if url.netloc not in ("", "localhost") else "") + url.path)
+    if "://" in target or target.startswith(VCS):
+        return None
+    return target
+
+for raw in open(sys.argv[1], encoding="utf-8-sig", errors="replace"):
+    line = raw.strip()
+    if not line or line.startswith("#"):
+        continue
+    if line.startswith(("-e ", "--editable ")):
+        target = line.split(None, 1)[1].strip()
+        p = local_path(target)
+        key = Path(p).resolve().as_uri() if p else target
+        egg = re.search(r"[#&]egg=([A-Za-z0-9._-]+)", target)
+        name = url_name.get(key.rstrip("/")) or (egg.group(1) if egg else "-")
+        if p is not None and not os.path.isdir(p):
+            rows.append(("skip", name, f"editable source no longer exists: {p}"))
+        elif name != "-":
+            rows.append(("carry", name, line))
+        else:
+            rows.append(("skip", "editable distribution", "could not determine its package name"))
+        continue
+    m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(\[[^\]]*\])?\s*@\s*(\S+)", line)
+    if m:
+        name, p = m.group(1), local_path(m.group(3))
+        if p is not None and not os.path.exists(p):
+            rows.append(("skip", name, "installed from %s, which no longer exists" % p))
+        else:
+            rows.append(("carry", name, line))
+        continue
+    m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(\[[^\]]*\])?\s*(===|==|~=|>=|<=|!=|<|>)", line)
+    if m:
+        if norm(m.group(1)) not in exclude:
+            rows.append(("carry", m.group(1), m.group(1) + (m.group(2) or "")))
+        continue
+    rows.append(("skip", "requirement", "unrecognised freeze entry; see the backup's freeze output"))
+
+for fp in sorted(site.glob("*.pth")):
+    if os.path.realpath(fp) in owned or fp.name == "easy-install.pth":
+        continue
+    body = [line.strip() for line in fp.read_text(encoding="utf-8", errors="replace").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+    if body and all(not line.startswith(("import ", "import\t")) and os.path.isabs(line) and os.path.isdir(line)
+                    for line in body):
+        rows.append(("pth", fp.name, str(fp)))
+for r in rows:
+    print("\t".join(r))
+'@
+
+$VenvVerifyPy = @'
+import sys
+from importlib import metadata
+missing = []
+for n in sys.argv[1:]:
+    try:
+        metadata.distribution(n)
+    except metadata.PackageNotFoundError:
+        missing.append(n)
+print(" ".join(missing))
+sys.exit(1 if missing else 0)
+'@
+
+# Upgrade the SHARED venv (below $PyFloor) without ever deleting it: build a replacement beside
+# it on a uv-provided CPython, carry every non-CTI package over, verify, then swap the two
+# directories by rename. Any failure before the swap removes only the replacement.
+function Invoke-VenvUpgrade {
+    param([string]$OldVer)
+    $stamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ") + "-$PID"
+    $new = "$VenvDir.new-$stamp"
+    $newPy = Join-Path $new "Scripts\python.exe"
+    $bak = "$VenvDir.py$OldVer-$stamp.bak"
+    $work = Join-Path ([System.IO.Path]::GetTempPath()) ("cti-venv-" + [guid]::NewGuid().ToString("N"))
+    $created = $false
+    $carried = @(); $notCarried = @(); $skipped = @()
+    try {
+        $helpText = uv venv --help 2>$null | Out-String
+        if ($helpText -notmatch '--relocatable') { throw "a working uv with 'uv venv --relocatable' is required" }
+        New-Item -ItemType Directory -Path $new -ErrorAction Stop | Out-Null
+        $created = $true
+        New-Item -ItemType Directory -Path $work -ErrorAction Stop | Out-Null
+        $spec = $null
+        foreach ($v in $PyManagedPrefs) {
+            uv python install $v *> $null
+            if ($LASTEXITCODE -eq 0) { $spec = $v; break }
+        }
+        if (!$spec) { throw "uv could not install managed CPython ($($PyManagedPrefs -join ', '))" }
+        # --relocatable keeps console scripts usable after the rename.
+        $out = (uv venv --relocatable --managed-python --python $spec $new 2>&1 | Out-String)
+        if ($LASTEXITCODE -ne 0) { throw "uv venv --python $spec failed: $($out.Trim())" }
+        $freezeLines = @(uv pip freeze --python $VenvPython 2>$null)
+        if ($LASTEXITCODE -ne 0) { $freezeLines = @(& $VenvPython -m pip freeze --all 2>$null) }
+        if ($LASTEXITCODE -ne 0) { throw "could not list the old venv's packages (uv pip freeze / pip freeze)" }
+        $freeze = Join-Path $work "freeze.txt"
+        [System.IO.File]::WriteAllLines($freeze, [string[]]$freezeLines)
+        $planPy = Join-Path $work "plan.py"
+        [System.IO.File]::WriteAllText($planPy, $VenvCarryPlanPy)
+        $plan = @(& $VenvPython $planPy $freeze (Get-CtiVenvNames) 2>$null)
+        if ($LASTEXITCODE -ne 0) { throw "could not plan the carry-over" }
+        $rows = @($plan | Where-Object { $_ } | ForEach-Object { , ($_ -split "`t", 3) })
+        $carryRows = @($rows | Where-Object { $_[0] -eq "carry" })
+        foreach ($r in @($rows | Where-Object { $_[0] -eq "skip" })) { $skipped += "$($r[1]) ($($r[2]))" }
+        if ($carryRows.Count -gt 0) {
+            $carryFile = Join-Path $work "carry.txt"
+            [System.IO.File]::WriteAllLines($carryFile, [string[]]@($carryRows | ForEach-Object { $_[2] }))
+            # Bulk first; when the set does not resolve together, one by one, collecting what fails.
+            uv pip install --python $newPy --quiet -r $carryFile *> $null
+            if ($LASTEXITCODE -eq 0) {
+                $carried = @($carryRows | ForEach-Object { $_[1] })
+            }
+            else {
+                foreach ($r in $carryRows) {
+                    $one = Join-Path $work "one.txt"
+                    [System.IO.File]::WriteAllLines($one, [string[]]@($r[2]))
+                    uv pip install --python $newPy --quiet -r $one *> $null
+                    if ($LASTEXITCODE -eq 0) { $carried += $r[1] }
+                    else { $notCarried += $r[1] }
+                }
+            }
+        }
+        # Loose .pth path hooks (another skill's checkout on sys.path) come along as files.
+        $newSite = (& $newPy -c "import sysconfig; print(sysconfig.get_paths()['purelib'])" 2>$null | Select-Object -First 1)
+        if ($newSite) {
+            foreach ($r in @($rows | Where-Object { $_[0] -eq "pth" })) {
+                $dest = Join-Path "$newSite".Trim() $r[1]
+                if (!(Test-Path $dest)) { Copy-Item -LiteralPath $r[2] -Destination $dest -ErrorAction Stop }
+            }
+        }
+        $newVer = Get-PyVersion $newPy
+        if (-not $newVer -or ([version]$newVer -lt $PyFloor)) { throw "the new venv's python does not run at $PyFloor+ ($newVer)" }
+        if ($carried.Count -gt 0) {
+            $verifyPy = Join-Path $work "verify.py"
+            [System.IO.File]::WriteAllText($verifyPy, $VenvVerifyPy)
+            $missing = (& $newPy $verifyPy @carried 2>&1 | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0) { throw "carried-over packages missing from the new venv: $missing" }
+        }
+        if (Test-Path -LiteralPath $bak) { throw "backup path already exists: $bak" }
+        Move-Item -LiteralPath $VenvDir -Destination $bak -ErrorAction Stop
+        try { Move-Item -LiteralPath $new -Destination $VenvDir -ErrorAction Stop }
+        catch {
+            try { Move-Item -LiteralPath $bak -Destination $VenvDir -ErrorAction Stop }
+            catch {
+                if ($created -and (Test-Path -LiteralPath $new)) { Remove-Item -Recurse -Force -LiteralPath $new -ErrorAction SilentlyContinue }
+                Remove-Item -Recurse -Force -LiteralPath $work -ErrorAction SilentlyContinue
+                Log-Fail "venv upgrade" "could not finish or roll back the rename; your original venv is preserved at $bak"
+                exit 1
+            }
+            throw "could not move the new venv into place (old venv restored)"
+        }
+    }
+    catch {
+        if ($created -and (Test-Path -LiteralPath $new)) { Remove-Item -Recurse -Force -LiteralPath $new -ErrorAction SilentlyContinue }
+        Remove-Item -Recurse -Force -LiteralPath $work -ErrorAction SilentlyContinue
+        Log-Fail "venv upgrade" "$($_.Exception.Message) - kept $VenvDir (Python $OldVer) untouched"
+        return
+    }
+    Remove-Item -Recurse -Force -LiteralPath $work -ErrorAction SilentlyContinue
+    Log-Ok "venv upgraded: Python $OldVer -> $(Get-PyVersion $VenvPython), $($carried.Count) non-CTI package(s) carried over"
+    Write-Host "    previous venv kept: $bak"
+    $restoreFrom = $bak.Replace("'", "''")
+    $restoreTo = $VenvDir.Replace("'", "''")
+    Write-Host "    restore it with:    Move-Item -LiteralPath '$restoreTo' -Destination '$restoreTo.replaced-$stamp' -ErrorAction Stop; Move-Item -LiteralPath '$restoreFrom' -Destination '$restoreTo' -ErrorAction Stop"
+    if ($notCarried.Count -gt 0) { Write-Host "  !!  not carried over (no install for the new Python): $($notCarried -join ', ')" -ForegroundColor Yellow }
+    if ($skipped.Count -gt 0) { Write-Host "  !!  not carried over: $($skipped -join '; ')" -ForegroundColor Yellow }
+}
+
+if (Test-Path $VenvPython) {
     $venvVer = Get-PyVersion $VenvPython
     if ($venvVer -and ([version]$venvVer -lt $PyFloor)) {
-        $spec = Get-UvPythonSpec
-        if ($spec) {
-            # Every later step reinstalls into the venv, so nothing the installer provides is lost.
-            Remove-Item -Recurse -Force $VenvDir
-            uv venv --python $spec $VenvDir *> $null
-            if (Test-Path $VenvPython) { Log-Ok "rebuilt venv on CPython $spec (was $venvVer, below $PyFloor)" }
+        if ($KeepVenv -or $env:CTI_KEEP_VENV -eq "1") {
+            Write-Host "  !!  keeping the existing venv at Python $venvVer (-KeepVenv / CTI_KEEP_VENV=1) - no upgrade" -ForegroundColor Yellow
         }
+        elseif (Test-Command "uv") { Invoke-VenvUpgrade $venvVer }
     }
 }
 if (!(Test-Path $VenvPython)) {
@@ -803,7 +1031,7 @@ else {
 & $VenvPython --version
 $venvVer = Get-PyVersion $VenvPython
 if ($venvVer -and ([version]$venvVer -lt $PyFloor)) {
-    Write-Host "  !!  venv Python $venvVer is below $PyFloor and uv could not supply a newer CPython - numpy/networkx/matplotlib resolve to older releases (install uv, then re-run)" -ForegroundColor Yellow
+    Write-Host "  !!  venv Python $venvVer remains below $PyFloor - numpy/networkx/matplotlib resolve to older releases" -ForegroundColor Yellow
 }
 if (Test-Command "uv") {
     Log-Ok "uv manages package installs (pip bootstrap not needed)"

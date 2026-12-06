@@ -197,7 +197,9 @@ There is no formatter, linter, or lockfile in the repo; `audit.sh` is the only g
 ## Runtime/Tooling Preferences
 
 - **Python 3.12+ for the skill venv** (the installer has uv provide CPython 3.14 when the system
-  Python is older; the stdlib engine layers still run on 3.10+), **uv first** (`uv run` scripts, `uv pip install --python <venv>` libs,
+  Python is older; an older shared venv is rebuilt beside the original, other skills' packages carried
+  over, the original kept as a backup — never deleted; `--keep-venv` / `CTI_KEEP_VENV=1` opts out;
+  the stdlib engine layers still run on 3.10+), **uv first** (`uv run` scripts, `uv pip install --python <venv>` libs,
   `uv tool install` CLIs); fallback `python3`/`py` + pip/pipx. A uv venv has no pip. On Windows
   `python` may be a Store stub — prefer uv or the `py` launcher.
 - **Detect the OS once** (`uname -s` / `$IsWindows`) and dispatch shell + package manager

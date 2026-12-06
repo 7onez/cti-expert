@@ -159,10 +159,27 @@ libraries with `uv pip`, and install CLI tools with `uv tool` — falling back t
 
 - **Python 3.12+ for the venv.** The current numpy (2.5) and networkx (3.7) need CPython 3.12
   (matplotlib 3.11 needs 3.11); on an older interpreter the resolver silently settles on old
-  releases. A system Python ≥ 3.12 is used as-is; below that (Ubuntu 22.04 ships 3.10) uv
-  installs a managed CPython — 3.14 first, the version the skill is tested on — and an existing
-  venv below 3.12 is rebuilt on it. Without uv, the venv falls back to the system Python with a
-  warning.
+  releases. A system Python ≥ 3.12 is used as-is for a new venv; below that (Ubuntu 22.04 ships
+  3.10) uv installs a managed CPython — 3.14 first, the version the skill is tested on.
+  An **existing** venv below 3.12 is upgraded without ever being deleted, because
+  `~/.claude/skills/.venv` is shared with other skills:
+  1. a replacement is built beside it, `~/.claude/skills/.venv.new-<UTC>` (`uv venv --relocatable`
+     on the managed CPython);
+  2. every package the old venv has that is not CTI's own is carried over — read with
+     `uv pip freeze` (pip freeze fallback), installed by **name** so each resolves to a build for
+     the new Python; VCS / URL / local-path requirements are kept as written, standalone `.pth`
+     files that point only to existing absolute paths are copied, and editable or local installs
+     whose path no longer exists are reported, not carried. Bulk first, then one by one, listing
+     whatever cannot be installed;
+  3. the replacement must run at ≥ 3.12 and hold every carried package; only then are the two
+     directories swapped by rename, and the old one stays as `~/.claude/skills/.venv.py<old>-<UTC>.bak`
+     — the installer prints the command that moves it back (its scripts still point at the
+     original path, so the move fully restores it);
+  4. if the replacement cannot be built or verified, only the `.new-…` directory is removed.
+     The install continues on the original venv with a below-3.12 warning (counted as one ✘).
+
+  `--keep-venv` / `CTI_KEEP_VENV=1` (`-KeepVenv` in PowerShell) skips the upgrade. Without a uv
+  that supports relocatable venvs, the installer keeps the old Python and warns.
 - **Node.js** at or above `^22.23.4 || ^24.22.1 || >=26.12.1` (REA 7.0.0's engines range; agent-browser
   needs ≥ 22, Pele ≥ 20, Archify ≥ 18). A Node that meets it is left alone; otherwise the latest
   LTS is downloaded from nodejs.org, verified against its `SHASUMS256.txt`, and unpacked into
