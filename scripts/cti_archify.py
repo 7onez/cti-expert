@@ -99,9 +99,10 @@ SEV_RANK = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "INFO": 4}
 # Archify's architecture type draws small, single-flow maps. Its clean-flow gate is a hard
 # invariant (no profile bypass): a route may not pass through an unrelated node, so a hub's
 # spokes must sit in single rows above and below it (see _positions). These limits are the
-# readable envelope measured on the vendored v2.16.0 renderer with that placement; the degree
-# cap equals the node cap minus one because an operator hub linked to every other node on the
-# map is the normal shape of an apex-level estate.
+# readable envelope measured on the vendored v2.16.0 renderer with that placement and re-checked
+# on v3.3.4 (every hub-and-spoke map up to FORCE_MAX_NODES still renders); the degree cap equals
+# the node cap minus one because an operator hub linked to every other node on the map is the
+# normal shape of an apex-level estate.
 BLUEPRINT_LIMITS = {"components": 12, "connections": 18, "max_degree": 11}
 # CTI_ARCHIFY=force: the widest map the grid can hold without a hub route crossing a spoke —
 # one full row of spokes above the hub and one below (ARCHIFY_MAX_COLS each), plus the hub.
@@ -513,6 +514,12 @@ def build_architecture_ir(data, collapse=None):
         "diagram_type": "architecture",
         "meta": {
             "title": str(case.get("label") or case.get("subject") or "CTI Entity Relationship Map"),
+            # Required by the v3 schema (a portable relative .html path); the CLI's explicit
+            # output argument still decides where the file is written.
+            "output": "blueprint.html",
+            # The v3 viewer footer links to Archify's GitHub star / feedback pages; a report
+            # embed carries no third-party links.
+            "feedback_links": False,
         },
         "layout": {
             "mode": "grid",

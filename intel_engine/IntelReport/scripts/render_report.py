@@ -744,6 +744,9 @@ def render_pdf(body, stem, m, resource_dir):
                   "-M", "toc-title=%s" % S(lang, "contents"),
                   "-V", "fontsize=10pt", "-V", "linestretch=1.08",
                   "-V", "linkcolor=steel",
+                  # pandoc >= 3.2 loads xcolor in its own template before the house header; the
+                  # global `table` class option reaches it there, so \rowcolors still exists.
+                  "-V", "classoption=table",
                   "--include-in-header", defs,
                   "--include-in-header", HOUSE_HEADER,
                   "--include-before-body", cover,

@@ -1781,7 +1781,12 @@ def main():
                 mask_personas=a.mask_personas, show_sensitive=a.show_sensitive, brief=not a.no_brief)
     for k, v in out.items():
         print(f"  {k:14s} {chr(10) + v if k in ('render_error', 'brief_error') else v}")
-    sys.exit(1 if "render_error" in out else 0)
+    if "render_error" in out:
+        sys.exit(1)
+    if "brief_error" in out:     # the full report is written; the executive brief is not
+        sys.stderr.write(f"ERROR: executive brief NOT written (full report kept): {out['brief_error']}\n")
+        sys.exit(2)
+    sys.exit(0)
 
 
 if __name__ == "__main__":

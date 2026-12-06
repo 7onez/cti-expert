@@ -21,7 +21,12 @@ SAFETY CONTRACT
     argument (or argument value) not listed there is refused and never executed.
   * Version-gated args: a step's `min_version` names the REA release its `args` need. On an older
     REA the args are dropped (recorded as the run's `args_skipped`), the command still runs; if REA
-    still answers `Unknown flag`, the command is retried once without args.
+    still answers `Unknown flag`, the command is retried once without args. references/rea.json
+    `global_args` (REA's own global options, e.g. --no-retain) are gated the same way per group.
+  * Complete Evidence only: from REA 7.0.0 an omitted `--detail` returns a summary envelope with no
+    normalized_result once the record exceeds REA's agent budget, so every step with a detail
+    selector passes `--detail complete`, and a reply without normalized_result is an error run —
+    never an empty, "clean" result.
   * Never installs or updates REA. A missing binary is a recorded COLLECTION LIMITATION, so an
     absent REA section is never read as "no .NET strings / no Dart packages".
   * Attribution rail: everything here is a fact or a cited lead. REA's indicators are NEVER merged
@@ -64,13 +69,21 @@ _STATIC_CEILING = frozenset({
     "inspect-pe-resources",
 })
 
-# The only extra arguments a rea.json step may pass, mapped to the values each accepts (None = a
-# boolean flag that takes no value). `--format json` is added by _call itself. Every entry is a
-# parse/output option of a static command above; none launches, attaches or fetches.
+# The only extra arguments a rea.json step (or global_args group) may pass, mapped to the values
+# each accepts (None = a boolean flag that takes no value). `--format json` is added by _call
+# itself. Every entry is a parse/output option of a static command above; none launches, attaches
+# or fetches. `--no-retain` keeps REA from copying an over-budget result into its private cache.
 _ALLOWED_ARGS = {
     "--include-string-literals": None,
     "--artifact-format": frozenset({"asar"}),
+    "--detail": frozenset({"complete"}),
+    "--no-retain": None,
 }
+
+# REA 7.0.0 target-failure kinds (details.failure_kind) that REA files under the unsupported_target
+# category although the file IS of the right type: the sample's bytes broke the parser. These are
+# error runs, not "not applicable" — a malformed or truncated sample is worth a look.
+_BROKEN_TARGET_KINDS = frozenset({"malformed", "truncated"})
 
 
 def args_allowed(args):
@@ -96,10 +109,33 @@ def version_tuple(v):
     return tuple(int(x or 0) for x in m.groups()) if m else None
 
 
+def global_args(have, version):
+    """references/rea.json global_args for this REA: (args, skipped[]). A group whose tokens fall
+    outside _ALLOWED_ARGS is refused (stderr warning) and one this REA is older than is dropped;
+    both are recorded in `skipped`. An unknown version passes every allowed group (an `Unknown flag`
+    answer then triggers the one retry without args)."""
+    args, skipped = [], []
+    for group in GLOBAL_ARGS:
+        toks = group.get("args") if isinstance(group, dict) else None
+        bad = args_allowed(toks) if isinstance(toks, list) and toks else f"{group!r} (args must be a list)"
+        if bad is not None:
+            sys.stderr.write(f"[bp_rea] refused global argument {bad!r} (_ALLOWED_ARGS in bp_rea.py)\n")
+            skipped.append({"args": toks if isinstance(toks, list) else [], "reason": f"argument {bad} not allowed"})
+            continue
+        need = version_tuple(group.get("min_version"))
+        if need and have and have < need:
+            skipped.append({"args": list(toks), "reason": f"REA {version} is older than "
+                                                          f"{group['min_version']}, which these args need"})
+            continue
+        args += toks
+    return args, skipped
+
+
 # Conservative minimum: no commands at all, so a broken data file runs nothing (and says so).
 _REA_FALLBACK = {
-    "install": {"pinned_version": "6.9.0", "env": "REA_BIN",
-                "install_hint": "npm install --global rea-agents@6.9.0"},
+    "install": {"pinned_version": "7.0.0", "env": "REA_BIN",
+                "install_hint": "npm install --global rea-agents@7.0.0"},
+    "global_args": [],
     "commands": {},
     "limits": {"max_literals": 5000, "max_citations": 50, "max_facts_per_label": 10,
                "max_json_depth": 64},
@@ -114,6 +150,7 @@ _REA_FALLBACK = {
 _REF = bp_refs.load_ref(bp_refs.ref_path(__file__, "rea.json"), _REA_FALLBACK)
 INSTALL = _REF["install"]
 COMMANDS = _REF["commands"]
+GLOBAL_ARGS = _REF["global_args"]
 LIMITS = _REF["limits"]
 DART_PACKAGE_NOISE = frozenset(_REF["dart_package_noise"])
 # REA indicator kind -> tracker label. The only path from a REA literal into artifacts.trackers.
@@ -149,7 +186,7 @@ def resolve_bin():
 
 def _rea_env(binary):
     """REA is a `#!/usr/bin/env node` script: put its own bin dir first on PATH so the node it was
-    installed with (nvm / npm-global; REA 6.9.0 needs Node ^22.23.4 || ^24.22.1 || >=26.12.1)
+    installed with (nvm / npm-global; REA 7.0.0 needs Node ^22.23.4 || ^24.22.1 || >=26.12.1)
     runs it, not an older system node."""
     return {**os.environ,
             "PATH": os.path.dirname(os.path.abspath(binary)) + os.pathsep + os.environ.get("PATH", "")}
@@ -273,10 +310,12 @@ def _json_depth_over(text, cap):
 
 def _call(binary, command, path, args, timeout):
     """Run one static REA command. Returns (status, doc, error): status is ok / not_applicable /
-    error. REA reports a failure as a JSON object: `error` set (exit 0), or — REA 6.9.0 — only
-    `code`/`category` with no normalized_result (exit 1). An unsupported target is not_applicable.
+    error. REA reports a failure as a JSON object: `error` set (exit 0), or — REA >= 6.9.0 —
+    `code`/`category` with no normalized_result (exit 1). An unsupported target is not_applicable,
+    unless REA 7.0.0's details.failure_kind says the file is malformed/truncated (an error).
     Undecodable bytes are replaced, JSON nested past limits.max_json_depth is refused unparsed, and
-    an envelope of the wrong shape is an error — never a raise."""
+    an envelope of the wrong shape — or one without normalized_result (REA 7.0.0 summary
+    delivery) — is an error, never a raise."""
     try:
         p = subprocess.run([binary, command, path, *args, "--format", "json"], capture_output=True,
                            text=True, errors="replace", timeout=_floor(timeout), env=_rea_env(binary))
@@ -310,10 +349,17 @@ def _envelope(p):
         det = _dict(doc.get("details"))
         issue = next((i.get("message") for i in _list(det.get("issues")) if isinstance(i, dict)), None)
         reason = det.get("reason") or issue or doc.get("message") or doc.get("error") or doc["code"]
+        kind = det.get("failure_kind")
+        broken = isinstance(kind, str) and kind in _BROKEN_TARGET_KINDS
         status = ("not_applicable" if doc.get("category") in ("unsupported_provider", "unsupported_target")
-                  else "error")
-        return status, None, str(reason)[:300]
-    if not isinstance(doc.get("normalized_result", {}), dict):
+                  and not broken else "error")
+        return status, None, (f"{kind}: {reason}" if broken else str(reason))[:300]
+    if "normalized_result" not in doc:
+        delivery = _dict(doc.get("delivery"))
+        return "error", None, ("no normalized_result" + (
+            f": REA delivered a summary ({delivery.get('kind') or 'delivery'}), not the complete "
+            "Evidence" if delivery or "summary" in doc else ""))[:300]
+    if not isinstance(doc["normalized_result"], dict):
         return "error", None, "unexpected JSON shape: normalized_result is not an object"
     return "ok", doc, None
 
@@ -371,15 +417,16 @@ def _x_flutter(nr):
 
 
 def _x_dart_aot(nr):
+    # package: URIs are Dart import paths, never endpoints: they are NOT swept as literals — the
+    # host regex reads `package:flutter/material.dart` as the host `material.dart`.
     pool = nr.get("string_pool") or {}
     names = []
     for uri in pool.get("package_uris") or []:
         name = str(uri).split(":", 1)[-1].split("/", 1)[0]
-        if uri.startswith("package:") and name and name not in DART_PACKAGE_NOISE:
+        if uri.startswith("package:") and name and name not in DART_PACKAGE_NOISE and name not in names:
             names.append(name)
-    literals = [(u, "dart string pool") for u in pool.get("package_uris") or []]
-    return literals, {"rea_dart_package": names}, {"abi": nr.get("abi"),
-                                                  "package_uri_count": pool.get("package_uri_count_at_least")}
+    return [], {"rea_dart_package": names}, {"abi": nr.get("abi"),
+                                             "package_uri_count": pool.get("package_uri_count_at_least")}
 
 
 def _x_managed(nr):
@@ -473,6 +520,9 @@ def enrich(path, kind, evidence_dir=None):
         out["version_note"] = (f"installed REA {version or '?'} is not the pinned {pinned}; output "
                                "shapes may differ — upgrade/downgrade by hand, never automatically")
     have = version_tuple(version)
+    gargs, gskipped = global_args(have, version)
+    if gskipped:
+        out["global_args_skipped"] = gskipped
     flags, literals = {}, []
     for step in plan:
         if not isinstance(step, dict):
@@ -503,9 +553,11 @@ def enrich(path, kind, evidence_dir=None):
             timeout = int(step.get("timeout") or 300)
         except (TypeError, ValueError):
             timeout = 300
-        status, doc, err = _call(binary, cmd, path, args, timeout)
-        if args and err and "unknown flag" in err.lower():
-            skipped = {"args": args, "reason": f"REA rejected them ({err}); retried once without args"}
+        call_args = args + gargs
+        status, doc, err = _call(binary, cmd, path, call_args, timeout)
+        if call_args and err and "unknown flag" in err.lower():
+            skipped = {"args": (skipped["args"] if skipped else []) + call_args,
+                       "reason": f"REA rejected them ({err}); retried once without args"}
             status, doc, err = _call(binary, cmd, path, [], timeout)
         run = {"command": cmd, "status": status}
         if skipped:
@@ -530,14 +582,17 @@ def enrich(path, kind, evidence_dir=None):
                 out["detail"][cmd] = detail
             for label, vals in facts.items():
                 bucket = out["trackers"].setdefault(label, [])
-                bucket += [v for v in vals if v not in bucket]
+                bucket += [v for v in dict.fromkeys(vals) if v not in bucket]
                 del bucket[int(LIMITS.get("max_facts_per_label", 40)):]
             literals += [(v, cmd, loc) for v, loc in lits]
             run["literals"] = len(lits)
             if evidence_dir:
                 try:
                     os.makedirs(evidence_dir, exist_ok=True)
-                    sha = _dict(_dict(doc.get("subject")).get("digest")).get("sha256")
+                    subj = _dict(doc.get("subject"))
+                    # REA >= 6.10 (evidence_format 2): subject.identity.sha256; older: subject.digest
+                    sha = (_dict(subj.get("identity")).get("sha256")
+                           or _dict(subj.get("digest")).get("sha256"))
                     if not (isinstance(sha, str) and re.fullmatch(r"[0-9a-fA-F]{64}", sha)):
                         sha = "sample"
                     dest = os.path.join(evidence_dir, f"{sha}.{cmd}.json")

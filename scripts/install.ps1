@@ -5,7 +5,8 @@ Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 [-Headless
              Chromium (~200MB) for evidence screenshots, engage and the Cloudflare-escalation
              render, plus CloakBrowser. DOM renders use Moli, installed by default
              ($env:NO_MOLI=1 opts out).
-  -Go        Install Go-based tools (requires Go 1.21+)
+  -Go        Install Go-based tools (installs the latest stable Go - winget GoLang.Go, else
+             the sha256-verified go.dev zip - when `go` is missing or older than 1.21)
   -Telegram  Install the Telegram stack into the skill venv (telethon, opentele2,
              qrcode[pil], python-socks[asyncio]) - research account only
   -GHunt     Install GHunt as an isolated CLI (uv tool / pipx)
@@ -13,6 +14,11 @@ Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 [-Headless
   -Help      Show this help and exit without installing
 
 Opt-outs (env): NO_CLOAKBROWSER=1 NO_TELEGRAM=1 NO_GHUNT=1 NO_MOLI=1
+
+Runtimes it manages: Node.js latest LTS (winget OpenJS.NodeJS.LTS, else the nodejs.org zip
+verified against SHASUMS256.txt into %LOCALAPPDATA%\Programs\cti-expert-node) when `node` is
+missing or below the floor its consumers declare; Go for -Go. A Node/Go that already meets the
+floor is left alone; the managed copies are upgraded in place on re-run.
 
 Package engine: uv-first. Bootstraps Astral's uv (winget / official installer / pip),
 creates the venv with `uv venv`, installs libs with `uv pip` and CLI tools with `uv tool`.
@@ -60,7 +66,8 @@ $VenvDir = Join-Path $SkillRoot ".venv"
 $VenvScripts = Join-Path $VenvDir "Scripts"
 $VenvPython = Join-Path $VenvScripts "python.exe"
 $VenvPip = Join-Path $VenvScripts "pip.exe"
-$VendorDir = Join-Path $SkillRoot "cti-expert\vendor"
+# Vendor checkouts live in the skill's own (gitignored) vendor\ - wherever the skill is.
+$VendorDir = Join-Path $SkillDir "vendor"
 
 $script:Installed = 0
 $script:Skipped = 0
@@ -193,15 +200,239 @@ function Install-Uv {
     else { Log-Skip "uv (install manually from https://astral.sh/uv; using pip/venv fallback)" }
 }
 
-# Interactive browser collector (vercel-labs/agent-browser) — primary browser tool.
+# sha256 of a file, lowercase hex.
+function Get-Sha256Hex {
+    param([string]$Path)
+    return (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant()
+}
+
+# Put $Dir on the persisted user PATH (future shells) and this session's PATH.
+function Add-UserPath {
+    param([string]$Dir)
+    $userPath = [Environment]::GetEnvironmentVariable("PATH", "User")
+    if ("$userPath" -notlike "*$Dir*") {
+        [Environment]::SetEnvironmentVariable("PATH", (@($Dir, $userPath) | Where-Object { $_ }) -join ';', "User")
+    }
+    if ($env:PATH -notlike "*$Dir*") { $env:PATH = "$Dir;$env:PATH" }
+}
+
+# Clone $Repo into $Dir, or bring an existing checkout to the remote's current HEAD. fetch +
+# hard reset (not `pull`): these are disposable vendor checkouts, and a pull refuses on any
+# local edit or rewritten upstream history and then leaves the tool stale. A moved upstream
+# is followed by repointing origin.
+function Sync-GitRepo {
+    param([string]$Dir, [string]$Repo)
+    if (Test-Path (Join-Path $Dir ".git")) {
+        $origin = (git -C $Dir remote get-url origin 2>$null)
+        if ($origin -ne $Repo) { git -C $Dir remote set-url origin $Repo }
+        git -C $Dir fetch --quiet --depth 1 origin HEAD
+        if ($LASTEXITCODE -ne 0) { throw "git fetch failed" }
+        git -C $Dir reset --quiet --hard FETCH_HEAD
+        if ($LASTEXITCODE -ne 0) { throw "git reset failed" }
+    }
+    else {
+        if (Test-Path $Dir) { Remove-Item -Recurse -Force $Dir }
+        New-Item -ItemType Directory -Force -Path (Split-Path $Dir -Parent) | Out-Null
+        git clone --quiet --depth 1 $Repo $Dir
+        if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
+    }
+}
+
+# Global npm install of the LATEST release of $Spec. npm 11.x/12.x carry an install-script
+# allowlist (`allow-scripts`) and npm 12 blocks every install script not on it; $AllowScripts
+# names exactly the packages whose script the tool needs (comma-separated) - never an
+# allow-all. Older npm has no such setting and runs scripts anyway, so the flag is only passed
+# where this npm knows it. Leaves $LASTEXITCODE set.
+function Invoke-NpmGlobal {
+    param([string]$Spec, [string]$AllowScripts = "")
+    $npmArgs = @("install", "-g")
+    if ($AllowScripts) {
+        $cfg = (npm config ls -l 2>$null | Out-String)
+        if ($cfg -match '(?m)^allow-scripts ') { $npmArgs += "--allow-scripts=$AllowScripts" }
+    }
+    & npm @npmArgs $Spec 2>&1 | Out-Null
+}
+
+function Test-NpmGlobal {
+    param([string]$Package)
+    npm ls -g --depth=0 $Package *> $null
+    return $LASTEXITCODE -eq 0
+}
+
+# Node.js floor, set by the strictest consumer: rea-agents 7.0.0 (optional REA layer,
+# intel_engine\BinaryPivot\references\rea.json) declares engines
+# "^22.23.4 || ^24.22.1 || >=26.12.1"; agent-browser needs >=22, Pele >=20, Archify >=18.
+# One entry per accepted major line; the last entry also admits every later major.
+$NodeFloors = @("22.23.4", "24.22.1", "26.12.1")
+$NodeManagedDir = Join-Path $env:LOCALAPPDATA "Programs\cti-expert-node"
+
+function Test-NodeFloor {
+    param([string]$Version)
+    $v = $null
+    if (-not [version]::TryParse($Version, [ref]$v)) { return $false }
+    if ($v -ge [version]$NodeFloors[-1]) { return $true }
+    foreach ($f in $NodeFloors) {
+        $fv = [version]$f
+        if ($fv.Major -eq $v.Major -and $v -ge $fv) { return $true }
+    }
+    return $false
+}
+
+function Get-NodeVersion {
+    if (!(Test-Command "node")) { return "" }
+    $raw = (& node --version 2>$null | Select-Object -First 1)
+    if ($LASTEXITCODE -ne 0 -or !$raw) { return "" }
+    return ([string]$raw).Trim().TrimStart('v')
+}
+
+# Latest Node LTS zip from nodejs.org, verified against the release's SHASUMS256.txt, unpacked
+# into $NodeManagedDir (on the user PATH; `npm -g` installs land there too). $Have = the
+# version already there (no download when it is the latest). Returns the latest version.
+function Install-NodeOfficial {
+    param([string]$Have = "")
+    $arch = if ((Get-OSArchitecture) -match "Arm64") { "arm64" } else { "x64" }
+    # Invoke-RestMethod emits a JSON array as ONE object; piping the variable enumerates it.
+    $index = Invoke-RestMethod -UseBasicParsing -Uri "https://nodejs.org/dist/index.json"
+    $rel = $index | Where-Object { $_.lts } | Select-Object -First 1
+    if (!$rel) { throw "nodejs.org index lists no LTS release" }
+    $ver = [string]$rel.version
+    if ($ver.TrimStart('v') -eq $Have) { return $Have }
+    $name = "node-$ver-win-$arch.zip"
+    $sums = (Invoke-WebRequest -UseBasicParsing -Uri "https://nodejs.org/dist/$ver/SHASUMS256.txt").Content
+    if ($sums -is [byte[]]) { $sums = [System.Text.Encoding]::UTF8.GetString($sums) }
+    $line = ($sums -split "`n") | Where-Object { $_ -match "\s$([regex]::Escape($name))\s*$" } | Select-Object -First 1
+    if (!$line) { throw "SHASUMS256.txt for $ver has no entry for $name" }
+    $want = ($line.Trim() -split '\s+')[0].ToLowerInvariant()
+    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("node-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    try {
+        $zip = Join-Path $tmp $name
+        Invoke-WebRequest -UseBasicParsing -Uri "https://nodejs.org/dist/$ver/$name" -OutFile $zip
+        $got = Get-Sha256Hex $zip
+        if ($got -ne $want) { throw "sha256 mismatch for $name (got $got, published $want) - NOT installed" }
+        Expand-Archive -Path $zip -DestinationPath $tmp -Force
+        if (Test-Path $NodeManagedDir) { Remove-Item -Recurse -Force $NodeManagedDir -ErrorAction Stop }
+        New-Item -ItemType Directory -Force -Path (Split-Path $NodeManagedDir -Parent) | Out-Null
+        Move-Item -Path (Join-Path $tmp "node-$ver-win-$arch") -Destination $NodeManagedDir -ErrorAction Stop
+        Add-UserPath $NodeManagedDir
+    }
+    finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
+    return $ver.TrimStart('v')
+}
+
+# Make `node` meet the floor: keep a Node that does, else winget OpenJS.NodeJS.LTS (install or
+# upgrade), else the verified nodejs.org zip. The managed zip copy is kept at the latest LTS.
+function Install-Node {
+    $have = Get-NodeVersion
+    $src = if ($have) { (Get-Command node).Source } else { "" }
+    $managed = $src -and $src.StartsWith($NodeManagedDir, [System.StringComparison]::OrdinalIgnoreCase)
+    if ($have -and -not $managed -and (Test-NodeFloor $have)) { Log-Ok "node v$have (present at $src; meets the floor $($NodeFloors -join ', '))"; return }
+    if (-not $managed -and (Test-Command "winget")) {
+        if ($have) { winget upgrade --id OpenJS.NodeJS.LTS --exact --accept-package-agreements --accept-source-agreements 2>&1 | Out-Null }
+        if (-not $have -or $LASTEXITCODE -ne 0) { winget install --id OpenJS.NodeJS.LTS --exact --accept-package-agreements --accept-source-agreements 2>&1 | Out-Null }
+        Update-SessionPath
+        $now = Get-NodeVersion
+        if ($now -and (Test-NodeFloor $now)) {
+            if ($have -and $have -ne $now) { Log-Ok "node v$have -> v$now (winget OpenJS.NodeJS.LTS)" } else { Log-Ok "node v$now (winget OpenJS.NodeJS.LTS)" }
+            return
+        }
+    }
+    Invoke-Step "node" {
+        $latest = Install-NodeOfficial -Have $(if ($managed) { $have } else { "" })
+        if ($managed -and $have -eq $latest) { Log-Ok "node v$latest (latest LTS, $NodeManagedDir)" }
+        elseif ($have) { Log-Ok "node v$have -> v$latest (nodejs.org, SHASUMS256 verified)" }
+        else { Log-Ok "node v$latest (nodejs.org -> $NodeManagedDir, SHASUMS256 verified)" }
+        $active = (Get-Command node -ErrorAction SilentlyContinue).Source
+        if ($active -and -not $active.StartsWith($NodeManagedDir, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Write-Host "  !!  PATH resolves node to $active - put $NodeManagedDir first" -ForegroundColor Yellow
+        }
+    } | Out-Null
+}
+
+# Go: 1.21 is the oldest go that honours GOTOOLCHAIN=auto; from there each module's go line
+# (httpx 1.27.4, amass 1.27.3, subfinder 1.26.10 ...) pulls the matching toolchain itself.
+$GoFloor = [version]"1.21"
+$GoManagedDir = Join-Path $env:LOCALAPPDATA "Programs\cti-expert-go"
+
+function Get-GoVersion {
+    if (!(Test-Command "go")) { return "" }
+    $saved = $env:GOTOOLCHAIN; $env:GOTOOLCHAIN = "local"   # the installed toolchain, not a go.mod switch
+    $raw = (& go version 2>$null | Select-Object -First 1)
+    $env:GOTOOLCHAIN = $saved
+    return ([regex]::Match([string]$raw, '\d+\.\d+(\.\d+)?')).Value
+}
+
+# Latest stable Go zip from go.dev (sha256 from go.dev/dl/?mode=json) into $GoManagedDir.
+function Install-GoOfficial {
+    param([string]$Have = "")
+    $arch = if ((Get-OSArchitecture) -match "Arm64") { "arm64" } else { "amd64" }
+    $releases = Invoke-RestMethod -UseBasicParsing -Uri "https://go.dev/dl/?mode=json"
+    $rel = $releases | Where-Object { $_.stable } | Select-Object -First 1
+    $file = $rel.files | Where-Object { $_.os -eq "windows" -and $_.arch -eq $arch -and $_.kind -eq "archive" } | Select-Object -First 1
+    if (!$file) { throw "go.dev lists no windows-$arch archive" }
+    $ver = ([string]$rel.version) -replace '^go', ''
+    if ($ver -eq $Have) { return $Have }
+    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("go-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    try {
+        $zip = Join-Path $tmp $file.filename
+        Invoke-WebRequest -UseBasicParsing -Uri ("https://go.dev/dl/" + $file.filename) -OutFile $zip
+        $got = Get-Sha256Hex $zip
+        if ($got -ne $file.sha256) { throw "sha256 mismatch for $($file.filename) (got $got) - NOT installed" }
+        Expand-Archive -Path $zip -DestinationPath $tmp -Force
+        if (Test-Path $GoManagedDir) { Remove-Item -Recurse -Force $GoManagedDir -ErrorAction Stop }
+        New-Item -ItemType Directory -Force -Path (Split-Path $GoManagedDir -Parent) | Out-Null
+        Move-Item -Path (Join-Path $tmp "go") -Destination $GoManagedDir -ErrorAction Stop
+        Add-UserPath (Join-Path $GoManagedDir "bin")
+    }
+    finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
+    return $ver
+}
+
+# Make `go` usable (>= 1.21): keep a found one, else winget GoLang.Go, else the go.dev zip.
+# Returns $true when a usable go is on PATH.
+function Install-GoToolchain {
+    $have = Get-GoVersion
+    $src = if ($have) { (Get-Command go).Source } else { "" }
+    $managed = $src -and $src.StartsWith($GoManagedDir, [System.StringComparison]::OrdinalIgnoreCase)
+    if ($have -and -not $managed -and ([version]$have -ge $GoFloor)) { Log-Ok "go $have (present at $src; GOTOOLCHAIN=auto fetches newer toolchains a module asks for)"; return $true }
+    if (-not $managed -and (Test-Command "winget")) {
+        if ($have) { winget upgrade --id GoLang.Go --exact --accept-package-agreements --accept-source-agreements 2>&1 | Out-Null }
+        if (-not $have -or $LASTEXITCODE -ne 0) { winget install --id GoLang.Go --exact --accept-package-agreements --accept-source-agreements 2>&1 | Out-Null }
+        Update-SessionPath
+        $now = Get-GoVersion
+        if ($now -and ([version]$now -ge $GoFloor)) { Log-Ok "go $now (winget GoLang.Go)"; return $true }
+    }
+    $ok = Invoke-Step "Go" {
+        $latest = Install-GoOfficial -Have $(if ($managed) { $have } else { "" })
+        if ($managed -and $have -eq $latest) { Log-Ok "go $latest (latest stable, $GoManagedDir)" }
+        else { Log-Ok "go $latest (go.dev -> $GoManagedDir, sha256 verified)" }
+    }
+    return ($ok -and [bool](Get-GoVersion))
+}
+
+# Interactive browser collector (vercel-labs/agent-browser) — primary browser tool. Its
+# postinstall links the per-platform native binary over npm's shims, so it is the one script
+# allowed (the launcher would link on first run otherwise).
 function Install-AgentBrowser {
-    if (Test-Command "agent-browser") { Log-Ok "agent-browser (present)" }
-    elseif (Test-Command "npm")   { Invoke-Step "agent-browser" { npm install -g agent-browser | Out-Host; if ($LASTEXITCODE -ne 0) { throw "npm install -g agent-browser failed" }; Log-Ok "agent-browser (npm)" } | Out-Null }
+    $present = Test-Command "agent-browser"
+    if ((Test-Command "npm") -and (-not $present -or (Test-NpmGlobal "agent-browser"))) {
+        Invoke-Step "agent-browser" {
+            Invoke-NpmGlobal "agent-browser@latest" "agent-browser"
+            if ($LASTEXITCODE -ne 0) { throw "npm install -g agent-browser@latest failed" }
+            if ($present) { Log-Ok "agent-browser updated (npm)" } else { Log-Ok "agent-browser (npm)" }
+        } | Out-Null
+    }
+    elseif ($present) { Log-Skip "agent-browser (present; not npm-managed)" }
     elseif (Test-Command "cargo") { Invoke-Step "agent-browser" { cargo install agent-browser | Out-Host; if ($LASTEXITCODE -ne 0) { throw "cargo install agent-browser failed" }; Log-Ok "agent-browser (cargo)" } | Out-Null }
     elseif (Test-Command "scoop") { Invoke-Step "agent-browser" { scoop install agent-browser | Out-Host; if (!(Test-Command "agent-browser")) { throw "scoop install agent-browser failed" }; Log-Ok "agent-browser (scoop)" } | Out-Null }
     else { Write-Host "  --  agent-browser needs npm, cargo, or scoop (see techniques/agent-browser.md)" -ForegroundColor Yellow; $script:Skipped++ }
     if (Test-Command "agent-browser") {
-        Invoke-Step "agent-browser Chrome" { agent-browser install 2>&1 | Out-Null; Log-Ok "agent-browser Chrome runtime" } | Out-Null
+        Invoke-Step "agent-browser Chrome" {
+            agent-browser install 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "agent-browser install failed (run it by hand)" }
+            Log-Ok "agent-browser Chrome runtime"
+        } | Out-Null
     }
 }
 
@@ -273,34 +504,24 @@ function Install-PipPackage {
 
 function Install-Blackbird {
     $alreadyInstalled = Test-PythonImport "blackbird"
-    $blackbirdRepo = "https://github.com/p1ngul1n0/blackbird.git"
+    # Upstream moved from p1ngul1n0/blackbird; GitHub redirects the old URL, but follow it.
+    $blackbirdRepo = "https://github.com/antoniaci/blackbird.git"
     $blackbirdDir = Join-Path $VendorDir "blackbird"
     Invoke-Step "blackbird" {
-        New-Item -ItemType Directory -Force -Path $VendorDir | Out-Null
-        if (Test-Path (Join-Path $blackbirdDir ".git")) {
-            git -C $blackbirdDir pull --quiet
-            if ($LASTEXITCODE -ne 0) { throw "git pull failed" }
-        }
-        else {
-            if (Test-Path $blackbirdDir) { Remove-Item -Recurse -Force $blackbirdDir }
-            git clone --quiet --depth 1 $blackbirdRepo $blackbirdDir
-            if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
-        }
-        # Relax version pins that block Python 3.14 binary wheels (mirrors install.sh).
+        Sync-GitRepo $blackbirdDir $blackbirdRepo
+        # requirements.txt pins every package exactly (==). Installed as-is into the SHARED skill
+        # venv those pins downgrade what the harness and report layers need (requests, urllib3,
+        # rich, pillow ...), and the pinned aiohttp/pillow have no CPython 3.14 wheels. Install
+        # the pins as floors from a temp copy - the checkout stays pristine (mirrors install.sh).
         $blackbirdReq = Join-Path $blackbirdDir "requirements.txt"
-        if (Test-Path $blackbirdReq) {
-            $relaxed = (Get-Content $blackbirdReq) `
-                -replace 'aiohttp==.*', 'aiohttp>=3.13' `
-                -replace 'yarl==.*', 'yarl>=1.17' `
-                -replace 'multidict==.*', 'multidict>=6.0' `
-                -replace 'aiohappyeyeballs==.*', 'aiohappyeyeballs>=2.3' `
-                -replace 'aiosignal==.*', 'aiosignal>=1.3' `
-                -replace 'frozenlist==.*', 'frozenlist>=1.4' `
-                -replace 'propcache==.*', 'propcache>=0.2'
-            Set-Content -Path $blackbirdReq -Value $relaxed -Encoding ASCII
+        if (!(Test-Path $blackbirdReq)) { throw "requirements.txt missing from the checkout" }
+        $relaxedReq = Join-Path ([System.IO.Path]::GetTempPath()) ("blackbird-req-" + [guid]::NewGuid().ToString("N") + ".txt")
+        try {
+            (Get-Content $blackbirdReq) -replace '^([A-Za-z0-9_.-]+(\[[^\]]*\])?)==', '$1>=' | Set-Content -Path $relaxedReq -Encoding ASCII
+            Invoke-VenvPip --quiet --upgrade -r $relaxedReq
+            if ($LASTEXITCODE -ne 0) { throw "install -r blackbird requirements failed" }
         }
-        Invoke-VenvPip --quiet --upgrade -r $blackbirdReq
-        if ($LASTEXITCODE -ne 0) { throw "install -r blackbird requirements failed" }
+        finally { Remove-Item -Force $relaxedReq -ErrorAction SilentlyContinue }
         $sitePackages = & $VenvPython -c "import site; print(site.getsitepackages()[0])"
         Set-Content -Path (Join-Path $sitePackages "blackbird.pth") -Value $blackbirdDir -Encoding ASCII -ErrorAction Stop
         if ($alreadyInstalled) { Log-Ok "blackbird updated from source" } else { Log-Ok "blackbird (source checkout)" }
@@ -383,7 +604,10 @@ function Install-GoTool {
 
     $alreadyInstalled = Test-Command $Command
     Invoke-Step $Name {
-        go install $Module
+        # GOTOOLCHAIN=auto: a module whose go line is newer than the installed go builds with
+        # the toolchain it names (downloaded and checksum-verified by the go command).
+        $saved = $env:GOTOOLCHAIN; $env:GOTOOLCHAIN = "auto"
+        try { go install $Module } finally { $env:GOTOOLCHAIN = $saved }
         if ($LASTEXITCODE -ne 0) { throw "go install failed" }
         if ($alreadyInstalled) { Log-Ok "$Name updated" } else { Log-Ok $Name }
     } | Out-Null
@@ -441,7 +665,25 @@ function Install-GitHubReleaseBinary {
         $archivePath = Join-Path $tempDir $asset.name
 
         try {
-            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archivePath -Headers @{ "User-Agent" = "cti-expert-installer" }
+            Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $archivePath -Headers @{ "User-Agent" = "cti-expert-installer" }
+            # Verify against the sha256 the release publishes: the asset's own `digest` (GitHub
+            # computes it on upload), else the release's checksums file. Neither, or a mismatch,
+            # and the archive is NOT installed.
+            $want = ""
+            $digestProp = $asset.PSObject.Properties["digest"]
+            if ($digestProp -and ([string]$digestProp.Value) -match '^sha256:([0-9a-fA-F]{64})$') { $want = $Matches[1].ToLowerInvariant() }
+            if (-not $want) {
+                $sumsAsset = $release.assets | Where-Object { $_.name -match '(?i)(checksums?|sha256sums?)[^/]*\.txt$' } | Select-Object -First 1
+                if ($sumsAsset) {
+                    $sums = (Invoke-WebRequest -UseBasicParsing -Uri $sumsAsset.browser_download_url -Headers @{ "User-Agent" = "cti-expert-installer" }).Content
+                    if ($sums -is [byte[]]) { $sums = [System.Text.Encoding]::UTF8.GetString($sums) }   # octet-stream on PS 5.1
+                    $line = ($sums -split "`n") | Where-Object { $_ -match "^\s*([0-9a-fA-F]{64})\s+\*?$([regex]::Escape($asset.name))\s*$" } | Select-Object -First 1
+                    if ($line) { $want = (($line.Trim() -split '\s+')[0]).ToLowerInvariant() }
+                }
+            }
+            if (-not $want) { throw "$Repo $($release.tag_name) publishes no sha256 for $($asset.name) - NOT installed" }
+            $got = Get-Sha256Hex $archivePath
+            if ($got -ne $want) { throw "sha256 mismatch for $($asset.name) (got $got, published $want) - NOT installed" }
             if ($archivePath -match "\.zip$") {
                 Expand-Archive -Path $archivePath -DestinationPath $tempDir -Force
             }
@@ -503,10 +745,44 @@ else {
 }
 
 Write-Section "Python environment"
+# Python floor for the skill venv: the current numpy (2.5) and networkx (3.7) need CPython 3.12+
+# (matplotlib 3.11 needs 3.11+); on an older interpreter the resolver silently settles on old
+# releases. With uv, an installed interpreter at or above the floor is used, else uv installs a
+# managed CPython, newest first (3.14 is the version the skill is tested on). Mirrors install.sh.
+$PyFloor = [version]"3.12"
+$PyManagedPrefs = @("3.14", "3.13", "3.12")
+function Get-PyVersion {
+    param([string]$Exe)
+    $v = (& $Exe -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null | Select-Object -First 1)
+    if ($LASTEXITCODE -ne 0 -or !$v) { return "" }
+    return "$v".Trim()
+}
+function Get-UvPythonSpec {
+    $found = (uv python find ">=$PyFloor" 2>$null | Select-Object -First 1)
+    if ($LASTEXITCODE -eq 0 -and $found) { return "$found".Trim() }
+    foreach ($v in $PyManagedPrefs) {
+        uv python install $v *> $null
+        if ($LASTEXITCODE -eq 0) { return $v }
+    }
+    return ""
+}
+if ((Test-Path $VenvPython) -and (Test-Command "uv")) {
+    $venvVer = Get-PyVersion $VenvPython
+    if ($venvVer -and ([version]$venvVer -lt $PyFloor)) {
+        $spec = Get-UvPythonSpec
+        if ($spec) {
+            # Every later step reinstalls into the venv, so nothing the installer provides is lost.
+            Remove-Item -Recurse -Force $VenvDir
+            uv venv --python $spec $VenvDir *> $null
+            if (Test-Path $VenvPython) { Log-Ok "rebuilt venv on CPython $spec (was $venvVer, below $PyFloor)" }
+        }
+    }
+}
 if (!(Test-Path $VenvPython)) {
     Invoke-Step "Python virtual environment" {
         if (Test-Command "uv") {
-            uv venv $VenvDir
+            $spec = Get-UvPythonSpec
+            if ($spec) { uv venv --python $spec $VenvDir } else { uv venv $VenvDir }
         }
         elseif (Get-Command "py" -ErrorAction SilentlyContinue) {
             py -3 -m venv $VenvDir
@@ -525,6 +801,10 @@ else {
     Log-Skip "Python virtual environment"
 }
 & $VenvPython --version
+$venvVer = Get-PyVersion $VenvPython
+if ($venvVer -and ([version]$venvVer -lt $PyFloor)) {
+    Write-Host "  !!  venv Python $venvVer is below $PyFloor and uv could not supply a newer CPython - numpy/networkx/matplotlib resolve to older releases (install uv, then re-run)" -ForegroundColor Yellow
+}
 if (Test-Command "uv") {
     Log-Ok "uv manages package installs (pip bootstrap not needed)"
 }
@@ -548,7 +828,6 @@ Install-WingetPackage "QPDF" "qpdf" "QPDF.QPDF"
 Install-WingetPackage "Graphviz" "dot" "Graphviz.Graphviz"   # cloud architecture figure (`dot`)
 Install-WingetPackage "whois (Sysinternals)" "whois" "Microsoft.Sysinternals.Whois"
 Install-WingetPackage "dig (ISC BIND)" "dig" "ISC.Bind"
-Install-WingetPackage "Graphviz" "dot" "Graphviz.Graphviz"   # IntelGraph link graphs need the `dot` binary
 
 # PlantUML renders the workflow .puml sources -> SVG/PNG (assets\workflow-*.svg). It needs Java
 # and Graphviz (installed above). Best-effort and unconditional: a miss only means the committed
@@ -612,11 +891,17 @@ else {
 Install-WingetPackage "FFmpeg" "ffmpeg" "Gyan.FFmpeg"
 Install-WingetPackage "ImageMagick" "magick" "ImageMagick.ImageMagick"
 Install-WingetPackage "Tesseract OCR" "tesseract" "UB-Mannheim.TesseractOCR"   # keyless local OCR fallback (UB-Mannheim build bundles vie/chi_sim + many langs)
-Install-WingetPackage "Node.js LTS" "node" "OpenJS.NodeJS.LTS"   # Node 20+ for npx multix + agent-browser
-if (Test-Command "npm") {
-    if (Test-Command "rmbg") { Log-Skip "rmbg-cli (present)" }
-    else { npm install -g rmbg-cli 2>&1 | Out-Null; if (Test-Command "rmbg") { Log-Ok "rmbg-cli (npm)" } else { Log-Skip "rmbg-cli (optional; npm install failed)" } }
+Install-Node
+# rmbg-cli (optional AI background removal). No install script is allowed: its blocked ones are
+# onnxruntime-node's (fetches the optional CUDA provider only) and sharp's (a no-op check when
+# the prebuilt @img package is present); both load without them.
+if ((Test-Command "npm") -and (-not (Test-Command "rmbg") -or (Test-NpmGlobal "rmbg-cli"))) {
+    $hadRmbg = Test-Command "rmbg"
+    Invoke-NpmGlobal "rmbg-cli@latest"
+    if ($LASTEXITCODE -eq 0 -and (Test-Command "rmbg")) { if ($hadRmbg) { Log-Ok "rmbg-cli updated (npm)" } else { Log-Ok "rmbg-cli (npm)" } }
+    else { Log-Skip "rmbg-cli (optional; npm install -g rmbg-cli failed)" }
 }
+elseif (Test-Command "rmbg") { Log-Skip "rmbg-cli (present; not npm-managed)" }
 else { Log-Skip "rmbg-cli (needs npm; optional)" }
 # Local Whisper — keyless offline A/V transcription fallback (optional; pulls CTranslate2 + a model on first run)
 if (Test-Command "whisper-ctranslate2") { Log-Skip "whisper-ctranslate2 (present)" }
@@ -722,25 +1007,7 @@ $sharetraceRepo = "https://github.com/7onez/sharetrace.git"
 $sharetraceDir = Join-Path $VendorDir "sharetrace"
 $sharetraceOk = Test-PythonImport "sharetrace"
 Invoke-Step "sharetrace" {
-    New-Item -ItemType Directory -Force -Path $VendorDir | Out-Null
-    if (Test-Path (Join-Path $sharetraceDir ".git")) {
-        $currentOrigin = (git -C $sharetraceDir remote get-url origin 2>$null)
-        if ($currentOrigin -eq $sharetraceRepo) {
-            git -C $sharetraceDir pull --quiet
-            if ($LASTEXITCODE -ne 0) { throw "git pull failed" }
-        }
-        else {
-            Write-Host "  --  sharetrace: origin mismatch ($currentOrigin); re-cloning from 7onez fork" -ForegroundColor Yellow
-            Remove-Item -Recurse -Force $sharetraceDir
-            git clone --quiet --depth 1 $sharetraceRepo $sharetraceDir
-            if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
-        }
-    }
-    else {
-        if (Test-Path $sharetraceDir) { Remove-Item -Recurse -Force $sharetraceDir }
-        git clone --quiet --depth 1 $sharetraceRepo $sharetraceDir
-        if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
-    }
+    Sync-GitRepo $sharetraceDir $sharetraceRepo
     Invoke-VenvPip --quiet --upgrade -r (Join-Path $sharetraceDir "requirements.txt")
     if ($LASTEXITCODE -ne 0) { throw "install --upgrade -r sharetrace requirements failed" }
     $sitePackages = & $VenvPython -c "import site; print(site.getsitepackages()[0])"
@@ -883,7 +1150,9 @@ elseif ($env:NO_GHUNT -eq "1") {
 else {
     $ghuntVia = $null
     if (Test-Command "uv") {
-        uv tool install --force ghunt *> $null
+        # ghunt 2.3.4 caps pillow below 11, which has no wheels past CPython 3.13 - and uv may
+        # already hold a newer managed CPython (theHarvester needs >= 3.14), so bound it.
+        uv tool install --force --python ">=3.10,<3.14" ghunt *> $null
         if ($LASTEXITCODE -eq 0) { $ghuntVia = "uv tool" }
     }
     if (-not $ghuntVia -and (Test-Command "pipx")) {
@@ -901,22 +1170,24 @@ else {
 
 Write-Section "Go tools"
 if ($Go) {
-    if (!(Test-Command "go")) {
-        Log-Fail "Go tools" "Go not found; install from https://go.dev/dl/ then re-run with -Go"
-    }
-    else {
-        go version
-        $goPath = (go env GOPATH).Trim()
+    if (Install-GoToolchain) {
+        $goPath = ("$(go env GOPATH)" -split ';')[0].Trim()
         if (!$goPath) { $goPath = Join-Path $env:USERPROFILE "go" }
-        $goBin = Join-Path $goPath "bin"
-        if ($env:PATH -notlike "*$goBin*") { $env:PATH = "$env:PATH;$goBin" }
+        $goBin = "$(go env GOBIN)".Trim()
+        if (!$goBin) { $goBin = Join-Path $goPath "bin" }
+        New-Item -ItemType Directory -Force -Path $goBin | Out-Null
+        Add-UserPath $goBin   # `go install` targets are not on a fresh shell's PATH otherwise
 
         $arch = Get-OSArchitecture
         $phoneInfogaArch = if ($arch -eq "Arm64") { "arm64" } else { "x86_64|amd64" }
         Install-GitHubReleaseBinary "PhoneInfoga" "phoneinfoga" "sundowndev/phoneinfoga" "Windows.*($phoneInfogaArch).*(zip|tar\.gz)$" $goBin "version"
         Install-GoTool "Subfinder" "subfinder" "github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest"
-        Install-GoTool "Amass" "amass" "github.com/owasp-amass/amass/v4/...@master"
+        # Amass v5 moved the module to /v5 and the CLI to cmd/amass (v4/...@master no longer
+        # resolves to a release).
+        Install-GoTool "Amass" "amass" "github.com/owasp-amass/amass/v5/cmd/amass@latest"
         Install-GoTool "GAU" "gau" "github.com/lc/gau/v2/cmd/gau@latest"
+        # The repo now lives at github.com/gitleaks/gitleaks, but its go.mod still declares
+        # github.com/zricethezav/gitleaks/v8 - `go install` must use the declared module path.
         Install-GoTool "Gitleaks" "gitleaks" "github.com/zricethezav/gitleaks/v8@latest"
         Install-GoTool "httpx" "httpx" "github.com/projectdiscovery/httpx/cmd/httpx@latest"
 
@@ -930,7 +1201,7 @@ if ($Go) {
     }
 }
 else {
-    Write-Host "  --  Skipped (add -Go to install Go tools, requires Go 1.21+)" -ForegroundColor Yellow
+    Write-Host "  --  Skipped (add -Go to install Go tools; installs Go itself when missing)" -ForegroundColor Yellow
 }
 
 Write-Section "Report diagram engine (Pele)"

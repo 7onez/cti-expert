@@ -14,6 +14,12 @@ indicator/selector extraction run client-side in vanilla JS inside the template.
 Usage:
     uv run generate-cti-html.py <case.json> <out.html> [template.html]
     python3 generate-cti-html.py <case.json> <out.html> [template.html]
+        [--full-md REPORT.md] [--lang en|vi] [--no-brief]
+
+Also writes the EXECUTIVE BRIEF beside it, <out stem>-BRIEF.html (+ -BRIEF.md / .lint.json), derived
+from the full-report markdown (scripts/cti_brief.py): --full-md, else the JSON's `report_markdown`,
+else the sibling <case.json stem>.md. Exit 2 = the full HTML was written but the brief was not
+(the inputs tried are named on stderr); --no-brief skips it.
 
 The case JSON uses the same flat "report JSON" shape consumed by the DOCX
 generator (see scripts/sample-cti-report-data.json and handbook/report-export.md).
@@ -40,6 +46,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cti_text_normalize import normalize_obj
 from cti_timeouts import CALL_TIMEOUT  # per-call ceiling (CTI_CALL_TIMEOUT)
 import cti_report_sections as RS
+import cti_brief
 
 PLACEHOLDER = "__CTI_CASE_DATA__"
 
@@ -102,12 +109,13 @@ def build_archify_html(data):
             [node, ARCHIFY_BIN, "render", "architecture", ir_path, out_path],
             capture_output=True, text=True, timeout=CALL_TIMEOUT, env=env)
         if proc.returncode != 0 or not os.path.isfile(out_path):
-            # Archify prints a stack trace, then "Error: <summary>" followed by the
-            # diagnostic lines ("- [gate] ..." or an indented schema path).
+            # Archify 3.x prints "<summary>:" then the diagnostic lines ("- <path> <reason>",
+            # an indented schema path, "[code] ..."), no stack; older builds prefixed the
+            # summary with "Error:" after a stack trace.
             lines = [l for l in (proc.stderr or proc.stdout or "").strip().splitlines()
                      if l.strip() and "file://" not in l and ".mjs:" not in l]
-            at = next((i for i, l in enumerate(lines) if l.startswith("Error:")), None)
-            diag = " ".join(l.strip() for l in lines[at:at + 2]) if at is not None else (lines[0] if lines else "unknown error")
+            at = next((i for i, l in enumerate(lines) if l.startswith("Error:")), 0)
+            diag = " ".join(l.strip() for l in lines[at:at + 2]) or "unknown error"
             return None, "render failed%s: %s" % (" (forced)" if force else "", diag)
         with open(out_path, encoding="utf-8") as f:
             return f.read(), detail
@@ -315,8 +323,10 @@ def build_house_html(data, base=None):
 
 
 def main(argv):
+    argv, brief = cti_brief.pop_brief_flags(argv)
     if len(argv) < 2:
-        print("usage: generate-cti-html.py <case.json> <out.html> [template.html]")
+        print("usage: generate-cti-html.py <case.json> <out.html> [template.html] "
+              "[--full-md REPORT.md] [--lang en|vi] [--no-brief]")
         return 2
     case_path, out_path = argv[0], argv[1]
     here = os.path.dirname(os.path.abspath(__file__))
@@ -384,7 +394,11 @@ def main(argv):
     print("  Analysis sections (report block): %s" % (
         "embedded" if (house_kq or house_body) else "none in this report JSON"))
     print("  open in any browser - fully offline, no external dependencies.")
-    return 0
+    if brief["no_brief"]:
+        return 0
+    # the executive brief beside it (<out stem>-BRIEF.html), derived from the full-report markdown;
+    # 2 = the full HTML is written but the brief is not
+    return cti_brief.brief_for_export(case_path, data, out_path, {"html"}, brief["full_md"], brief["lang"])
 
 
 if __name__ == "__main__":

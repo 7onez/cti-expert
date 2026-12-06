@@ -111,7 +111,7 @@ python3 scripts/backend/intel.py harness doctor [--backend X]      # which LLM b
 S="$SKILL_DIR/scripts"
 uv run "$S/build_report_data.py" "${INTEL_HOME:-$SKILL_DIR/intel_engine}/cases/<CASE-ID>" -o REPORT.json
 uv run "$S/build_report_data.py" --from-report REPORT.json --csv REPORT.csv   # after any Step 0 merge
-uv run "$S/generate-cti-html.py"  REPORT.json REPORT.html
+uv run "$S/generate-cti-html.py"  REPORT.json REPORT.html            # + REPORT-BRIEF.html (exit 2 = brief missing, full kept)
 uv run "$S/generate-cti-iocs.py"  REPORT.json IOC-PREFIX --format all
 python3 "$SKILL_DIR/scripts/backend/intel.py" house-report <CASE-ID>          # case dir → editorial PDF+DOCX
 uv run "$S/generate-cti-docx-hybrid.py" REPORT.md REPORT.json REPORT.docx --pdf # no case dir → dashboard DOCX/PDF
@@ -196,7 +196,8 @@ There is no formatter, linter, or lockfile in the repo; `audit.sh` is the only g
 
 ## Runtime/Tooling Preferences
 
-- **Python 3.10+**, **uv first** (`uv run` scripts, `uv pip install --python <venv>` libs,
+- **Python 3.12+ for the skill venv** (the installer has uv provide CPython 3.14 when the system
+  Python is older; the stdlib engine layers still run on 3.10+), **uv first** (`uv run` scripts, `uv pip install --python <venv>` libs,
   `uv tool install` CLIs); fallback `python3`/`py` + pip/pipx. A uv venv has no pip. On Windows
   `python` may be a Store stub — prefer uv or the `py` launcher.
 - **Detect the OS once** (`uname -s` / `$IsWindows`) and dispatch shell + package manager
@@ -204,9 +205,10 @@ There is no formatter, linter, or lockfile in the repo; `audit.sh` is the only g
 - Dependency truth = `requirements.txt`, `scripts/requirements.txt`, per-engine
   `intel_engine/*/requirements.txt`, PEP 723 headers. No `pyproject`, no lockfile, no Node manifest
   except vendored `scripts/vendor/archify`.
-- Optional, feature-scoped tooling — never make baseline: pandoc + xelatex (IntelReport PDF/DOCX),
-  Graphviz `dot` (graphs/cloud figure), Node ≥ 18 (Archify blueprint; `CTI_ARCHIFY=0` skips),
-  Node ≥ 20 or Bun (Pele, the pinned Mermaid renderer behind IntelGraph figures — `references/pele.json`,
+- Optional, feature-scoped tooling — never make baseline: pandoc ≥ 3.0 + xelatex (IntelReport PDF/DOCX),
+  Graphviz `dot` (graphs/cloud figure), Node.js ^22.23.4 / ^24.22.1 / ≥ 26.12.1 (REA 7.0.0's range,
+  the strictest consumer; the installer adds the latest LTS, checksum-verified) for Archify (blueprint;
+  `CTI_ARCHIFY=0` skips), agent-browser, REA and Pele (or Bun; the pinned Mermaid renderer behind IntelGraph figures — `references/pele.json`,
   fetched into the gitignored `IntelGraph/vendor/pele/`; PNG/PDF via `rsvg-convert` → headless
   Chrome/Edge → cairosvg, last because it drops label emoji), Playwright/Chromium (screenshots,
   engage, Cloudflare escalation — `--headless`), Moli (DOM renders, default install;

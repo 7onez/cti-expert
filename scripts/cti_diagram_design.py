@@ -11,10 +11,13 @@ deterministically to two CTI figures:
   * build_topology_svg(data)  — infrastructure tiers (orgs -> domains -> hosts)
 
 Design rules honored (see vendor/diagram-design/style-guide.md):
-  * cool editorial palette (white-smoke paper, jet-black ink, atomic-tangerine accent)
+  * cool editorial palette (white-smoke paper, jet-black ink, burnt-tangerine accent);
+    every text token clears 4.5:1 on its actual background (style-guide contrast contract)
   * accent is FOCAL, 1-2 nodes max (primary subject + top critical)
   * hairline rules, no shadows, radius 6, every coord on a 4px grid
   * serif title / sans names / mono eyebrows & arrow labels
+  * width budget per character (wide/full-width 1em, else 0.60em sans / 0.62em mono, plus
+    letter-spacing): boxes grow, or text is cut, so no label runs past its box
 
 OFFLINE constraint: the CTI HTML report ships no CDN/web-fonts, so we use generic
 serif/sans/mono font stacks instead of Diagram Design's Google-hosted Geist /
@@ -27,17 +30,18 @@ None when cairosvg / its cairo system lib is unavailable, so callers fall back.
 Author: CTI Expert
 """
 import math
+import unicodedata
 
 # --- editorial tokens (light skin) -------------------------------------------
 PAPER = "#f5f5f5"
 PAPER2 = "#ececec"
 INK = "#2d3142"
 MUTED = "#4f5d75"
-SOFT = "#7a8399"
+SOFT = "#5a6580"
 RULE = "rgba(45,49,66,0.12)"
 RULE_SOLID = "#bfc0c0"
-ACCENT = "#eb6c36"
-ACCENT_TINT = "rgba(235,108,54,0.10)"
+ACCENT = "#bf4520"
+ACCENT_TINT = "rgba(191,69,32,0.10)"
 
 SERIF = "'Iowan Old Style','Palatino Linotype',Palatino,Georgia,'Times New Roman',serif"
 SANS = "system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
@@ -101,13 +105,29 @@ def _q4(n):
     return int(math.ceil(n / 4.0) * 4)
 
 
-def _text_w(s, px, em=0.60):
-    return len(str(s)) * px * em
+def _text_w(s, px, em=0.60, spacing=0.0):
+    """Style-guide width budget: per character, a wide/full-width character costs 1em, a
+    nonspacing/enclosing mark nothing, anything else `em`; letter-spacing adds per glyph."""
+    adv, glyphs = 0.0, 0
+    for ch in str(s):
+        if unicodedata.category(ch) in ("Mn", "Me"):
+            continue
+        glyphs += 1
+        adv += 1.0 if unicodedata.east_asian_width(ch) in ("W", "F") else em
+    return adv * px + spacing * glyphs
 
 
 def _truncate(s, maxchars):
     s = str(s)
     return s if len(s) <= maxchars else s[:maxchars - 1] + "\u2026"
+
+
+def _fit(s, maxchars, px, em, max_w, spacing=0.0):
+    """_truncate, then cut further until the text's budgeted width fits `max_w`."""
+    s = _truncate(s, maxchars)
+    while len(s) > 1 and _text_w(s, px, em, spacing) > max_w:
+        s = s[:-2] + "\u2026" if s.endswith("\u2026") else s[:-1] + "\u2026"
+    return s
 
 
 def _top_severity(findings):
@@ -152,11 +172,32 @@ def _edge_point(cx, cy, w, h, tx, ty):
     return cx + dx * s, cy + dy * s
 
 
-def _node_width(subjects):
-    longest = 6
-    for s in subjects:
-        longest = max(longest, len(_truncate(s.get("label") or s["id"], 26)))
-    return int(_clamp(_q4(longest * 7.2 + 28), 132, 240))
+# (font px, per-char em, letter-spacing px) of each node text run; must match _node_svg.
+EYEBROW_RUN = (7.5, 0.62, 2.0)
+NAME_RUN = (12, 0.60, 0.0)
+SUB_RUN = (9, 0.62, 0.0)
+NODE_PAD_L, NODE_PAD_R = 12, 16
+NODE_W_MIN, NODE_W_MAX = 132, 240
+TITLE_EYEBROW_RUN = (8, 0.62, 3.0)
+TITLE_RUN = (21, 0.60, 0.0)
+LEGEND_RUN = (8, 0.62, 1.5)
+EDGE_LABEL_RUN = (8, 0.62, 0.5)
+
+
+def _node_width(texts):
+    """Uniform node width holding every (eyebrow, name, sub) within the width budget."""
+    need = 0.0
+    for eyebrow, name, sub in texts:
+        need = max(need, _text_w(eyebrow, *EYEBROW_RUN), _text_w(name, *NAME_RUN),
+                   _text_w(sub, *SUB_RUN))
+    return int(_clamp(_q4(need + NODE_PAD_L + NODE_PAD_R), NODE_W_MIN, NODE_W_MAX))
+
+
+def _fit_node_texts(eyebrow, name, sub, w):
+    room = w - NODE_PAD_L - NODE_PAD_R
+    return (_fit(eyebrow, 40, *EYEBROW_RUN[:2], room, EYEBROW_RUN[2]),
+            _fit(name, 26, *NAME_RUN[:2], room, NAME_RUN[2]),
+            _fit(sub, 60, *SUB_RUN[:2], room, SUB_RUN[2]) if sub else sub)
 
 
 def _clamp(n, lo, hi):
@@ -173,7 +214,14 @@ def _defs():
     )
 
 
-def _title_block(eyebrow, title, x=MARGIN, y=40):
+def _title_width(eyebrow, title):
+    """Canvas width the title block needs: the eyebrow whole, the title up to 480px."""
+    return _q4(2 * MARGIN + max(_text_w(eyebrow, *TITLE_EYEBROW_RUN),
+                                min(_text_w(title, *TITLE_RUN), 480)))
+
+
+def _title_block(eyebrow, title, width, x=MARGIN, y=40):
+    title = _fit(title, 200, TITLE_RUN[0], TITLE_RUN[1], width - 2 * MARGIN, TITLE_RUN[2])
     return (
         '<text x="%d" y="%d" font-family="%s" font-size="8" letter-spacing="3" '
         'fill="%s">%s</text>'
@@ -190,8 +238,11 @@ def _node_svg(x, y, w, h, role, eyebrow, name, sub):
     parts = [
         '<rect x="%d" y="%d" width="%d" height="%d" rx="6" fill="%s" stroke="%s" '
         'stroke-width="%s"%s/>' % (x, y, w, h, fill, stroke, "1.2" if focal else "1", dash),
+        # accent text on the accent-tint fill reads ~4.1:1, under the 4.5:1 text floor of the
+        # style-guide contrast contract; the focal eyebrow takes `muted` (5.3:1 there) and the
+        # accent stroke + tint carry the focal signal.
         '<text x="%d" y="%d" font-family="%s" font-size="7.5" letter-spacing="2" '
-        'fill="%s">%s</text>' % (x + 12, y + 17, MONO, ACCENT if focal else SOFT, _esc(eyebrow)),
+        'fill="%s">%s</text>' % (x + 12, y + 17, MONO, MUTED if focal else SOFT, _esc(eyebrow)),
         '<text x="%d" y="%d" font-family="%s" font-size="12" font-weight="600" '
         'fill="%s">%s</text>' % (x + 12, y + 34, SANS, INK, _esc(name)),
     ]
@@ -213,13 +264,33 @@ def build_entity_svg(data):
     sev = _top_severity(data.get("findings"))
     focal = _focal_ids(subjects, case, sev)
 
+    texts = {}
+    for s in subjects:
+        t = _lc(s.get("type"))
+        conf = s.get("confidence")
+        sub = ("%d%% confidence" % int(conf)) if isinstance(conf, (int, float)) else ""
+        sev_tag = sev.get(s["id"])
+        if sev_tag in ("CRITICAL", "HIGH"):
+            sub = (sub + "  ·  " + sev_tag) if sub else sev_tag
+        texts[s["id"]] = (str(TYPE_LABEL.get(t, (s.get("type") or "ENTITY"))),
+                          _truncate(s.get("label") or s["id"], 26), sub)
+
     tiers = {}
     for s in subjects:
         tiers.setdefault(TYPE_TIER.get(_lc(s.get("type")), MISC_TIER), []).append(s)
     cols = _clamp(max((len(v) for v in tiers.values()), default=1), 1, MAX_COLS)
-    nodeW = _node_width(subjects)
+    nodeW = _node_width(texts.values())
     stepX = nodeW + GAP_X
     stepY = NODE_H + GAP_Y
+    grid_w = cols * nodeW + (cols - 1) * GAP_X
+
+    eyebrow = "ENTITY RELATIONSHIP MAP"
+    title_text = case.get("label") or case.get("subject") or "CTI Entities"
+    items = _legend_items(subjects, focal)
+    width = max(_q4(MARGIN * 2 + grid_w), _title_width(eyebrow, title_text),
+                _q4(MARGIN * 2 + _legend_extent(items)))
+    # a canvas widened for the title or legend keeps the grid centred, on the 4px grid
+    x_off = 4 * int((width - MARGIN * 2 - grid_w) // 8)
 
     pos = {}
     row_cursor = 0
@@ -228,19 +299,15 @@ def build_entity_svg(data):
         n = len(members)
         for i, s in enumerate(members):
             r = row_cursor + (i // cols)
-            c = i % cols
             row_n = min(cols, n - (i // cols) * cols)  # nodes in this wrapped row
             # centre each (possibly short) row within the grid width
             row_w = row_n * nodeW + (row_n - 1) * GAP_X
-            grid_w = cols * nodeW + (cols - 1) * GAP_X
-            x0 = MARGIN + (grid_w - row_w) / 2.0 + (i % cols) * stepX
-            x = x0
+            x = MARGIN + x_off + (grid_w - row_w) / 2.0 + (i % cols) * stepX
             y = TOP + r * stepY
             pos[s["id"]] = (x + nodeW / 2.0, y + NODE_H / 2.0, x, y)
         row_cursor += math.ceil(n / cols) if n else 0
 
     rows_total = row_cursor
-    width = _q4(MARGIN * 2 + cols * nodeW + (cols - 1) * GAP_X)
     height = _q4(TOP + rows_total * stepY - GAP_Y + MARGIN + 24)
 
     # edges — merge parallel/bidirectional pairs so overlapping relations don't pile
@@ -276,7 +343,7 @@ def build_entity_svg(data):
         if show_labels and e["rels"]:
             rel = e["rels"][0] if len(e["rels"]) == 1 else "%s \u00d7%d" % (e["rels"][0], len(e["rels"]))
             mx, my = (p1[0] + p2[0]) / 2.0, (p1[1] + p2[1]) / 2.0
-            lw = _text_w(rel, 8, 0.62) + 8
+            lw = _text_w(rel, *EDGE_LABEL_RUN) + 8
             edges.append(
                 '<rect x="%.1f" y="%.1f" width="%.1f" height="13" fill="%s"/>'
                 '<text x="%.1f" y="%.1f" font-family="%s" font-size="8" '
@@ -286,25 +353,17 @@ def build_entity_svg(data):
     nodes = []
     for s in subjects:
         _, _, x, y = pos[s["id"]]
-        t = _lc(s.get("type"))
-        role = "focal" if s["id"] in focal else TYPE_ROLE.get(t, "external")
-        conf = s.get("confidence")
-        sub = ("%d%% confidence" % int(conf)) if isinstance(conf, (int, float)) else ""
-        sev_tag = sev.get(s["id"])
-        if sev_tag in ("CRITICAL", "HIGH"):
-            sub = (sub + "  ·  " + sev_tag) if sub else sev_tag
+        role = "focal" if s["id"] in focal else TYPE_ROLE.get(_lc(s.get("type")), "external")
         nodes.append(_node_svg(int(x), int(y), nodeW, NODE_H, role,
-                               TYPE_LABEL.get(t, (s.get("type") or "ENTITY")),
-                               _truncate(s.get("label") or s["id"], 26), sub))
+                               *_fit_node_texts(*texts[s["id"]], nodeW)))
 
-    legend = _legend(subjects, focal, width, height)
-    title = _title_block("ENTITY RELATIONSHIP MAP",
-                         case.get("label") or case.get("subject") or "CTI Entities")
+    legend = _legend(items, height)
+    title = _title_block(eyebrow, title_text, width)
 
     return _wrap(width, height, _defs() + title + "".join(edges) + "".join(nodes) + legend)
 
 
-def _legend(subjects, focal, width, height):
+def _legend_items(subjects, focal):
     items = []
     if focal:
         items.append((ACCENT, "Focal"))
@@ -313,6 +372,19 @@ def _legend(subjects, focal, width, height):
     for role in ("backend", "store", "external"):
         if role in roles_present:
             items.append((TREATMENTS[role][1], label[role]))
+    return items
+
+
+def _legend_step(text):
+    return 16 + _text_w(text.upper(), *LEGEND_RUN) + 26
+
+
+def _legend_extent(items):
+    """Width from the first swatch to the end of the last legend label."""
+    return sum(_legend_step(t) for _, t in items) - 26 if items else 0
+
+
+def _legend(items, height):
     y = height - 20
     out = []
     x = MARGIN
@@ -322,7 +394,7 @@ def _legend(subjects, focal, width, height):
             'stroke="%s" stroke-width="1.2"/>'
             '<text x="%d" y="%d" font-family="%s" font-size="8" letter-spacing="1.5" '
             'fill="%s">%s</text>' % (x, y, color, x + 16, y + 9, MONO, SOFT, _esc(text.upper())))
-        x += 20 + _text_w(text, 8, 0.62) + 22
+        x += _legend_step(text)
     return "".join(out)
 
 
@@ -351,7 +423,8 @@ def build_topology_svg(data):
     max_rows = max((len(c[1]) for c in cols), default=1)
     height = _q4(top + max_rows * (cardH + cardGap) + MARGIN)
 
-    parts = [_title_block("INFRASTRUCTURE TOPOLOGY", "Organizations \u00b7 Domains \u00b7 Hosts")]
+    parts = [_title_block("INFRASTRUCTURE TOPOLOGY", "Organizations \u00b7 Domains \u00b7 Hosts", width)]
+    room = colW - 14 - NODE_PAD_R
     centers = []  # per column: (x_left, x_right, [card_y_centers])
     for ci, (label, members) in enumerate(cols):
         cx = MARGIN + ci * (colW + gapX)
@@ -376,8 +449,9 @@ def build_topology_svg(data):
                 'fill="%s">%s</text>'
                 % (cx, y, colW, cardH, RULE_SOLID,
                    cx, y, cardH, ACCENT if i == 0 and ci == 0 else MUTED,
-                   cx + 14, y + 20, SANS, INK, _esc(_truncate(s.get("label") or s["id"], 26)),
-                   cx + 14, y + 36, MONO, SOFT, _esc(sub)))
+                   cx + 14, y + 20, SANS, INK,
+                   _esc(_fit(s.get("label") or s["id"], 26, 11.5, 0.60, room)),
+                   cx + 14, y + 36, MONO, SOFT, _esc(_fit(sub, 60, 8, 0.62, room, 1.0))))
             ys.append(y + cardH / 2.0)
         if not members:
             parts.append(

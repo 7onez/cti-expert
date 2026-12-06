@@ -187,7 +187,7 @@ run on the CLI's current default model with no `--model` flag.
 | Symptom | Handling |
 |---------|----------|
 | `GEMINI_API_KEY` missing | **Not a blocker** — fall back keyless: host-agent vision (Read the image in-session) for OCR + sign/landmark/logo/face read, `tesseract` for dense OCR, and local Whisper (`whisper-ctranslate2`) for A/V; only then `exiftool`/EXIF metadata. Tag `[vision-local]`. |
-| Node < 20 / npx absent | Install Node 20+ (Auto-Install Policy) or log a gap and continue. |
+| Node < 22 / npx absent | Re-run `scripts/install.sh` (it installs the latest Node LTS from nodejs.org, checksum-verified) or log a gap and continue. |
 | Offline / npm blocked | Pre-warm the cache first (§1); otherwise log a gap. |
 | `ffmpeg` absent | Provision via Auto-Install Policy; else skip A/V decomposition and analyze the raw file if small enough. |
 | Provider API error | Keep the full error (redact the key), fix auth/quota/params, retry once; else log a gap. |
