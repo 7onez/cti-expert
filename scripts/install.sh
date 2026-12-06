@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CTI Expert — all-in-one tool installer
-# Usage: bash scripts/install.sh [--headless] [--go] [--telegram] [--ghunt] [--all] [--help]
+# Usage: bash scripts/install.sh [--headless] [--go] [--telegram] [--ghunt] [--all] [--keep-venv] [--help]
 #   --headless  Auto-install the Chromium stack: Scrapling headless, agent-browser, and
 #               Playwright + Chromium (~200MB) for evidence screenshots, engage and the
 #               Cloudflare-escalation render, plus CloakBrowser. DOM renders use Moli,
@@ -11,10 +11,18 @@
 #   --telegram  Install the Telegram stack into the skill venv (telethon, opentele2,
 #               qrcode[pil], python-socks[asyncio]) — research account only
 #   --ghunt     Install GHunt as an isolated CLI (uv tool / pipx)
-#   --all       Install everything including headless + Go + Telegram + GHunt
+#   --keep-venv Never rebuild an existing skill venv that is below Python 3.12 (same as
+#               CTI_KEEP_VENV=1); the install continues on it with a warning
 #   --help      Show this help and exit without installing
 #
 # Opt-outs (env): NO_CLOAKBROWSER=1 NO_TELEGRAM=1 NO_GHUNT=1 NO_PLAYWRIGHT=1 NO_MOLI=1
+#                 CTI_KEEP_VENV=1
+#
+# Shared venv: ~/.claude/skills/.venv is shared with other skills. When it is below Python
+# 3.12 the installer builds a replacement BESIDE it on a uv-managed CPython, carries every
+# non-CTI package over, verifies it, and only then swaps the two directories by rename; the
+# old venv is kept as ~/.claude/skills/.venv.py<old>-<UTC>.bak (restore command printed). Any
+# failure before the swap leaves the old venv untouched and in use.
 #
 # Runtimes it manages: Node.js (latest LTS from nodejs.org, SHASUMS256-verified, into
 # /usr/local as root or ~/.local otherwise) when `node` is missing or below the floor the
@@ -63,6 +71,7 @@ OPT_GO=false
 OPT_TELEGRAM=false
 OPT_GHUNT=false
 OPT_ALL=false
+OPT_KEEP_VENV=false
 for arg in "$@"; do
   case $arg in
     --headless) OPT_HEADLESS=true ;;
@@ -70,6 +79,7 @@ for arg in "$@"; do
     --telegram) OPT_TELEGRAM=true ;;
     --ghunt)    OPT_GHUNT=true ;;
     --all)      OPT_HEADLESS=true; OPT_GO=true; OPT_TELEGRAM=true; OPT_GHUNT=true; OPT_ALL=true ;;
+    --keep-venv) OPT_KEEP_VENV=true ;;
     -h|--help)  awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "${BASH_SOURCE[0]}"; exit 0 ;;
   esac
 done
@@ -857,15 +867,237 @@ uv_managed_python() {
   done
   return 1
 }
+
+# Baseline CTI packages are reinstalled below; optional packages must be carried
+# because a core-only run would not reinstall them.
+cti_venv_names() {
+  { sed -E 's/[[:space:]]*#.*$//; s/^[[:space:]]+//' "$SKILL_DIR/scripts/requirements.txt" "$SKILL_DIR/requirements.txt" 2>/dev/null \
+      | grep -E '^[A-Za-z0-9]' | sed -E 's/[^A-Za-z0-9._-].*$//'
+    printf '%s\n' cairosvg diagrams cloudscraper oletools agentflow msftrecon
+  } | paste -sd, -
+}
+
+# Plan the carry-over from the OLD venv: reads its freeze output ($1) and, with the old
+# interpreter's own importlib.metadata, maps editable / URL installs to distribution names
+# (direct_url.json). Writes TSV rows to stdout:
+#   carry <name>   <requirement line>   — pinned names become bare names (re-resolved for the
+#                                          new Python); VCS / URL / existing local paths verbatim
+#   skip  <name>   <reason>              — editable or local-path installs whose path is gone
+#   pth   <file>   <path>                — loose .pth path hooks no distribution owns
+venv_carry_plan() {
+  "$VENV_PYTHON" - "$1" "$(cti_venv_names)" <<'PY'
+import json, os, re, sys, sysconfig
+from importlib import metadata
+from pathlib import Path
+from urllib.parse import urlparse
+from urllib.request import url2pathname
+
+def norm(n):
+    return re.sub(r"[-_.]+", "-", n).lower()
+
+exclude = {norm(x) for x in sys.argv[2].split(",") if x}
+site = Path(sysconfig.get_paths()["purelib"])
+url_name, owned = {}, set()
+rows = []
+# Legacy pip editables have .egg-link files, not direct_url.json. A link whose
+# source is gone is invisible to freeze, but still needs to be reported.
+for link in sorted(site.glob("*.egg-link")):
+    lines = link.read_text(encoding="utf-8", errors="replace").splitlines()
+    if lines and lines[0]:
+        path = (site / lines[0]).resolve()
+        url_name[path.as_uri()] = link.stem
+        if not path.is_dir():
+            rows.append(("skip", link.stem, f"editable source no longer exists: {path}"))
+for d in metadata.distributions():
+    name = d.metadata["Name"]
+    if not name:
+        continue
+    try:
+        du = json.loads(d.read_text("direct_url.json") or "{}")
+    except (OSError, ValueError):
+        du = {}
+    if isinstance(du, dict) and du.get("url"):
+        url_name[du["url"].rstrip("/")] = name
+    owned.update(os.path.realpath(f.locate()) for f in d.files or () if f.suffix == ".pth")
+
+VCS = ("git+", "hg+", "svn+", "bzr+")
+def local_path(target):
+    if target.startswith("file:"):
+        url = urlparse(target)
+        return url2pathname(("//" + url.netloc if url.netloc not in ("", "localhost") else "") + url.path)
+    if "://" in target or target.startswith(VCS):
+        return None
+    return target
+
+for raw in open(sys.argv[1], encoding="utf-8-sig", errors="replace"):
+    line = raw.strip()
+    if not line or line.startswith("#"):
+        continue
+    if line.startswith(("-e ", "--editable ")):
+        target = line.split(None, 1)[1].strip()
+        p = local_path(target)
+        key = Path(p).resolve().as_uri() if p else target
+        egg = re.search(r"[#&]egg=([A-Za-z0-9._-]+)", target)
+        name = url_name.get(key.rstrip("/")) or (egg.group(1) if egg else "-")
+        if p is not None and not os.path.isdir(p):
+            rows.append(("skip", name, f"editable source no longer exists: {p}"))
+        elif name != "-":
+            rows.append(("carry", name, line))
+        else:
+            rows.append(("skip", "editable distribution", "could not determine its package name"))
+        continue
+    m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(\[[^\]]*\])?\s*@\s*(\S+)", line)
+    if m:
+        name, p = m.group(1), local_path(m.group(3))
+        if p is not None and not os.path.exists(p):
+            rows.append(("skip", name, "installed from %s, which no longer exists" % p))
+        else:
+            rows.append(("carry", name, line))
+        continue
+    m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(\[[^\]]*\])?\s*(===|==|~=|>=|<=|!=|<|>)", line)
+    if m:
+        if norm(m.group(1)) not in exclude:
+            rows.append(("carry", m.group(1), m.group(1) + (m.group(2) or "")))
+        continue
+    rows.append(("skip", "requirement", "unrecognised freeze entry; see the backup's freeze output"))
+
+for fp in sorted(site.glob("*.pth")):
+    if os.path.realpath(fp) in owned or fp.name == "easy-install.pth":
+        continue
+    body = [line.strip() for line in fp.read_text(encoding="utf-8", errors="replace").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+    if body and all(not line.startswith(("import ", "import\t")) and os.path.isabs(line) and os.path.isdir(line)
+                    for line in body):
+        rows.append(("pth", fp.name, str(fp)))
+for r in rows:
+    print("\t".join(r))
+PY
+}
+
+# Prefer uv's inventory. A wrapped or older uv can fail on freeze while pip is available.
+venv_inventory() {
+  "$UV_PIP_BIN" pip freeze --python "$VENV_PYTHON" >"$1" ||
+    "$VENV_PYTHON" -m pip freeze --all >"$1"
+}
+
+# Upgrade the SHARED venv (below $PY_FLOOR) without ever deleting it: build a replacement
+# beside it on a uv-managed CPython, carry every non-CTI package over, verify, then swap the
+# two directories by rename. Any failure before the swap removes only the replacement.
+venv_upgrade() {
+  local old_ver="$1" stamp new new_py spec work fail="" n=0
+  local -a carried=() not_carried=() skipped=()
+  if [[ -z "$UV_PIP_BIN" ]] || ! "$UV_BIN" venv --help 2>/dev/null | grep -- '--relocatable' >/dev/null; then
+    log_fail "venv upgrade" "a working uv with 'uv pip' and 'uv venv --relocatable' is required; kept Python $old_ver"
+    return 1
+  fi
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+  new="$VENV_DIR.new-$stamp"
+  if ! mkdir "$new"; then
+    log_fail "venv upgrade" "could not create replacement directory; kept Python $old_ver"
+    return 1
+  fi
+  work="$(mktemp -d)" || { rmdir "$new"; log_fail "venv upgrade" "could not create a temporary work directory"; return 1; }
+  if ! spec="$(uv_managed_python)"; then
+    fail="uv could not install a managed CPython (${PY_MANAGED_PREFS[*]})"
+  elif ! "$UV_BIN" venv --relocatable --managed-python --python "$spec" "$new" >"$work/log" 2>&1; then
+    fail="uv venv --python $spec failed: $(tail -1 "$work/log")"
+  elif ! venv_inventory "$work/freeze" 2>"$work/log"; then
+    fail="could not list the old venv's packages (uv pip freeze / pip freeze)"
+  elif ! venv_carry_plan "$work/freeze" >"$work/plan" 2>"$work/log"; then
+    fail="could not plan the carry-over: $(tail -1 "$work/log")"
+  fi
+  new_py="$new/${VENV_BIN##*/}/${VENV_PYTHON##*/}"
+  if [[ -z "$fail" ]]; then
+    local kind name rest
+    : >"$work/carry.txt"
+    while IFS=$'\t' read -r kind name rest; do
+      case "$kind" in
+        carry) printf '%s\n' "$rest" >>"$work/carry.txt"; n=$((n+1)) ;;
+        skip)  skipped+=("$name ($rest)") ;;
+      esac
+    done <"$work/plan"
+    # Bulk first; when the set does not resolve together, one by one, collecting what fails.
+    if [[ "$n" -gt 0 ]] && ! "$UV_PIP_BIN" pip install --python "$new_py" --quiet -r "$work/carry.txt" >"$work/log" 2>&1; then
+      while IFS=$'\t' read -r kind name rest; do
+        [[ "$kind" == carry ]] || continue
+        printf '%s\n' "$rest" >"$work/one.txt"
+        if "$UV_PIP_BIN" pip install --python "$new_py" --quiet -r "$work/one.txt" &>/dev/null; then
+          carried+=("$name")
+        else
+          not_carried+=("$name")
+        fi
+      done <"$work/plan"
+    else
+      while IFS=$'\t' read -r kind name rest; do
+        [[ "$kind" == carry ]] && carried+=("$name")
+      done <"$work/plan"
+    fi
+    # Loose .pth path hooks (another skill's checkout on sys.path) come along as files.
+    local new_site; new_site="$("$new_py" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])' 2>/dev/null || true)"
+    if [[ -n "$new_site" ]]; then
+      while IFS=$'\t' read -r kind name rest; do
+        if [[ "$kind" == pth && ! -e "$new_site/$name" ]] && ! cp "$rest" "$new_site/$name"; then
+          fail="could not carry over the $name path hook"
+          break
+        fi
+      done <"$work/plan"
+    fi
+    local new_ver; new_ver="$(py_ver "$new_py")"
+    if [[ -z "$new_ver" ]] || ! ver_ge "$new_ver" "$PY_FLOOR"; then
+      fail="the new venv's python does not run at $PY_FLOOR+ (${new_ver:-not runnable})"
+    elif [[ "${#carried[@]}" -gt 0 ]] && ! "$new_py" - "${carried[@]}" >"$work/log" 2>&1 <<'PY'
+import sys
+from importlib import metadata
+missing = []
+for n in sys.argv[1:]:
+    try:
+        metadata.distribution(n)
+    except metadata.PackageNotFoundError:
+        missing.append(n)
+print(" ".join(missing))
+sys.exit(1 if missing else 0)
+PY
+    then
+      fail="carried-over packages missing from the new venv: $(tail -1 "$work/log")"
+    fi
+  fi
+  local bak="$VENV_DIR.py$old_ver-$stamp.bak"
+  if [[ -z "$fail" ]]; then
+    if [[ -e "$bak" ]] || ! mv "$VENV_DIR" "$bak"; then
+      fail="could not move $VENV_DIR aside"
+    elif ! mv "$new" "$VENV_DIR"; then
+      if mv "$bak" "$VENV_DIR"; then
+        fail="could not move the new venv into place (old venv restored)"
+      else
+        log_fail "venv upgrade" "could not finish or roll back the rename; your original venv is preserved at $bak"
+        rm -rf "$new" "$work"
+        exit 1
+      fi
+    fi
+  fi
+  if [[ -n "$fail" ]]; then
+    rm -rf "$new" "$work"
+    log_fail "venv upgrade" "$fail — kept $VENV_DIR (Python $old_ver) untouched"
+    return 1
+  fi
+  rm -rf "$work"
+  log_ok "venv upgraded: Python $old_ver -> $(py_ver "$VENV_PYTHON") (uv-managed), ${#carried[@]} non-CTI package(s) carried over"
+  echo "    previous venv kept: $bak"
+  printf '    restore it with:    mv %q %q && mv %q %q\n' "$VENV_DIR" "$VENV_DIR.replaced-$stamp" "$bak" "$VENV_DIR"
+  [[ "${#not_carried[@]}" -gt 0 ]] && echo -e "  ${YELLOW}!${NC} not carried over (no install for Python $(py_ver "$VENV_PYTHON")): ${not_carried[*]}"
+  [[ "${#skipped[@]}" -gt 0 ]] && echo -e "  ${YELLOW}!${NC} not carried over: ${skipped[*]}"
+  return 0
+}
+
 section "Python environment"
-if [[ -f "$VENV_PYTHON" && -n "$UV_BIN" ]]; then
+if [[ -f "$VENV_PYTHON" ]]; then
   _venv_ver="$(py_ver "$VENV_PYTHON")"
-  # An existing venv below the floor is rebuilt on a managed CPython; every later step
-  # reinstalls into it, so nothing the installer provides is lost.
-  if [[ -n "$_venv_ver" ]] && ! ver_ge "$_venv_ver" "$PY_FLOOR" && _py_spec="$(uv_managed_python)"; then
-    rm -rf "$VENV_DIR"
-    "$UV_BIN" venv --python "$_py_spec" "$VENV_DIR" &>/dev/null 2>&1 \
-      && log_ok "rebuilt venv on uv-managed CPython $_py_spec (was $_venv_ver, below $PY_FLOOR)"
+  if [[ -n "$_venv_ver" ]] && ! ver_ge "$_venv_ver" "$PY_FLOOR"; then
+    if [[ "$OPT_KEEP_VENV" == true || "${CTI_KEEP_VENV:-}" == "1" ]]; then
+      echo -e "  ${YELLOW}!${NC} keeping the existing venv at Python $_venv_ver (--keep-venv / CTI_KEEP_VENV=1) — no upgrade"
+    elif [[ -n "$UV_BIN" ]]; then
+      venv_upgrade "$_venv_ver" || true
+    fi
   fi
 fi
 if [[ ! -f "$VENV_PYTHON" ]]; then
@@ -893,7 +1125,7 @@ fi
 echo -e "  ${GREEN}✔${NC} $("$VENV_PYTHON" --version 2>&1)"
 _venv_ver="$(py_ver "$VENV_PYTHON")"
 if [[ -n "$_venv_ver" ]] && ! ver_ge "$_venv_ver" "$PY_FLOOR"; then
-  echo -e "  ${YELLOW}!${NC} venv Python $_venv_ver is below $PY_FLOOR and uv could not supply a newer CPython — numpy/networkx/matplotlib resolve to older releases (install uv, then re-run)"
+  echo -e "  ${YELLOW}!${NC} venv Python $_venv_ver remains below $PY_FLOOR — numpy/networkx/matplotlib resolve to older releases"
 fi
 if [[ -n "$UV_PIP_BIN" ]]; then
   log_ok "uv manages package installs (pip bootstrap not needed)"
