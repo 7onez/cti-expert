@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- CTI Expert plugin icon: a shield (defence) holding a pivot graph under a lens (investigation).
+       Source for .claude-plugin/icon.png: rsvg-convert -w 1024 -h 1024 assets/icon.svg -o .claude-plugin/icon.png -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1b33"/>
+      <stop offset="1" stop-color="#0a3a78"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d8bff" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#1d8bff" stop-opacity="0.06"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1024" height="1024" rx="224" fill="url(#bg)"/>
+
+  <path d="M512 150 L784 250 V492 C784 676 668 806 512 884 C356 806 240 676 240 492 V250 Z"
+        fill="url(#shield)" stroke="#3da2ff" stroke-width="34" stroke-linejoin="round"/>
+
+  <g stroke-linecap="round">
+    <line x1="350" y1="350" x2="660" y2="338" stroke="#3da2ff" stroke-width="12" opacity="0.55"/>
+    <line x1="350" y1="350" x2="340" y2="640" stroke="#3da2ff" stroke-width="12" opacity="0.55"/>
+    <line x1="490" y1="480" x2="350" y2="350" stroke="#3da2ff" stroke-width="18"/>
+    <line x1="490" y1="480" x2="340" y2="640" stroke="#3da2ff" stroke-width="18"/>
+    <line x1="490" y1="480" x2="660" y2="338" stroke="#ff8a1f" stroke-width="20"/>
+  </g>
+
+  <circle cx="350" cy="350" r="34" fill="#3da2ff"/>
+  <circle cx="340" cy="640" r="34" fill="#3da2ff"/>
+  <circle cx="660" cy="338" r="38" fill="#ff8a1f"/>
+
+  <circle cx="490" cy="480" r="120" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-width="30"/>
+  <line x1="578" y1="568" x2="676" y2="666" stroke="#ffffff" stroke-width="46" stroke-linecap="round"/>
+  <circle cx="490" cy="480" r="46" fill="#ffffff"/>
+</svg>

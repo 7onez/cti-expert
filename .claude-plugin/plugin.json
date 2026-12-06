@@ -1,6 +1,7 @@
 {
   "name": "cti-expert",
   "displayName": "CTI Expert",
+  "icon": "./.claude-plugin/icon.png",
   "description": "Cyber threat intelligence and OSINT toolkit — structured investigations with sourced, trust-scored findings. Bundles the skill, the /cti command set, the typed intel MCP surface, and the RULE 1 / outbound-action safety hooks as one installable unit.",
   "version": "2.12.2",
   "author": {
