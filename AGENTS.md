@@ -217,6 +217,13 @@ There is no formatter, linter, or lockfile in the repo; `audit.sh` is the only g
   `CTI_BROWSER=auto|moli|chromium`). All degrade loudly.
 - `INTEL_HOME` defaults to the vendored `intel_engine/`; to override, **export** it in the process
   (an `.env`-only value loses to the resolver). Cases live only under `$INTEL_HOME/cases/<id>/`.
+- **Data root** (`intel_engine/tools/data_home.py`, store list in `tools/kb/references/data_home.json`):
+  a plugin install (a folder under `~/.claude/plugins/cache/`) keeps cases, knowledge, MEMORY,
+  cache, `osint-reports/`, `.env` and `proxies.json` in `~/.config/cti-expert/` (`CTI_DATA_HOME`
+  overrides; exported only) and links them from the usual paths, so code keeps building paths from
+  `__file__`. A git checkout is never relinked. `ensure()` runs in `hooks/sessionguard.py`, at
+  `mcp_server.py` start and in the dispatcher's `main`. A new store goes in `data_home.json`, and
+  a writer that `os.replace`s a store FILE writes to `os.path.realpath(path)`.
 - Secrets: process env first, then gitignored root `.env` (`CTI_API_KEYS_ENV` overrides the path).
   Never write key values into tracked files, tests, plans, or chat.
 - **Report contract (all agents):** first ask whether to import manual evidence
