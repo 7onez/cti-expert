@@ -20,7 +20,7 @@ detection must be *visibility-aware*.
 
 A full solution needs a renderer; this module implements the **static, keyless
 approximation** that catches the common concealment idioms, and is explicit that
-renderer-level confirmation (the tool's Playwright / `agent-browser` path) is the upgrade for
+renderer-level confirmation (`render_confirm.py` on Camofox) is the upgrade for
 JS-injected or computed styles.
 
 **What it flags** (each with the concealment reason and a snippet):
@@ -44,7 +44,7 @@ JS-injected or computed styles.
 | Priority | Tool | Purpose | Install |
 |----------|------|---------|---------|
 | Primary | `scripts/html_visibility_analysis.py` | Static hidden-content analyzer (stdlib `html.parser`) | none |
-| Upgrade | `agent-browser` / Playwright | renderer-level (true computed visibility) | optional |
+| Upgrade | `render_confirm.py --render` (Camofox) | renderer-level (true computed visibility) | optional |
 
 Fully keyless, stdlib only (no BeautifulSoup). Never fetches or renders.
 
@@ -53,7 +53,7 @@ Fully keyless, stdlib only (no BeautifulSoup). Never fetches or renders.
 ## 3. Investigation Workflow
 
 ```
-1. Collect the page HTML (WebPivot / agent-browser / curl)
+1. Collect the page HTML (WebPivot / camofox / curl)
 2. Run html_visibility_analysis.py --origin <page-host> [--brand <name> ...]
 3. Triage findings by severity:
      HIGH   -> hidden credential input, OR hidden form posting off-origin

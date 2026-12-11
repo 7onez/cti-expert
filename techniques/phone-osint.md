@@ -333,19 +333,20 @@ phone_osint.py +84900000000
   only then `linked: true`.
 - Forward MST / name lookups behind Cloudflare: masothue.com and thuvienphapluat.vn both wall
   datacenter egress, and each walled mirror is reported as its own error with `cf_retry`.
-  `--solve-cf` (opt-in, slow) retries masothue with the OPTIONAL CloakBrowser step first
-  (headless, humanized, the module's Android UA), then FlareSolverr, then a Chromium render.
+  `--solve-cf` (opt-in, slow) retries masothue through the Camofox search-box step first
+  (a Camoufox/Firefox tab in the persistent `cti-vncorp` profile, which clears its Cloudflare
+  challenge), a mirror without a search-box config through a Camofox render, then FlareSolverr.
   - DECOY: masothue answers a DIRECT `/Search/?q=<MST>` URL, even with the form's hidden token,
-    with a different, freshly registered company. So the CloakBrowser step never opens a search
+    with a different, freshly registered company. So the Camofox step never opens a search
     URL: it types the query into the home-page search box and presses Enter, as a visitor
     would. The tax-code guard still applies to every page: a record whose tax code is not the
     queried MST is `unmatched`, never merged.
-  - Setup: `pip install cloakbrowser` (installed by `install.sh --headless` / `--all`), then
-    run `cloakbrowser login` once, or put `CLOAKBROWSER_LICENSE_KEY` in the gitignored `.env`.
-    Never write a key value into a tracked file, a case note or a report. Without the package
-    or licence, `cf_retry.reason` says so and the retry falls through.
-  - Egress: the step launches DIRECT unless `--proxy` is given, because the proxy pool's
-    datacenter exit kept the challenge up. thuvienphapluat.vn hard-blocks datacenter IPs
+  - Setup: the `camofox-browser` npm package (installed by `scripts/install.sh`); the local
+    server is auto-started on first use, or point `CAMOFOX_URL` at one you run. Without it,
+    `cf_retry.reason` says so and the retry falls through to FlareSolverr.
+  - Egress: the step opens a DIRECT session unless `--proxy` is given (plain-http only — a
+    SOCKS proxy is refused, never silently direct), because the proxy pool's datacenter exit
+    kept the challenge up. thuvienphapluat.vn hard-blocks datacenter IPs
     ("Sorry, you have been blocked") in every mode; it needs a residential `--proxy`.
 
 ---

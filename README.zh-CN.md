@@ -157,9 +157,10 @@
 | **投资尽职调查** | 隐身初创公司及其未具名创始人 | `tpl-due-diligence.md --focus investor`：声明与记录对照、空壳初创警示矩阵、索取文件清单及每项可确认的内容、7/30/90 天跟进。`email-osint.md` 带反向对照地预测团队邮箱；`username-osint.md` §7.7 在低于点名门槛时保持候选人匿名；登记处技巧（按档案号推定成立日期、拒绝访问的登记处列为人工检索、阴性结果也是结果）与注册商/注册局到期日差异 |
 | **越南语报告** | 每份越南语交付物都按 `bao-cao-tieng-viet` skill 撰写 | 语体、数字/日期格式、术语首次出现时的解释与 *Thuật ngữ* 附录来自 [tadyuh76/bao-cao-tieng-viet](https://github.com/tadyuh76/bao-cao-tieng-viet)（MIT，配套安装）；`--lang vi` 渲染会运行其 `kiem_tra.py` 并保存 `<stem>.kiem_tra.json`。越南检索笔记：判决公开门户的限制、CCCD/CMND 结构、按证件号查税号、获许可的多层次销售名单，以及绝不使用社保查询（会向对象发送验证码） |
 | **完整报告 + 执行简报** | 每次导出都同时提供完整报告及其执行简报，格式相同 | 简报**派生自**已定稿的完整报告（`report_brief.py`），从不单独撰写：结论、关键判断（可能性与置信度用词完全一致）、关键发现、证据局限与建议——去除链接、引用、评级代码、来源列与附录，结尾指向完整报告，并用 `lint-brief` 与完整报告核对。`house-report` 在 `CTI-REPORT-…` 旁写出 `CTI-BRIEF-<case>-<date>.{house.md,pdf,docx}`（`--no-brief` 可跳过）；`generate-cti-docx-hybrid.py` 写出 `<out>-BRIEF.docx/.pdf`；`scripts/generate-cti-brief.py <full .md> <stem> --format md\|pdf\|docx\|html\|all [--lang vi]` 用于手写报告与 HTML 路径 |
-| **新 VPS 一键安装，全部最新版** | `bash scripts/install.sh --all --headless` 在全新 Ubuntu 24.04、Debian 13 与 Ubuntu 22.04 上零失败完成 | **Node.js**：缺失或低于 REA 要求（^22.23.4 / ^24.22.1 / ≥26.12.1）时从 nodejs.org 安装最新 LTS；**Go**：缺失时从 go.dev 安装最新版，`GOTOOLCHAIN=auto` 满足需要更新工具链的工具；**Python** venv 3.12+（旧系统由 uv 提供 CPython 3.14；已有旧 venv 在旁重建并保留为备份，绝不删除）；**pandoc** 3.0+（在发行版旧版之前安装上游版本）。所有下载的归档（Node、Go、pandoc、gh、PhoneInfoga、TruffleHog、Moli）均与上游公布的校验和核对。npm 12 默认阻止安装脚本，仅 agent-browser 获得 `--allow-scripts`。Amass 迁至 `owasp-amass/amass/v5`，Blackbird 迁至 `antoniaci/blackbird`。刷新 Python 依赖、uv 工具与公共后缀列表；CI 使用 `actions/checkout@v7`。house PDF 可在 pandoc ≥3.2 上构建（已修复 xcolor 选项冲突） |
+| **新 VPS 一键安装，全部最新版** | `bash scripts/install.sh --all` 在全新 Ubuntu 24.04、Debian 13 与 Ubuntu 22.04 上零失败完成 | **Node.js**：缺失或低于 REA 要求（^22.23.4 / ^24.22.1 / ≥26.12.1）时从 nodejs.org 安装最新 LTS；**Go**：缺失时从 go.dev 安装最新版，`GOTOOLCHAIN=auto` 满足需要更新工具链的工具；**Python** venv 3.12+（旧系统由 uv 提供 CPython 3.14；已有旧 venv 在旁重建并保留为备份，绝不删除）；**pandoc** 3.0+（在发行版旧版之前安装上游版本）。所有下载的归档（Node、Go、pandoc、gh、PhoneInfoga、TruffleHog）均与上游公布的校验和核对。npm 12 默认阻止安装脚本，仅 `camofox-browser` 获得 `--allow-scripts`（其脚本会下载并校验 Camoufox 引擎）。Amass 迁至 `owasp-amass/amass/v5`，Blackbird 迁至 `antoniaci/blackbird`。刷新 Python 依赖、uv 工具与公共后缀列表；CI 使用 `actions/checkout@v7`。house PDF 可在 pandoc ≥3.2 上构建（已修复 xcolor 选项冲突） |
 | **REA 7.0.0** | 二进制深度静态分析层的固定版本从 6.9.0 升至 7.0.0 | 手动安装 `rea-agents@7.0.0`（Node ^22.23.4 / ^24.22.1 / ≥26.12.1；npm 安装脚本可保持阻止，仅 frida 需要）。REA 7.0.0 在记录超过 32 KiB 时只返回不含结果的摘要，因此 managed、Go 与 JavaScript 步骤传 `--detail complete`，`--no-retain` 使样本证据不进入 REA 缓存；仅有摘要的回复视为错误，绝不当作空结果。损坏或截断的样本（`failure_kind`）视为错误而非"不适用"。证据文件按 REA 新的 `subject.identity` 哈希命名。Dart `package:` 路径不再被误读为后端主机 |
-| **渲染器全部最新** | Moli 1.1.30、Pele 1.13.0、Archify 3.3.4、Diagram Design 已刷新 | **Moli** 1.1.30（sha256 固定；重新验证带凭据的 http / CONNECT / socks5 / socks5h 代理出口，失败即关闭）。**Pele** 1.13.0（sha512 固定；与外部相连的子图现在沿用父级方向，与 Mermaid 一致）。**Archify** 以 **Apache-2.0** 在 v3.3.4 重新内置（保留 NOTICE 与早期 MIT 授权；远程品牌图标抓取仍受限；关闭反馈页脚）。**Diagram Design** 已刷新：新强调色、4.5:1 文字对比度、按字符（含 CJK）计算文字宽度 |
+| **渲染器全部最新** | Camofox 2.5.0、Pele 1.13.0、Archify 3.3.4、Diagram Design 已刷新 | **Camofox** 2.5.0（npm 包 `camofox-browser`，版本固定在 `intel_engine/WebPivot/references/camofox.json`；经带凭据的 http / https 代理出口，SOCKS 代理直接拒绝而不会改走直连）。**Pele** 1.13.0（sha512 固定；与外部相连的子图现在沿用父级方向，与 Mermaid 一致）。**Archify** 以 **Apache-2.0** 在 v3.3.4 重新内置（保留 NOTICE 与早期 MIT 授权；远程品牌图标抓取仍受限；关闭反馈页脚）。**Diagram Design** 已刷新：新强调色、4.5:1 文字对比度、按字符（含 CJK）计算文字宽度 |
+| **唯一的浏览器引擎 —— Camofox** | 技能驱动的所有浏览器现在统一为一个引擎，默认安装 | [Camofox](https://github.com/redf0x1/camofox-browser) —— 一个封装 [Camoufox](https://github.com/daijro/camoufox) 的本地 REST 服务；Camoufox 是在 C++ 引擎内部伪造指纹的 Firefox 分支，能通过 Cloudflare 托管质询 —— 承担每一次 `--render`、`--solve-cf` 升级（先用 Camofox 更长的质询等待，**FlareSolverr** 作为兜底）、截图取证、渲染器级确认、Engage 以及 masothue / OpenCorporates 会话。安装脚本默认从 npm 安装（用 `NO_CAMOFOX=1` 跳过；`--headless` 参数已移除）；回环服务按需自动启动（`CAMOFOX_URL`、用于自建带密钥服务的 `CAMOFOX_API_KEY`、`CAMOFOX_BIN`）。保留 Camoufox 自身的 Firefox 指纹 —— 不覆盖 User-Agent；浏览器步骤只接受 http 代理，遇到 SOCKS 代理直接拒绝而不会改走直连；render_confirm 的剪贴板钩子在页面就绪后才安装（Camofox 没有 document-start 钩子）。分析员 CLI：`camofox` —— 参见 [`techniques/camofox-browser.md`](techniques/camofox-browser.md) |
 
 <details>
 <summary><b>v2.12 新功能</b></summary>
@@ -198,7 +199,7 @@
 |------|---------|------|
 | **APK 权限范围评分** | 从清单推断设备端欺诈能力 | [`scripts/apk_permission_scope.py`](scripts/apk_permission_scope.py) 对危险权限**组合**评分（无障碍+悬浮窗+短信 = 银行木马画像）—— 信号在于组合，而非单个权限，因此银行/杀软类应用不会被盲目标记；结论是**能力，而非罪证**。支持明文清单与二进制 AXML（UTF-8 与 UTF-16 字符串池；零权限解码降级为提示，绝不误报为"干净"）。扩展 BinaryPivot。源自 *"The 'Allow' Reflex"*（Kandagadla Srinivasamurthy、Dupuis —— 华盛顿大学）。参见 [`techniques/apk-permission-scope.md`](techniques/apk-permission-scope.md) |
 | **套件模板归因** | 跨轮换主机识别同一套件谱系 | [`scripts/kit_template_fingerprint.py`](scripts/kit_template_fingerprint.py) 对 DOM 结构 + 收割表单字段集 + 资产骨架做指纹并给相似度分级 —— 但**商品化模板**（WordPress/Wix/Shopify）的匹配被判为*噪声*，而非同一运营者链接（§2.5 陷阱），且任何等级都不会自动合并。源自 Vicomtech 的*树状结构归因*论文。参见 [`techniques/kit-template-attribution.md`](techniques/kit-template-attribution.md) |
-| **渲染器级确认** | 对静态 ClickFix/可见性判断做动态确认 | [`scripts/render_confirm.py`](scripts/render_confirm.py) 把渲染器捕获的**运行时剪贴板写入**与**计算样式隐藏元素**喂回既有检测器（经新增的加性接缝），并调和静态与渲染结果 —— 提升静态漏过的 JS 拼装载荷，或权衡仅静态命中的 HIGH。渲染器（Playwright/agent-browser）为可选，**降级为提示**。源自 *PasteJacked* + *Visibility-Aware HTML*。参见 [`techniques/renderer-confirmation.md`](techniques/renderer-confirmation.md) |
+| **渲染器级确认** | 对静态 ClickFix/可见性判断做动态确认 | [`scripts/render_confirm.py`](scripts/render_confirm.py) 把渲染器捕获的**运行时剪贴板写入**与**计算样式隐藏元素**喂回既有检测器（经新增的加性接缝），并调和静态与渲染结果 —— 提升静态漏过的 JS 拼装载荷，或权衡仅静态命中的 HIGH。渲染器（Camofox）为可选，**降级为提示**。源自 *PasteJacked* + *Visibility-Aware HTML*。参见 [`techniques/renderer-confirmation.md`](techniques/renderer-confirmation.md) |
 | **PhishTrace 动态特征** | 从运行时轨迹刻画页面 | [`scripts/phishtrace_features.py`](scripts/phishtrace_features.py) 把运行时轨迹（请求、跳转、表单 POST、cloaking）转化为判断 + **外传端点 IOC** —— 被标记页面上的稀薄/cloaked 轨迹读作**cloaked，而非 benign**，且外传主机是枢轴线索而非归因。源自 *"PhishTrace"*（Islam、Mannan）。参见 [`techniques/phishtrace-dynamic-features.md`](techniques/phishtrace-dynamic-features.md) |
 | **AAM 行为体建模叠加层** | 预判下一步，而不仅归因过去 | [`handbook/aam-actor-modeling.md`](handbook/aam-actor-modeling.md) 为 `/threat-model` 增加一个可选叠加层（OODA 面 + Mirror/Twin/Opposite/Lever），与 ACH 并列。源自 ISECOM 的 *"Modeling Adversaries Through Chaos"* 培训。仅文档 |
 | **已测试并纳入关卡** | `audit.sh` 中再添四套零依赖测试 | `test_apk_permission_scope`（组合 vs 单项 + 良性对照 + AXML 零权限降级）、`test_kit_template_fingerprint`（商品化陷阱 RULE 5 守卫 + 绝不自动合并）、`test_render_confirm`（提升 + 接缝加性 + 无渲染器降级）、`test_phishtrace_features`（cloaked 非 benign） |
@@ -216,7 +217,7 @@
 |------|---------|------|
 | **钓鱼域名存活画像** | 注册/DNS 策略 → 恶意注册 vs **被入侵**，及被下架的韧性 | [`scripts/phish_domain_survival.py`](scripts/phish_domain_survival.py) 把采集到的 WHOIS/DNS 转化为一个双轴、完全可审计的判断（每个信号带权重+理由；种子清单可用 `--refs` 调整）。被入侵/恶意的划分事关归因安全：一个老域名、老牌注册商、承载无关正当内容者是**受害者**，绝不点名为运营者（RULE 5）。源自 *"Built to Last?"*（Lim 等，eCrime 2026）。参见 [`techniques/phishing-domain-survival.md`](techniques/phishing-domain-survival.md) |
 | **ClickFix / PasteJacking 检测** | 剪贴板劫持诱饵 + `-EncodedCommand` 解码 → C2 IOC | [`scripts/clickfix_detect.py`](scripts/clickfix_detect.py) 对三个共现族（剪贴板写入 · 社工诱饵 · 操作系统命令载荷）评分，因此优惠码"复制"按钮或正文里的 *powershell* 一词绝不会读作 HIGH；它解码 PowerShell `-enc` 的 UTF-16LE base64 以暴露隐藏的 C2 URL，并映射到 ATT&CK T1204.004/T1059。源自 *"PasteJacked"*（Nabeel、Melicher、Starov —— Palo Alto，eCrime 2026）。参见 [`techniques/clickfix-clipboard-hijack.md`](techniques/clickfix-clipboard-hijack.md) |
-| **可见性感知的 HTML 分析** | 揭出隐藏的凭据表单 / 跨源链接 / 屏外品牌文本 | [`scripts/html_visibility_analysis.py`](scripts/html_visibility_analysis.py) 捕获朴素解析器漏掉的内联+类隐藏，按隐藏意图+来源分级（隐藏的跨源凭据表单为 HIGH；良性的 `type=hidden` CSRF 字段**不**标记）。为静态近似，并把渲染器级路径（agent-browser/Playwright）标注为升级方向。源自 *"Visibility-Aware HTML Analysis through Renderer-Level Extraction"*（Betts 等，奥克兰大学，eCrime 2026）。参见 [`techniques/visibility-aware-html.md`](techniques/visibility-aware-html.md) |
+| **可见性感知的 HTML 分析** | 揭出隐藏的凭据表单 / 跨源链接 / 屏外品牌文本 | [`scripts/html_visibility_analysis.py`](scripts/html_visibility_analysis.py) 捕获朴素解析器漏掉的内联+类隐藏，按隐藏意图+来源分级（隐藏的跨源凭据表单为 HIGH；良性的 `type=hidden` CSRF 字段**不**标记）。为静态近似，渲染器级路径（Camofox，经 `render_confirm.py`）为升级方向。源自 *"Visibility-Aware HTML Analysis through Renderer-Level Extraction"*（Betts 等，奥克兰大学，eCrime 2026）。参见 [`techniques/visibility-aware-html.md`](techniques/visibility-aware-html.md) |
 | **已测试并纳入关卡** | 三套零依赖测试纳入 `audit.sh` | `tests/test_phish_domain_survival.py`、`tests/test_clickfix_detect.py`、`tests/test_html_visibility_analysis.py` —— 带显式误报守卫（优惠码复制、正文提及、CSRF 字段）与 RULE 5 被入侵/恶意划分 —— 在 [`scripts/audit.sh`](scripts/audit.sh) §6 运行 |
 
 </details>
@@ -231,7 +232,7 @@
 | 类别 | 新增内容 | 详情 |
 |------|---------|------|
 | **安装器现在配置深度层** | "装一次"现在装的是整条流水线，而不只是采集器 | `scripts/install.{sh,ps1}` 此前**只**安装 `scripts/requirements.txt`（轻量采集器），从未安装**根目录**的 `requirements.txt` —— 于是 IntelHarness 的 Agent-SDK 流水线（`claude-agent-sdk`、`pydantic`、`rich`）、带类型的 MCP server，以及 IntelGraph 的 `graphviz` 渲染路径都被声明、被导入，却在一台全新机器上**悄无声息地缺失**。安装器现在无条件运行根目录清单（体量小、纯 Python），因此 `/harness`、MCP 接口面与关系图渲染开箱即用 |
-| **`--all` = 全部，包括重型渲染器** | pandoc/IntelGraph 会外调的引擎现在都能装了 | `dot`（Graphviz 二进制文件 —— IntelGraph 的关系图）与 `gh`（整条 `/github-osint` 工作流都要调用的 GitHub CLI）现在**每个平台**都能安装 —— 此前 `gh` 只在 Windows 上装。`--headless` 额外安装 **Playwright + Chromium**（JS 渲染后抓取、截图取证、Engage 自动化 —— 此前是一个没人兜底的 `ModuleNotFoundError`）。`--all` 再加上两个重量级选项 —— **mermaid-cli**（`mmdc`，流程/杀伤链图）与 **xelatex**（IntelReport PDF）—— 之所以放在这个开关背后，是因为二者各有几百 MB，而 DOCX/HTML 两者都用不到 |
+| **`--all` = 全部，包括重型渲染器** | pandoc/IntelGraph 会外调的引擎现在都能装了 | `dot`（Graphviz 二进制文件 —— IntelGraph 的关系图）与 `gh`（整条 `/github-osint` 工作流都要调用的 GitHub CLI）现在**每个平台**都能安装 —— 此前 `gh` 只在 Windows 上装。浏览器引擎（**Camofox**：JS 渲染后抓取、截图取证、Engage 自动化）默认安装。`--all` 再加上两个重量级选项 —— **mermaid-cli**（`mmdc`，流程/杀伤链图）与 **xelatex**（IntelReport PDF）—— 之所以放在这个开关背后，是因为二者各有几百 MB，而 DOCX/HTML 两者都用不到 |
 | **自动枢轴：最后几个死胡同被堵上了** | 一个被识别却从不触发枢轴的标识符，就是蛛网地图上一个悄无声息的洞 | [`scripts/pivot_orchestrator.py`](scripts/pivot_orchestrator.py) 中的四处修复：(1) **山寨币钱包** —— TRON/LTC/XMR 已被 `pivot_extract` 抓取、也能被 `crypto_balance.py` 追踪链上流水，但此前只有 BTC/ETH 被识别归类；现在三者都会分类、重新进入前沿并跑链上流水。(2) **泄露密码不再错误播种** —— 一个被找回的密码此前会落进用户名正则，被拿去在 3000+ 平台上枚举；现在它会从泄露产出中被剔除。(3) **`/email-deep`** 的基础设施（域名/IP）与 (4) **`/gdoc`** 的分享链接现在都带上了边矩阵条目，于是二者都会把发现回灌进循环，而不是止步于一个叶子节点。公司名现在有一条写明的 `type:"org"` 标记规则 —— `classify()` 分不清一个组织和一个人 |
 | **46 → 52 个 MCP 工具** | 类型化的情报接口面又长大了；这次 changelog 里记下来了 | `intel_engine/harness/tools.py` 现在注册了 **52** 个 `@tool`（24 个采集 + 28 个研判）—— 比 v2.8 的数字多六个，是随引擎同步一起加进来的，但当时没有记入 changelog。无需任何新增安装步骤；它们通过同一个 `intel` MCP server 暴露出来 |
 | **命令数量已更正** | 徽章此前低估了这套工具箱 | §3 现在收录 **120+** 条命令（实测：145 行，约 123 条唯一的基础命令）—— "75+" 那块徽章已经落后了三个发布版本的新增内容 |
@@ -334,7 +335,7 @@
 | **可移植性** | 跨代理支持 | 通过 `AGENTS.md` + 一份可直接复制的 `/cti-expert` Codex 提示词，可在 Claude Code **和** OpenAI Codex 中运行 |
 | **CTI** | 信息窃取日志分析器（`/stealer-log`） | 家族识别、受害者与运营者画像、跨日志行为体关联、IOC 与原始数据提取 |
 | **侦察** | 管理后台／敏感端点检测 | 子域前缀 + 路径 + CJK 分类器（`admin`、`adm`、`kef`、`ador`、`panel`…） |
-| **采集** | 集成 agent-browser | 主要的交互式浏览器（[vercel-labs](https://github.com/vercel-labs/agent-browser)）：CDP、无障碍树快照、截图；与 Scrapling 互补，核心功能无需 API 密钥 |
+| **采集** | 交互式浏览器 | 分析员用 `camofox` CLI 自行浏览：无障碍树快照、点击、填写表单、截图；无需 API 密钥 |
 | **采集** | 媒体与视觉分析 | 图像/音视频证据做内容分析：OCR + 招牌/地标/logo/人脸识读与音视频转写，配合 FFmpeg 关键帧/音频预处理；提取出的文本/GPS/实体重新进入枢轴循环。**默认无需密钥** —— 智能体自身的视觉 + `tesseract` OCR + 本地 Whisper；`GEMINI_API_KEY` 提升质量/场景识读。独立运行（`npx` multix + `ffmpeg`）。参见 [`techniques/media-vision-analysis.md`](techniques/media-vision-analysis.md) |
 | **可靠性** | 全新 VPS 安装加固 + CI | root/sudo + 前置依赖引导；在最小化 root Ubuntu 容器上做冒烟测试 + GitHub Actions |
 
@@ -347,11 +348,10 @@
 |----------|-----------|---------|
 | **WHOIS** | 面向所有 TLD 的通用 WHOIS | whoisdomain + CLI + Whoxy API；.vn、.th、.sg、.kr，27+ 个 ccTLD 服务器 |
 | **WHOIS** | 反向与历史 WHOIS（免费） | Whoxy 反向 API、历史查询、ViewDNS |
-| **网页采集** | Scrapling 自适应采集 | 三层：静态 → 反爬 → JS 渲染；无头浏览器自动开启 |
-| **网页采集** | 默认自动开启无头浏览器 | 自动识别 JS 密集型站点并通过 DynamicFetcher 渲染 |
+| **网页采集** | 自适应网页采集 | 三层：静态 → 反爬 → JS 渲染；浏览器自动开启 |
+| **网页采集** | 默认自动开启浏览器 | 自动识别 JS 密集型站点并在浏览器中渲染 |
 | **编排** | AgentFlow 并行富化 | 面向 3 个以上主体的 DAG 并行枢轴扩展 |
-| **性能** | HTML 解析约 2ms | Scrapling 解析器取代缓慢的 HTTP 抓取 |
-| **平台** | 最低 Python 3.10+（依赖刷新后 venv 需 3.12+） | Scrapling 与 AgentFlow 的要求 |
+| **平台** | 最低 Python 3.10+（依赖刷新后 venv 需 3.12+） | AgentFlow 的要求 |
 
 <details>
 <summary><b>v2.2 新功能</b></summary>
@@ -438,7 +438,7 @@ npm install -g @anthropic-ai/claude-code
 
 ### 第二步 &mdash; 克隆 + 一键安装脚本
 
-安装脚本会处理一切：Python 依赖、系统工具（`whois`、`dig`、`asn`、`jq`、`exiftool`）、OSINT 工具（`maigret`、`sherlock`、`holehe`、`h8mail` 等），以及可选的无头浏览器与 Go 工具。它由 **[uv](https://docs.astral.sh/uv/)**（Astral 出品的超快 Rust 包管理器）驱动 —— 脚本先引导安装 uv，然后用 `uv venv` / `uv pip` / `uv tool` 完成所有 Python 安装，仅在 uv 无法安装时才回退到 `pip`/`pipx`/`venv`。Windows（PowerShell）用 `install.ps1`，macOS/Linux/Git Bash/WSL 用 `install.sh`。
+安装脚本会处理一切：Python 依赖、系统工具（`whois`、`dig`、`asn`、`jq`、`exiftool`）、OSINT 工具（`maigret`、`sherlock`、`holehe`、`h8mail` 等）、Camofox 浏览器引擎，以及可选的 Go 工具。它由 **[uv](https://docs.astral.sh/uv/)**（Astral 出品的超快 Rust 包管理器）驱动 —— 脚本先引导安装 uv，然后用 `uv venv` / `uv pip` / `uv tool` 完成所有 Python 安装，仅在 uv 无法安装时才回退到 `pip`/`pipx`/`venv`。Windows（PowerShell）用 `install.ps1`，macOS/Linux/Git Bash/WSL 用 `install.sh`。
 
 <table>
 <tr>
@@ -480,7 +480,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\cti-ex
 </tr>
 </table>
 
-> **Windows 用户：** `install.ps1` 是一个**完整的原生安装脚本**（winget 系统工具 + Python venv + OSINT 工具）—— 不需要 Git Bash 或 WSL。它接受同样的 `-Headless`、`-Go`、`-Telegram`、`-GHunt`、`-All` 参数（例如 `install.ps1 -All`）。Git Bash / WSL 用户可以改用 `install.sh`。DOCX 生成器会自愈 UTF-8 输出并自动定位 pandoc，因此报告在 Windows 上无需额外环境配置即可构建。技能本身会在运行时检测操作系统，并用正确的包管理器（`winget` / `brew` / `apt`）安装任何缺失的工具 —— 参见 `scripts/platform-setup.md`。
+> **Windows 用户：** `install.ps1` 是一个**完整的原生安装脚本**（winget 系统工具 + Python venv + OSINT 工具 + Camofox）—— 不需要 Git Bash 或 WSL。它接受同样的 `-Go`、`-Telegram`、`-GHunt`、`-All` 参数（例如 `install.ps1 -All`）。Git Bash / WSL 用户可以改用 `install.sh`。DOCX 生成器会自愈 UTF-8 输出并自动定位 pandoc，因此报告在 Windows 上无需额外环境配置即可构建。技能本身会在运行时检测操作系统，并用正确的包管理器（`winget` / `brew` / `apt`）安装任何缺失的工具 —— 参见 `scripts/platform-setup.md`。
 
 ---
 
@@ -489,8 +489,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\cti-ex
 **macOS / Linux / Git Bash / WSL：**
 
 ```bash
-bash scripts/install.sh               # 核心：Python 依赖 + 系统工具 + OSINT 工具
-bash scripts/install.sh --headless    # + Scrapling 无头浏览器（约 200MB Chromium）
+bash scripts/install.sh               # 核心：Python 依赖 + 系统工具 + OSINT 工具 + Camofox 浏览器
 bash scripts/install.sh --go          # + Go 工具（subfinder、amass、gau、gitleaks、httpx）
 bash scripts/install.sh --telegram    # + Telegram 组件（telethon、opentele2）—— 仅限研究账号
 bash scripts/install.sh --ghunt       # + GHunt CLI（uv tool / pipx）
@@ -500,8 +499,7 @@ bash scripts/install.sh --all         # + 以上全部
 **Windows（PowerShell）：**
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1              # 核心
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Headless    # + Scrapling 无头浏览器
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1              # 核心（含 Camofox 浏览器）
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Go          # + Go 工具
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Telegram    # + Telegram 组件
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -GHunt       # + GHunt CLI
@@ -510,12 +508,11 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -All         # + �
 
 | 参数 | 安装内容 | 体积 |
 |------|-----------------|------|
-| *(无)* | Python 包、whois、dig、asn、jq、exiftool、maigret、sherlock、holehe、h8mail、theHarvester、waymore、xeuledoc、agentflow | 约 50 MB |
-| `--headless` | Scrapling StealthyFetcher + DynamicFetcher + Chromium、Playwright、agent-browser、CloakBrowser（之后运行 `cloakbrowser login`） | +200 MB |
+| *(无)* | Python 包、whois、dig、asn、jq、exiftool、maigret、sherlock、holehe、h8mail、theHarvester、waymore、xeuledoc、agentflow、Camofox 浏览器（npm 包 `camofox-browser` 及其下载的 Camoufox 引擎；用 `NO_CAMOFOX=1` 跳过） | 约 50 MB + 约 2.6 GB 浏览器 |
 | `--go` | subfinder、amass、gau、gitleaks、httpx、trufflehog、phoneinfoga | +150 MB |
 | `--telegram` | telethon、opentele2、qrcode[pil]、python-socks[asyncio] 装入 venv（之后由分析员用专用研究账号在终端运行：`python3 scripts/backend/intel.py telegram login --qr --profile desktop`；使用 opentele2 时 TELEGRAM_API_ID/HASH 可选；违反 Telegram API 条款） | +10 MB |
 | `--ghunt` | GHunt 独立 CLI（之后用研究用 Google 账号运行 `ghunt login`） | +30 MB |
-| `--all` | 全部（可逐项关闭：`NO_CLOAKBROWSER=1`、`NO_TELEGRAM=1`、`NO_GHUNT=1`） | 约 450 MB |
+| `--all` | 全部（可逐项关闭：`NO_CAMOFOX=1`、`NO_TELEGRAM=1`、`NO_GHUNT=1`） | 约 2.9 GB |
 
 ---
 
@@ -648,7 +645,7 @@ python3 scripts/register_agents.py --uninstall       # 移除本脚本写入的�
 |-------------|---------|---------|
 | [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code/overview) | 最新版 | **推荐**的终端运行时 |
 | [Claude Code 桌面版](https://claude.ai/download) | 最新版 | 图形界面运行时（macOS/Windows） |
-| Node.js | ^22.23.4、^24.22.1 或 26.12.1+ | Claude Code CLI（22+）、REA 7.0.0、agent-browser、Pele、Archify —— 缺失或过旧时安装脚本从 nodejs.org 安装最新 LTS（校验 checksum） |
+| Node.js | ^22.23.4、^24.22.1 或 26.12.1+ | Claude Code CLI（22+）、REA 7.0.0、Camofox（22+）、Pele、Archify —— 缺失或过旧时安装脚本从 nodejs.org 安装最新 LTS（校验 checksum） |
 | [uv](https://docs.astral.sh/uv/) | 最新版 | **推荐** —— 由安装脚本自动引导；管理 Python、venv、包与 CLI 工具 |
 | Python | skill venv 需 3.12+ | 最新 numpy / networkx 需要 3.12+；系统 Python 较旧时（如 Ubuntu 22.04 的 3.10）安装脚本用 uv 装 CPython 3.14。已有的旧 venv 绝不删除：在旁边构建并验证新 venv，迁移其他 skill 安装的包，原 venv 保留为带时间戳的备份并打印恢复命令（`--keep-venv` / `CTI_KEEP_VENV=1` 可跳过）。仅用标准库的引擎层仍可在 3.10+ 运行 |
 | Go | 1.21+（仅 `--go` / `--all`） | 缺失时从 go.dev 安装（校验 checksum）；`GOTOOLCHAIN=auto` 拉取工具所需的新版工具链 |
@@ -1259,8 +1256,8 @@ plantuml -tsvg -o assets workflow-case.puml workflow-apikeys.puml workflow-skill
 | `fx-supplier-exposure.md` | 基于已采集的 DNS/邮件/证书/文档证据绘制供应商图谱（`wp_suppliers.py` → `cases/<id>/suppliers.json`）+ 逐供应商第三方风险：公开泄露、供应商产品中的 KEV、供应商员工中的窃密木马感染。供应商是主体的一种关系，绝不是运营者关联 | 否 |
 | `web-pivot.md` | Web 基础设施枢轴 —— favicon mmh3、追踪码／钱包／SaaS 运营者要素 → 排序后的枢轴 | 可选（付费密钥可升级层级） |
 | `whois-universal.md` | 面向多 TLD 的通用 WHOIS 级联 —— gTLD/ccTLD（.vn/.th/.sg/.kr）、反向与历史查询 | 可选（反向／历史需 Whoxy/WhoisXML） |
-| `web-collection-scrapling.md` | 自适应网页采集 —— 静态 → 反爬 → JS 渲染 | 否 |
-| `agent-browser.md` | 交互式浏览器采集 —— CDP、无障碍树快照、截图证据 | 否（chat 模式可选） |
+| `web-collection.md` | 自适应网页采集 —— 静态抓取 → Camofox 渲染 → Cloudflare 升级 | 否 |
+| `camofox-browser.md` | 交互式浏览器采集 —— Camofox CLI、无障碍树快照、截图证据 | 否 |
 | `agentflow-enrichment.md` | 面向 3 个以上主体的并行 DAG 富化编排 | 否 |
 | `microsoft-tenant-recon.md` | M365/Azure 租户侦察 —— 租户 ID、联合身份、MDI、SharePoint | 否 |
 | `stealer-log-analysis.md` | 信息窃取日志分流 —— 家族识别、受害者与运营者画像、跨日志关联、IOC | 否 |
@@ -1515,7 +1512,7 @@ CTI Expert 站在开源社区与免费公益数据提供方的肩膀上。在此
 | 类别 | 我们致谢的项目与免费服务 |
 |----------|---------------------------------------------|
 | **代理与运行时** | [Anthropic — Claude Code](https://claude.com/claude-code) · [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-python) · [OpenAI — Codex](https://developers.openai.com/codex) · [Astral — uv](https://docs.astral.sh/uv/) · [Python](https://www.python.org) · [Node.js](https://nodejs.org) · [Bun](https://bun.sh) · [Rust](https://www.rust-lang.org) · [Pydantic](https://docs.pydantic.dev) · [Rich](https://github.com/Textualize/rich) · [python-socks](https://github.com/romis2012/python-socks) · [ipify](https://www.ipify.org)（`/cti-proxy` 背后的出口 IP 检查） · local model backends [Ollama](https://ollama.com) · [vLLM](https://github.com/vllm-project/vllm) · [LM Studio](https://lmstudio.ai) · OpenAI 兼容服务商，如 [DeepSeek](https://www.deepseek.com) · [Moonshot AI](https://www.moonshot.cn) · `/cti` 同时注册进的代理：[OpenCode](https://opencode.ai) · [Gemini CLI](https://github.com/google-gemini/gemini-cli) · [Qwen Code](https://github.com/QwenLM/qwen-code) · [Cursor](https://cursor.com) · [GitHub Copilot CLI](https://github.com/features/copilot/cli) · [Windsurf](https://windsurf.com) · [Factory Droid](https://factory.ai) · omp · pi |
-| **浏览器与网页采集** | [Moli — Lexmount](https://github.com/lexmount/moli) · [Playwright](https://playwright.dev) · [Chromium](https://www.chromium.org) · [agent-browser — Vercel Labs](https://github.com/vercel-labs/agent-browser) · [Scrapling](https://github.com/D4Vinci/Scrapling) · [Requests](https://requests.readthedocs.io) · [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) · [cloudscraper](https://github.com/venomous/cloudscraper) · [Brotli](https://github.com/google/brotli) · [CloakBrowser — CloakHQ](https://github.com/CloakHQ/CloakBrowser) |
+| **浏览器与网页采集** | [Camofox — redf0x1](https://github.com/redf0x1/camofox-browser) · [Camoufox — daijro](https://github.com/daijro/camoufox) · [Requests](https://requests.readthedocs.io) · [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) · [cloudscraper](https://github.com/venomous/cloudscraper) · [Brotli](https://github.com/google/brotli) |
 | **用户名、人物与社交** | [Maigret](https://github.com/soxoj/maigret) · [Sherlock](https://github.com/sherlock-project/sherlock) · [Blackbird](https://github.com/antoniaci/blackbird) · [instaloader](https://github.com/instaloader/instaloader) · [Osintgram](https://github.com/Datalux/Osintgram) · [toutatis](https://github.com/megadose/toutatis) · [ShareTrace](https://github.com/7onez/sharetrace) · [Telethon](https://github.com/LonamiWebs/Telethon) · [opentele2 — DedInc](https://github.com/DedInc/opentele2) · [GHunt — mxrch](https://github.com/mxrch/GHunt) · [Telegram API](https://core.telegram.org/api) · [TGStat](https://tgstat.com) · [Telemetr.io](https://telemetr.io) · [Keybase](https://keybase.io) · [Gravatar](https://gravatar.com) · [Discord Lookup](https://discordlookup.com) · [FamilySearch](https://www.familysearch.org) · [FreeBMD](https://www.freebmd.org.uk) |
 | **邮箱与泄露数据** | [Holehe](https://github.com/megadose/holehe) · [h8mail](https://github.com/khast3x/h8mail) · [theHarvester](https://github.com/laramies/theHarvester) · [Have I Been Pwned](https://haveibeenpwned.com) · [Hudson Rock](https://www.hudsonrock.com) · [Intelligence X](https://intelx.io) · [OSINT Industries](https://www.osint.industries) · [LeakCheck](https://leakcheck.io) · [Lunar Domain Exposure](https://lunarcyber.com) · [keys.openpgp.org](https://keys.openpgp.org) · [Ubuntu keyserver](https://keyserver.ubuntu.com) · [Proton OpenPGP keyserver](https://proton.me) |
 | **域名、DNS、证书与基础设施** | [Subfinder](https://github.com/projectdiscovery/subfinder) · [Amass](https://github.com/owasp-amass/amass) · [assetfinder](https://github.com/tomnomnom/assetfinder) · [findomain](https://github.com/Findomain/Findomain) · [httpx](https://github.com/projectdiscovery/httpx) · [GAU](https://github.com/lc/gau) · [crt.sh](https://crt.sh) · [Shodan](https://www.shodan.io) (search · [InternetDB](https://internetdb.shodan.io) · [CTL](https://ctl.shodan.io)) · [Censys](https://censys.io) · [Netlas](https://netlas.io) · [Validin](https://validin.com) · [SecurityTrails](https://securitytrails.com) · [DNSlytics](https://dnslytics.com) · [ZETAlytics / ZoneCruncher](https://zetalytics.com) · [SSLMate CertSpotter](https://sslmate.com/certspotter/) · [crt.name](https://crt.name) · [agniops](https://app.agniops.in) · [CIRCL Passive DNS / Passive SSL](https://www.circl.lu/services/) · [WhoisXML API](https://whoisxmlapi.com) · [Whoxy](https://www.whoxy.com) · [whoisdomain](https://github.com/mboot-github/WhoisDomain) · [IPinfo](https://ipinfo.io) · [ipwho.is](https://ipwho.is) · [ViewDNS](https://viewdns.info) · [HackerTarget](https://hackertarget.com) · [Tranco](https://tranco-list.eu) · [Mozilla Public Suffix List](https://publicsuffix.org) · [CertKit](https://certkit.io) · [CertIndex](https://ctindex.io) · [IANA RDAP bootstrap](https://data.iana.org/rdap/) · [Hurricane Electric BGP Toolkit](https://bgp.he.net) · [ip-api](https://ip-api.com) · [JARM — Salesforce](https://github.com/salesforce/jarm) · [mmh3](https://github.com/hajimes/mmh3) · [BIND `dig` — ISC](https://www.isc.org/bind/) · [Sysinternals Whois](https://learn.microsoft.com/sysinternals/downloads/whois) · [psycopg](https://www.psycopg.org)（crt.sh PostgreSQL 备用通道） · [Cloudflare DNS over HTTPS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/)（用于邮件与 CNAME 检查的 1.1.1.1 解析器） |

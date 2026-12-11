@@ -1,7 +1,7 @@
 {
   "_comment": "Config for wp_screenshot.py — the VISUAL-EVIDENCE capture: a rendered full-page PNG of a live page, hashed and timestamped so a screenshot can be cited in a report the same way a DOM capture is. Analyst-tunable without editing Python. RULE 1: never put a case value here. RULE 3: the code holds the capture logic, this file holds the knobs the code reads.",
   "capture": {
-    "_comment": "How the page is rendered. timeout_seconds bounds the Playwright navigation (raise it for a slow or challenge-walled target). The browser User-Agent sent to the target is the shared Android default (wp_ua <- fetch_profile.json -> ua_pool; project decision: Android, not desktop). Add a `user_agent` key here only to override it — for example to match the client a campaign expects, so the page renders the way a victim would see it.",
+    "_comment": "How the page is rendered. timeout_seconds bounds the Camofox navigation and network-idle wait (raise it for a slow target). The browser keeps Camoufox's own Firefox fingerprint — there is no User-Agent override, because a foreign UA on a Firefox engine is a detectable inconsistency. A Cloudflare interstitial is given camofox.json cloudflare.wait_seconds to clear before the shot.",
     "timeout_seconds": 45
   },
   "layout": {

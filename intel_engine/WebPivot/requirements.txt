@@ -1,11 +1,10 @@
 # WebPivot harness — the CORE needs NOTHING beyond the Python 3 stdlib.
 # These are OPTIONAL accelerators; install only what you need.
+# Rendered post-JS DOM (--render), screenshots, the --solve-cf retry and the walled registries run
+# on Camofox (npm `camofox-browser`, driven by wp_camofox.py over its local REST API) — no
+# Python browser deps.
 
 requests            # faster/robust fetching (falls back to urllib if absent)
-playwright          # rendered post-JS DOM via --render  (then: playwright install chromium)
-cloakbrowser        # OPTIONAL: wp_vncorp --solve-cf search-box step for Cloudflare-walled masothue.com
-                    # (licence: `cloakbrowser login`, or CLOAKBROWSER_LICENSE_KEY in the gitignored .env;
-                    # without it the retry notes "cloakbrowser: not installed" and falls through)
 telethon            # OPTIONAL: wp_telegram (telegram_lookup) MTProto client for the research account
 opentele2           # OPTIONAL: wp_telegram official-app profile + device (TELEGRAM_API_ID/HASH optional),
                     # `login --qr`, own-tdata import, `status --sessions` (against Telegram's API terms)

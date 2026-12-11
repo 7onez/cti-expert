@@ -9,8 +9,8 @@ Free-tier domain and URL reputation checking using zero-cost public services. No
 Determine whether a domain or URL is associated with phishing, scams, malware, or other malicious activity using exclusively free, no-authentication-required services.
 
 > **Collection enhancement:** Web scraping steps (PhishTank, CheckPhish, etc.)
-> use Scrapling fetchers for resilient data collection. See
-> `techniques/web-collection-scrapling.md` for auto-escalation behavior.
+> escalate from a static fetch to a Camofox render when a page is JS-built or
+> challenged. See `techniques/web-collection.md` for auto-escalation behavior.
 
 ---
 
@@ -64,7 +64,7 @@ https://urlscan.io/search/#page.domain:[DOMAIN]
 
 Free public lookup — no API key needed for basic results.
 
-**Method:** WebSearch for `site:virustotal.com "[DOMAIN]"` or fetch via `agent-browser`:
+**Method:** WebSearch for `site:virustotal.com "[DOMAIN]"` or open it in the Camofox browser (`camofox open <url>`):
 ```
 https://www.virustotal.com/gui/domain/[DOMAIN]
 ```
@@ -204,7 +204,7 @@ RECOMMENDATION
 1. **CLI first** — `whois`, `dig`, `openssl`, `curl` (PhishDestroy API)
 2. **Web search** — for URLScan.io, VirusTotal, Scamadviser indexed results
 3. **WebFetch** — for pages with static content
-4. **agent-browser** — for JavaScript-heavy results pages (VirusTotal, Scamadviser)
+4. **Camofox browser** — for JavaScript-heavy results pages (VirusTotal, Scamadviser)
 
 ---
 

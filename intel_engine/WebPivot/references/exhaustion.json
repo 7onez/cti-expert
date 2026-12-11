@@ -210,7 +210,7 @@
         },
         "evidence": "what a victim saw, hashed and timestamped — the evidence a non-technical reader can actually judge",
         "without_it": "the report describes a page nobody outside the team will ever see",
-        "how": "capture_screenshot <url>  (needs the Playwright venv)"
+        "how": "capture_screenshot <url>  (needs the Camofox browser)"
       },
       "impersonation": {
         "label": "lookalike / typosquat hunt",

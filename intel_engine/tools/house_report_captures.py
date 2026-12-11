@@ -154,19 +154,24 @@ def egress_policy() -> dict:
     return {"mode": "blocked", "proxy": None, "pool": [], "why": "no research-egress proxy configured and direct fetches are not allowed"}
 
 
-_PROXY_FAULT = re.compile(r"net::ERR_(TUNNEL_CONNECTION_FAILED|PROXY_[A-Z_]+|CONNECTION_(RESET|CLOSED|TIMED_OUT|REFUSED))")
+# A proxy-side fault (Firefox network error codes, or wp_camofox's dead-exit wording): retry on the
+# next egress rather than read it as "the page did not render".
+_PROXY_FAULT = re.compile(r"NS_ERROR_(PROXY_[A-Z_]+|UNKNOWN_PROXY_HOST|NET_(RESET|INTERRUPT|TIMEOUT)|"
+                          r"CONNECTION_REFUSED)|unable to connect to proxy")
 
 
 # Reader-facing wording for a failed render (Rule 12: never the raw browser/tool message).
 _NET_WORDS = [
-    (r"ERR_NAME_NOT_RESOLVED|ERR_DNS", "DNS did not resolve"),
-    (r"ERR_CONNECTION_REFUSED", "connection refused"),
-    (r"ERR_CONNECTION_(RESET|CLOSED)", "connection dropped"),
-    (r"ERR_CONNECTION_TIMED_OUT", "connection timed out"),
-    (r"ERR_CERT_|ERR_SSL_", "TLS error"),
-    (r"ERR_TUNNEL_|ERR_PROXY_", "not reachable through the research egress"),
-    (r"ERR_HTTP2_|ERR_EMPTY_RESPONSE|ERR_INVALID_RESPONSE", "server returned no usable response"),
-    (r"ERR_BLOCKED|ERR_ACCESS_DENIED", "blocked"),
+    (r"NS_ERROR_UNKNOWN_HOST|NS_ERROR_DNS", "DNS did not resolve"),
+    (r"NS_ERROR_PROXY_|NS_ERROR_UNKNOWN_PROXY_HOST|unable to connect to proxy",
+     "not reachable through the research egress"),
+    (r"NS_ERROR_CONNECTION_REFUSED", "connection refused"),
+    (r"NS_ERROR_NET_(RESET|INTERRUPT)", "connection dropped"),
+    (r"NS_ERROR_NET_TIMEOUT", "connection timed out"),
+    (r"SSL_ERROR_|SEC_ERROR_|MOZILLA_PKIX_ERROR_|TLS certificate error", "TLS error"),
+    (r"NS_ERROR_NET_EMPTY_RESPONSE|NS_ERROR_CORRUPTED_CONTENT|NS_ERROR_NET_PARTIAL_TRANSFER|"
+     r"NS_ERROR_NET_HTTP", "server returned no usable response"),
+    (r"NS_ERROR_BLOCKED|NS_ERROR_CONTENT_BLOCKED", "blocked"),
 ]
 
 
@@ -393,7 +398,7 @@ def _wayback_after(h: str, created: str | None) -> tuple:
 
 
 def _wayback_capture(h: str, case: str, root: str, proxy: str | None, timeout: int, created: str | None = None) -> dict | None:
-    """Render a web-archive snapshot of the host (toolbar-free `if_` view) in Chromium."""
+    """Render a web-archive snapshot of the host (toolbar-free `if_` view) in the browser."""
     import wp_screenshot  # noqa: E402
     import wp_wayback_guard  # noqa: E402
     ts, note = _wayback_after(h, created)
@@ -494,9 +499,9 @@ def capture_missing(case_dir: str, hosts: list, existing: dict, *, max_hosts: in
         return {}, skipped
     _held = "live render near-empty (server state, not the page) — held provisional; re-render pending"
     sys.path.insert(0, WP_TOOLS)
-    import wp_browser  # noqa: E402
-    if not wp_browser.chromium_available():
-        _why = wp_browser.chromium_missing_note("landing-page captures")
+    import wp_camofox  # noqa: E402
+    if not wp_camofox.available():
+        _why = wp_camofox.missing_note("landing-page captures")
         return {}, (skipped + [(h, _why) for h in todo] + [(h, _held) for h in empties])
     pol = egress_policy()
     if pol["mode"] == "blocked":

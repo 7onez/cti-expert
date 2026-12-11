@@ -11,7 +11,7 @@ Cyber threat intelligence and open-source intelligence skill. Turns Claude into 
 
 > **Runs anywhere.** Works in **Claude Code** (Desktop & CLI) and in **OpenAI Codex / ChatGPT** and other `AGENTS.md`-aware agents — see [`AGENTS.md`](AGENTS.md) for the cross-agent runtime contract. Throughout this file, **`$SKILL_DIR`** = the directory containing this `SKILL.md` (Claude Code: `~/.claude/skills/cti-expert`; Codex/manual clone: the repo you are working in). Resolve it by locating `SKILL.md` — never hard-assume `~/.claude`. Detect the OS once (Windows/macOS/Linux) and prefer **uv** for all Python — see §Tool Auto-Install Policy.
 
-Collection method: `agent-browser` when available (JavaScript-heavy sites, infinite-scroll, screenshot evidence), with automatic fallback to web search / web fetch / direct URL fetch. Tool limitations are logged as collection gaps — never as case blockers.
+Collection method: the **Camofox** browser (installed by default; JavaScript-heavy sites, infinite-scroll, Cloudflare-challenged pages, screenshot evidence), with automatic fallback to web search / web fetch / direct URL fetch. Tool limitations are logged as collection gaps — never as case blockers.
 
 ---
 
@@ -926,7 +926,7 @@ Reference directory: `techniques/`
 | `fx-http-fingerprint.md` | HTTP fingerprinting and server signature analysis |
 | `fx-leak-monitoring.md` | Leak and breach monitoring, paste site search |
 <!-- dork-integration:phase-05 start -->
-| `fx-dork-sweep.md` | Google/Bing dork sweeps — Telegram ecosystem, doc-hosts, filetype families + 4-tier free fallback cascade (WebSearch → Bing → DDG → agent-browser) + Tier 5 SerpApi (metered, failed queries only) |
+| `fx-dork-sweep.md` | Google/Bing dork sweeps — Telegram ecosystem, doc-hosts, filetype families + 4-tier free fallback cascade (WebSearch → Bing → DDG → Camofox) + Tier 5 SerpApi (metered, failed queries only) |
 | `fx-document-leak-hunt.md` | 18-platform document leak discovery with severity classification, paywall handling, auto-snapshot |
 <!-- dork-integration:phase-05 end -->
 | `username-osint.md` | 3000+ platform enumeration with pivot extraction; §7 identity linkage standard — claim ladder L1 string → L2 controller → L3 person → L4 named identity, handle rarity, stylometry/graph/account-trafficking limits; §7.7 candidates behind an unnamed team (naming bar) |
@@ -958,7 +958,7 @@ Reference directory: `techniques/`
 | `owasp-audit.md` | OWASP Top 10 (2021) source code audit with grep patterns and CWE references |
 | `prompt-injection-audit.md` | AI/LLM security: prompt injection classes, agent/MCP security, permission boundary audit |
 | `stealer-log-analysis.md` | Infostealer-log triage: family fingerprinting (RedLine/Vidar/StealC/Lumma/META/traffer), victim-vs-operator profiling, cross-log actor correlation, IOC + attribution extraction (`uv run` parser, raw artifacts shown) |
-| `agent-browser.md` | Interactive browser collection & evidence capture via vercel-labs/agent-browser (CDP, accessibility-tree `@eN` snapshots, screenshots; primary interactive collector, complementary to Scrapling) |
+| `camofox-browser.md` | Interactive browser collection & evidence capture via the `camofox` CLI (Camofox/Camoufox: accessibility-tree `eN` snapshots, clicks, form fills, screenshots; the one browser engine, also behind `--render`, `--solve-cf`, screenshots and engage) |
 | `media-vision-analysis.md` | Image/A-V *content* analysis — vision OCR + sign/landmark/logo/face read (`multix gemini`, Gemini) and FFmpeg keyframe/audio preprocessing → transcription; extracted text/GPS/entities re-enter the pivot loop (standalone `npx` multix + `ffmpeg`, no AgentKit/sibling-skill dep) |
 | `phishing-domain-survival.md` | Registration/DNS strategy profiling — maliciously-registered vs **compromised** classification + takedown-survival outlook from WHOIS/DNS (`scripts/phish_domain_survival.py`, offline, zero-dep); eCrime 2026 "Built to Last?" |
 | `clickfix-clipboard-hijack.md` | ClickFix / PasteJacking clipboard-hijack detection — clipboard-write + lure + OS-command co-occurrence, decodes PowerShell `-EncodedCommand` → C2 IOCs (`scripts/clickfix_detect.py`, offline, zero-dep); eCrime 2026 "PasteJacked" |
@@ -1177,15 +1177,14 @@ the recursive pivot orchestration defaults, and the leak / GitHub / dork / M365 
 
 ## Tool Priority & Fallback
 
-**Primary interactive collector: [`agent-browser`](https://github.com/vercel-labs/agent-browser)** (vercel-labs) — a fast native-Rust CDP browser that returns accessibility-tree snapshots (`@eN` element refs) + screenshots; **no API key** for core automation; cross-platform; also an MCP server. Full how-to + per-command usage in [`techniques/agent-browser.md`](techniques/agent-browser.md). It is **complementary to Scrapling, not in conflict** (different ecosystems — Rust binary via npm/brew/cargo vs Python via pip — each manages its own browser): use **agent-browser to *interact with and witness* a page** (logins, clicks, screenshots, JS render) and **Scrapling to *fetch and parse* pages programmatically**.
+**One browser: [Camofox](https://github.com/redf0x1/camofox-browser)** — a local REST server around [Camoufox](https://github.com/daijro/camoufox) (Firefox fork, engine-level fingerprint spoofing; clears Cloudflare challenges); keyless, installed by default, auto-started. Analysts use the `camofox` CLI; the engine uses it for `--render`, `--solve-cf`, screenshots, render_confirm, engage and the masothue / OpenCorporates sessions. Full how-to in [`techniques/camofox-browser.md`](techniques/camofox-browser.md); the fetch → render → escalate cascade in [`techniques/web-collection.md`](techniques/web-collection.md).
 
-1. Check `agent-browser` first (`agent-browser --version`; load its guide via `agent-browser skills get core`; install per the auto-install policy if missing)
-2. Use `agent-browser` for: screenshot evidence, logins/interactive UI, JS-rendered/SPA pages, complex multi-step browser flows
-3. Use Scrapling DynamicFetcher for: JS-heavy sites, SPA content, auto-escalation from static (programmatic)
-4. Use Scrapling StealthyFetcher for: anti-bot bypass, Cloudflare-protected targets
-5. Use Scrapling Fetcher for: fast static page collection, HTML parsing (~2ms)
-6. Fall back to web search → web fetch → direct curl — no investigation blockers
-7. Tag each finding with collection method: `[browser]` · `[scrapling-dynamic]` · `[scrapling-stealth]` · `[scrapling-static]` · `[vision]` · `[vision-local]` · `[media]` · `[search]` · `[fetch]` · `[manual]` · `[whois-lib]` · `[whois-cli]` · `[whois-api]`
+1. Static fetch first for plain HTML pages (WebFetch, curl, or `pivot_extract.py <url>`)
+2. Use Camofox for: screenshot evidence, logins/interactive UI, JS-rendered/SPA pages, complex multi-step browser flows (`camofox open`, `snapshot`, `click eN`, `screenshot`), and programmatic post-JS DOMs (`pivot_extract.py --render`)
+3. Cloudflare-protected targets: `--solve-cf` (Camofox's longer challenge wait, then FlareSolverr when configured); a page still challenged is recorded as the challenge, never as the page
+4. Browser limits: the Firefox fingerprint/User-Agent is never overridden; browser steps take plain-http proxies only — a SOCKS proxy is refused, never sent direct; a TLS certificate error is a failed navigation, not a capture
+5. Fall back to archive (Wayback) → web search → web fetch → direct curl — no investigation blockers
+6. Tag each finding with collection method: `[browser]` · `[vision]` · `[vision-local]` · `[media]` · `[search]` · `[fetch]` · `[manual]` · `[whois-lib]` · `[whois-cli]` · `[whois-api]`
 
 ### Media Evidence Analysis — vision (multix/Gemini) + video (FFmpeg)
 

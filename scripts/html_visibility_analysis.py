@@ -9,7 +9,7 @@ APWG eCrime 2026. The paper's premise: analysing raw HTML without knowing what a
 renders misleads detection — phishing kits hide, cloak, and offscreen content to evade both
 humans and naive parsers. A full solution needs a renderer; this script implements the
 STATIC, keyless approximation that catches the common concealment idioms, and clearly flags
-that renderer-level confirmation (the tool's Playwright/agent-browser path) is the upgrade.
+that renderer-level confirmation (render_confirm.py on Camofox) is the upgrade.
 
 What it flags (each with the concealment reason and a snippet):
   * inline hiding      — style="display:none | visibility:hidden | opacity:0 | font-size:0"
@@ -271,7 +271,7 @@ def analyze(html, origin=None, brands=None, computed_hidden=None):
         "hiding_classes": sorted(hiding_classes),
         "findings": sorted(findings, key=lambda f: -_SEV_ORDER[f["severity"]]),
         "rationale": rationale,
-        "note": "Static approximation — renderer-level extraction (Playwright/agent-browser) "
+        "note": "Static approximation — renderer-level extraction (render_confirm.py on Camofox) "
                 "confirms true visibility; JS-injected/computed styles are not evaluated here.",
     }
 

@@ -133,23 +133,32 @@ than tool-by-tool:
 | **Windows (PowerShell)** | `powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\cti-expert\scripts\install.ps1"` |
 | **macOS / Linux / Git Bash / WSL** | `bash ~/.claude/skills/cti-expert/scripts/install.sh` |
 
-Flags (both installers): `-Headless`/`--headless` (the Chromium stack — Scrapling, agent-browser,
-Playwright + Chromium ~200 MB — for evidence screenshots, engage and the Cloudflare-escalation
-render, plus the optional CloakBrowser; next step `cloakbrowser login`), `-Go`/`--go` (Go tools),
+Flags (both installers): `-Go`/`--go` (Go tools),
 `-Telegram`/`--telegram` (telethon, opentele2, qrcode[pil], python-socks[asyncio] into the skill
 venv; next step, run by the analyst in a terminal with a dedicated research account:
 `python3 scripts/backend/intel.py telegram login --qr --profile desktop` — TELEGRAM_API_ID/HASH
 optional with opentele2; this client login is against Telegram's API terms), `-GHunt`/`--ghunt`
 (GHunt as an isolated CLI via `uv tool`, pipx fallback; next step `ghunt login` with a research
-Google account), `-All`/`--all` (everything). None of the optional components install by default;
-opt out under `--all` with `NO_CLOAKBROWSER=1`, `NO_TELEGRAM=1`, `NO_GHUNT=1`. `--help`/`-Help`
-prints the flags and exits.
+Google account), `-All`/`--all` (all three). None of the optional components install by default;
+opt out under `--all` with `NO_TELEGRAM=1`, `NO_GHUNT=1`. `--help`/`-Help` prints the flags and
+exits.
 
-DOM renders (`--render`, `--render-extract`, `render_confirm.py`) use **Moli**, installed by
-default: the pinned release archive named in `intel_engine/WebPivot/references/moli.json` is
-downloaded and its sha256 verified before it lands in `~/.local/bin/moli`
-(`%LOCALAPPDATA%\Moli\bin\moli.exe` on Windows). `NO_MOLI=1` opts out; `CTI_BROWSER=chromium`
-keeps every render on Chromium.
+Every browser path — DOM renders (`--render`, `--render-extract`, `render_confirm.py`), evidence
+screenshots, the Cloudflare escalation (`--solve-cf`, with FlareSolverr as its fallback), engage
+and the walled registries (masothue, OpenCorporates) — runs on **Camofox**
+([redf0x1/camofox-browser](https://github.com/redf0x1/camofox-browser)): a local REST server
+wrapping Camoufox, a Firefox fork with engine-level fingerprint spoofing. Both installers add it
+by default: they read `package.name` + `package.version` from
+`intel_engine/WebPivot/references/camofox.json` and run
+`npm install -g --allow-scripts=camofox-browser camofox-browser@<version>` (its install script
+downloads the engine; an npm that rejects the flag installs the package and then runs
+`npm run browser:install` in it), skipping the step when `camofox --version` already equals the
+pin. `NO_CAMOFOX=1` opts out. The engine starts a loopback server (`http://127.0.0.1:9377`) on
+demand with a generated API key kept in `~/.camofox/cti-expert.key`; `CAMOFOX_URL` points it at
+another server instead (one that is not loopback must already be running), `CAMOFOX_API_KEY` is
+the key of a server you run yourself, and `CAMOFOX_BIN` overrides the `camofox` CLI path. The
+same CLI is the analyst's interactive browser (`camofox open <url>`, `snapshot`, `click e5`,
+`screenshot --output f.png`) — see `techniques/camofox-browser.md`.
 
 Both installers **bootstrap uv first**, create the skill venv with `uv venv`, install
 libraries with `uv pip`, and install CLI tools with `uv tool` — falling back to
@@ -180,7 +189,7 @@ libraries with `uv pip`, and install CLI tools with `uv tool` — falling back t
 
   `--keep-venv` / `CTI_KEEP_VENV=1` (`-KeepVenv` in PowerShell) skips the upgrade. Without a uv
   that supports relocatable venvs, the installer keeps the old Python and warns.
-- **Node.js** at or above `^22.23.4 || ^24.22.1 || >=26.12.1` (REA 7.0.0's engines range; agent-browser
+- **Node.js** at or above `^22.23.4 || ^24.22.1 || >=26.12.1` (REA 7.0.0's engines range; Camofox
   needs ≥ 22, Pele ≥ 20, Archify ≥ 18). A Node that meets it is left alone; otherwise the latest
   LTS is downloaded from nodejs.org, verified against its `SHASUMS256.txt`, and unpacked into
   `/usr/local` (root) or `~/.local` (Windows: winget `OpenJS.NodeJS.LTS`, else the verified zip
@@ -224,7 +233,6 @@ The **Kind** column says which uv command to use: `CLI` → `uv tool`, `lib` →
 | cloudscraper | lib | `cloudscraper` | `cloudscraper` | `uv pip install` into the venv |
 | oletools | lib | `oletools` | `oletools` | document macro analysis |
 | whoisdomain | lib | `whoisdomain` | `whoisdomain` | universal WHOIS lib |
-| Scrapling | lib | `scrapling` | `scrapling` | add `[fetchers]` + `scrapling install` for headless |
 | AgentFlow | lib | `agentflow` | `agentflow` (`--no-deps`) | `uv pip install --no-deps`; avoids urllib3 clash with msftrecon |
 | MSFTRecon | CLI/lib | `msftrecon` | `uv pip install "git+https://github.com/Arcanum-Sec/msftrecon.git"` | install from git |
 | Blackbird | lib | `blackbird` | clone `github.com/antoniaci/blackbird` (moved from `p1ngul1n0/blackbird`) + `uv pip install -r` its requirements with the `==` pins turned into `>=` floors | no PyPI package; exact pins would downgrade the shared venv and lack CPython 3.14 wheels |
@@ -249,7 +257,7 @@ The **Kind** column says which uv command to use: `CLI` → `uv tool`, `lib` →
 > **whois, dig, and asn are now auto-installed** by the bundled installers (`install.ps1` / `install.sh`) — no longer manual steps.
 | mat2 | `mat2` | **not supported** → use `exiftool -all= -overwrite_original <file>` | `brew install mat2` | `sudo apt install -y mat2` |
 | Go (1.21+; module go lines up to 1.27 are fetched by `GOTOOLCHAIN=auto`) | `go` | `winget install GoLang.Go` (else the go.dev zip) | `brew install go` | installer: latest stable from `go.dev/dl/?mode=json`, sha256-verified, into `/usr/local/go` (root) or `~/.local/go` |
-| agent-browser | `agent-browser` | `npm i -g --allow-scripts=agent-browser agent-browser@latest` / `cargo install agent-browser` → `agent-browser install` | `brew install agent-browser` → `agent-browser install` | `npm i -g --allow-scripts=agent-browser agent-browser@latest` → `agent-browser install --with-deps` |
+| Camofox (browser engine; pin in `intel_engine/WebPivot/references/camofox.json`) | `camofox` | `npm i -g --allow-scripts=camofox-browser camofox-browser@<pin>` | `npm i -g --allow-scripts=camofox-browser camofox-browser@<pin>` | `npm i -g --allow-scripts=camofox-browser camofox-browser@<pin>` |
 | ffmpeg | `ffmpeg` | `winget install Gyan.FFmpeg` | `brew install ffmpeg` | `sudo apt install -y ffmpeg` |
 | imagemagick | `convert` (`magick` on v7) | `winget install ImageMagick.ImageMagick` | `brew install imagemagick` | `sudo apt install -y imagemagick` |
 | Node.js (floor `^22.23.4 \|\| ^24.22.1 \|\| >=26.12.1`, set by REA 7.0.0) | `node` | `winget install OpenJS.NodeJS.LTS` (else the nodejs.org zip, SHASUMS256-verified) | `brew install node` | installer: latest LTS from nodejs.org (SHASUMS256-verified) into `/usr/local` (root) or `~/.local`; distro `nodejs` is too old on Ubuntu 24.04 / Debian 13 |
@@ -257,13 +265,11 @@ The **Kind** column says which uv command to use: `CLI` → `uv tool`, `lib` →
 | tesseract + OCR langs (fallback) | `tesseract` | `winget install UB-Mannheim.TesseractOCR` (bundles langs) | `brew install tesseract tesseract-lang` | `sudo apt install -y tesseract-ocr tesseract-ocr-vie tesseract-ocr-chi-sim` |
 | Whisper local ASR (optional) | `whisper-ctranslate2` | `uv tool install whisper-ctranslate2` | `uv tool install whisper-ctranslate2` | `uv tool install whisper-ctranslate2` |
 
-> **npm install scripts.** npm 12 blocks every package install script that is not on its `allow-scripts` list (npm 11.x knows the setting but still runs them). The installers pass `--allow-scripts=` for exactly the package that needs it — `agent-browser`, whose postinstall links its native binary — and only when the local npm knows the flag; nothing else is allowed. rmbg-cli works without its dependencies' scripts (onnxruntime-node's fetches only the optional CUDA provider; sharp's is a check). REA (`npm install --global rea-agents@7.0.0`) also works without them: the script npm blocks is frida's, used only for dynamic instrumentation, which the skill never runs.
+> **npm install scripts.** npm 12 blocks every package install script that is not on its `allow-scripts` list (npm 11.x knows the setting but still runs them). The installers pass `--allow-scripts=` for exactly the package that needs it — `camofox-browser`, whose install script downloads and validates the Camoufox engine — and only when the local npm knows the flag; nothing else is allowed. rmbg-cli works without its dependencies' scripts (onnxruntime-node's fetches only the optional CUDA provider; sharp's is a check). REA (`npm install --global rea-agents@7.0.0`) also works without them: the script npm blocks is frida's, used only for dynamic instrumentation, which the skill never runs.
 
 > **LibreOffice (soffice)** renders the **DOCX-style report PDF** — `generate-cti-docx-hybrid.py … --pdf` builds the DOCX (cover/TOC/charts injected post-pandoc via python-docx) then converts it with soffice, so the PDF matches the DOCX exactly. It is **not** an HTML-to-PDF print. The generator's `ensure_soffice()` auto-installs it on demand (apt uses `--no-install-recommends` → Writer + core only, ~10x smaller than the full suite); the bundled installers provision it too.
 
 > **PlantUML** regenerates the workflow diagram sources (`assets/workflow-*.svg` from `workflow-*.puml`) and needs Java + Graphviz. The bundled installers provision it **unconditionally, best-effort**: apt/brew `plantuml` pull a headless JRE + graphviz; **winget has no PlantUML package**, so on Windows it uses choco/scoop when present, otherwise installs a Temurin JRE (`EclipseAdoptium.Temurin.17.JRE`) and writes a `plantuml.cmd` shim that runs `plantuml.jar` via the resolved `java.exe` (absolute path). A miss only blocks local diagram regeneration — never a report deliverable.
-
-> **agent-browser** ([vercel-labs](https://github.com/vercel-labs/agent-browser)) is the skill's primary interactive browser collector (CDP, accessibility-tree snapshots, screenshots). No API key for core automation. `agent-browser install` downloads Chrome for Testing (first run). It is complementary to Scrapling — see `techniques/agent-browser.md`. The bundled installers add it under `--headless`/`-Headless`.
 
 > **Vision / A-V analysis** uses the standalone [`multix`](https://github.com/mrgoonie/multix-cli) CLI via `npx @mrgoonie/multix@latest` (no global install) plus `ffmpeg`/`imagemagick` for keyframe/audio/image preprocessing. Needs **Node.js** (the installers provide the latest LTS); `GEMINI_API_KEY` (`/apikeys set gemini <KEY>`) is **optional** — see the keyless fallback below. See `techniques/media-vision-analysis.md`. The bundled installers provision ffmpeg, imagemagick, Node, and tesseract.
 
@@ -405,8 +411,7 @@ If uv genuinely cannot be installed, fall back to the per-OS `pip`/`pipx`/`venv`
 | Python tool(s) | Install (any OS, uv) | No-uv fallback |
 |----------------|----------------------|----------------|
 | CLIs — maigret, sherlock-project, holehe, h8mail, waymore, xeuledoc | `uv tool install <pkg>` | `pipx install <pkg>` |
-| Libraries — cloudscraper, oletools, whoisdomain, scrapling | `uv pip install --python <venv> <pkg>` | `<$PY> -m pip install <pkg>` |
-| Scrapling headless | `uv tool install "scrapling[fetchers]"` then `scrapling install` | `<$PY> -m pip install "scrapling[fetchers]"` then `scrapling install` |
+| Libraries — cloudscraper, oletools, whoisdomain | `uv pip install --python <venv> <pkg>` | `<$PY> -m pip install <pkg>` |
 | AgentFlow | `uv pip install --python <venv> --no-deps agentflow` | `<$PY> -m pip install --no-deps agentflow` |
 | Git-only — theHarvester, msftrecon, blackbird, sharetrace | `uv tool install "git+https://…/theHarvester.git"` · `uv pip install "git+https://…/msftrecon.git"` · clone + `uv pip install -r requirements.txt` | `pipx install "git+https://…"` · clone + `<$PY> -m pip install -r requirements.txt` |
 | **Run a generator script** | `uv run <script.py> ARGS` (deps auto via inline metadata) | `<$PY> <script.py> ARGS` |
@@ -420,7 +425,7 @@ If uv genuinely cannot be installed, fall back to the per-OS `pip`/`pipx`/`venv`
 | git, gh, jq, exiftool, pandoc, poppler/pdfinfo, qpdf, whois | `winget install <Id>` | `brew install <pkg>` | `sudo apt install -y <pkg>` |
 | Go toolchain (1.21+) | `winget install GoLang.Go` | `brew install go` | latest stable from go.dev (what `install.sh --go` does) |
 | mat2 (metadata strip) | n/a → `exiftool -all= -overwrite_original <file>` | `brew install mat2` | `sudo apt install -y mat2` |
-| **agent-browser** (interactive browser) | `npm i -g --allow-scripts=agent-browser agent-browser@latest` or `cargo install agent-browser` → `agent-browser install` | `brew install agent-browser` → `agent-browser install` | `npm i -g --allow-scripts=agent-browser agent-browser@latest` (or `cargo install`) → `agent-browser install --with-deps` |
+| **Camofox** (browser engine) | `npm i -g --allow-scripts=camofox-browser camofox-browser@<pin>` | `npm i -g --allow-scripts=camofox-browser camofox-browser@<pin>` | `npm i -g --allow-scripts=camofox-browser camofox-browser@<pin>` |
 | **ffmpeg, imagemagick (`magick`), rmbg-cli** — A/V + image evidence preprocessing (keyframes, audio extract, resize, bg-removal) | `winget install Gyan.FFmpeg ImageMagick.ImageMagick` + `npm i -g rmbg-cli@latest` | `brew install ffmpeg imagemagick` + `npm i -g rmbg-cli@latest` | `sudo apt install -y ffmpeg imagemagick` + `npm i -g rmbg-cli@latest` |
 
 **Go tools** (after Go 1.21+ is present — identical on all OSes): `GOTOOLCHAIN=auto go install <module>` for subfinder, amass, gau, gitleaks, httpx. PhoneInfoga and TruffleHog → GitHub release binary per OS/arch, verified against the release's published sha256 (`go install` rejects TruffleHog's module for its `replace` directives; the PyPI `trufflehog` is the abandoned v2 Python tool and does not accept v3 syntax). **ASN** → Git Bash/WSL `bash <(curl -sL …/nitefood/asn/master/asn)` on Windows, native bash on macOS/Linux, or RDAP/ipwho.is HTTP fallback.
@@ -432,5 +437,5 @@ The exact winget IDs, brew formulae, apt packages, uv commands, import names, an
 - **Windows:** `powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\cti-expert\scripts\install.ps1"`
 - **macOS / Linux / Git Bash / WSL:** `bash ~/.claude/skills/cti-expert/scripts/install.sh`
 
-(both accept `--headless`/`-Headless`, `--go`/`-Go`, `--all`/`-All`)
+(both accept `--go`/`-Go`, `--telegram`/`-Telegram`, `--ghunt`/`-GHunt`, `--all`/`-All`; Camofox installs by default, `NO_CAMOFOX=1` opts out)
 

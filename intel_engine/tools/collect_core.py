@@ -51,8 +51,8 @@ from wp_refs import load_ref  # noqa: E402 — stdlib reference loader (RULE 3)
 
 # AUTOMATIC per-host screenshot (WebPivot/references/screenshot.json -> collection). The env
 # HARNESS_SCREENSHOT (0/1) wins over `enabled`; the per-host bound is still clamped to the phase
-# deadline by run(). The shot itself runs in tools/collect_screenshot.py under the render
-# interpreter, so no browser/Playwright code enters this stdlib module.
+# deadline by run(). The shot itself runs in tools/collect_screenshot.py (a child process driving
+# the Camofox browser), so no browser code enters this stdlib module.
 _SHOT_FALLBACK = {"collection": {"enabled": True, "per_host_timeout_seconds": 60}}
 _SHOT_REF = load_ref(os.path.join(_WP_DIR, os.pardir, "references", "screenshot.json"),
                      _SHOT_FALLBACK)["collection"]
@@ -237,7 +237,7 @@ def _fetch_exit(data: dict) -> Optional[str]:
 
 
 def take_screenshot(url: str, case: str, host: str, data: dict, status: str, *, root: str,
-                    render_py: str, hostile: bool = False, proxy: Optional[str] = None,
+                    py: str, hostile: bool = False, proxy: Optional[str] = None,
                     egress_env: Optional[dict] = None,
                     timeout: Optional[int] = None) -> tuple[str, dict]:
     """One custody-tracked full-page screenshot of a collected host → (summary, detail); never
@@ -253,7 +253,7 @@ def take_screenshot(url: str, case: str, host: str, data: dict, status: str, *, 
     if not target:
         return f"skipped ({why})", {"status": "skipped", "reason": why}
     bound = int(timeout or SHOT_TIMEOUT)
-    cmd = [render_py, SHOT_SCRIPT, target, "--case", case, "--root", root, "--host", host,
+    cmd = [py, SHOT_SCRIPT, target, "--case", case, "--root", root, "--host", host,
            "--timeout", str(max(1, bound * 3 // 4)),
            "--label", "landing page (web-archive snapshot)" if extra else "landing page (collection)"]
     if extra:
@@ -299,7 +299,6 @@ def collect_host(
     root: str,
     py: str,
     collector: str,
-    render_py: Optional[str] = None,
     hostile: bool = False,
     passive: bool = False,
     no_live: bool = False,
@@ -323,8 +322,7 @@ def collect_host(
     outcomes recorded in cases/<case>/collection_outcomes.json (wp_exhaust vocabulary).
     Self-contained + stdlib, so it is safe to fan out across threads.
 
-    `collector` is the pivot_extract.py path (absolute, or relative to `root`). `render_py` is the
-    interpreter used for the browser render/screenshot (defaults to `py`). `want_shot` takes one
+    `collector` is the pivot_extract.py path (absolute, or relative to `root`). `want_shot` takes one
     custody-tracked full-page screenshot of a host collected live or recovered from a Wayback
     capture (take_screenshot; `shot_timeout` overrides screenshot.json per_host_timeout_seconds);
     its outcome is the result's `screenshot` summary and never fails the collection.
@@ -351,7 +349,6 @@ def collect_host(
     for a dead live target. `collect_failed` is True for 'unreachable' and for a crashed/timed-out
     collector — use it, not `ok`, to tell a real collection failure from a cached/host-derived hit.
     """
-    render_py = render_py or py
     collpath = collector if os.path.isabs(collector) else os.path.join(root, collector)
     raw_dir = os.path.join(root, "cases", case, "raw")
     dom_dir = os.path.join(root, "cases", case, "dom")
@@ -487,20 +484,16 @@ def collect_host(
     cf = (data.get("meta") or {}).get("cloudflare")             # Cloudflare interstitial? retry
     used = "direct"
     if cf and not smoke and not no_live:
-        retry, cf_dropped = filter_args(
+        # --solve-cf: a Camofox render with the longer challenge wait, then FlareSolverr when one
+        # is configured.
+        retry, _ = filter_args(
             py, collpath, root,
-            ["--solve-cf", "--flaresolverr", flaresolverr] if flaresolverr else ["--render"])
-        if flaresolverr and not cf_dropped:
+            ["--solve-cf", *(["--flaresolverr", flaresolverr] if flaresolverr else [])])
+        if "--solve-cf" in retry:
             run([py, *base, *retry], cwd=root, timeout=300, env=egress_env)
-            used = "flaresolverr"
-        elif retry:
-            # The browser retry exists to clear a Cloudflare challenge: only Chromium can, so the
-            # render engine is pinned here — under CTI_BROWSER=auto a plain --render would pick Moli.
-            run([render_py, *base, *retry], cwd=root, timeout=300,
-                env={**(egress_env or {}), "CTI_BROWSER": "chromium"})
-            used = "render(browser)"
+            used = "solve-cf (Camofox" + (", FlareSolverr fallback)" if "--flaresolverr" in retry else ")")
         else:
-            used = "no CF bypass available (collector lacks --solve-cf/--render)"
+            used = "no CF bypass available (collector lacks --solve-cf)"
         data = load_json(out) or data
     meta = data.get("meta") or {}
     walled = meta.get("cloudflare")
@@ -534,7 +527,7 @@ def collect_host(
         shot_note = "skipped (archive-only run: a render would load the target's live resources)"
     elif want_shot and not smoke:
         shot_note, shot_detail = take_screenshot(
-            url, case, host, data, status, root=root, render_py=render_py, hostile=hostile,
+            url, case, host, data, status, root=root, py=py, hostile=hostile,
             proxy=proxy, egress_env=egress_env, timeout=shot_timeout)
     if manifest_cb:
         manifest_cb(case, host, data, reused=False, dom_path=dom,

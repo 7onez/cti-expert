@@ -2362,12 +2362,12 @@ def main():
     o.add_argument("--fofa-full", action="store_true",
                    help="FOFA reverses over ALL historical data (full=true), not just ~1yr")
     o.add_argument("--render-extract", action="store_true",
-                   help="render post-JS DOM per page (unlocks SaaS/analytics tokens; Moli by default, "
-                        "else Chromium — see CTI_BROWSER)")
+                   help="render post-JS DOM per page in the Camofox browser (unlocks SaaS/analytics "
+                        "tokens; waits for a Cloudflare challenge to clear)")
     o.add_argument("--render", action="store_true")
     o.add_argument("--screenshots", action="store_true",
                    help="capture a full-page PNG of each host (evidence backup for findings; "
-                        "implies per-host --render, needs Chromium (install --headless); auto-skipped on hostile "
+                        "implies per-host --render, needs the Camofox browser; auto-skipped on hostile "
                         "targets without a proxy). PNGs land in cases/<case>/evidence/screenshots/"
                         "<host>/<UTC>.png (hashed, custody-logged, sealed) and are "
                         "embedded into reports via scripts/evidence-images.py")
@@ -2444,7 +2444,7 @@ def main():
     lp.add_argument("--jobs", type=int, default=4)
     lp.add_argument("--timeout", type=int, default=20)
     lp.add_argument("--render-extract", action="store_true",
-                    help="render post-JS DOM per page (Moli by default, else Chromium — see CTI_BROWSER)")
+                    help="render post-JS DOM per page in the Camofox browser")
     lp.add_argument("--deep-archive", action="store_true",
                     help="EXHAUSTIVE archival collection on EVERY seed each round: full Wayback "
                          "history (whole domain), every urlscan cached DOM, CommonCrawl + "

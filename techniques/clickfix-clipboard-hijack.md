@@ -41,7 +41,7 @@ and surfaces the decoded command and any URL as IOCs.
 | Priority | Tool | Purpose | Install |
 |----------|------|---------|---------|
 | Primary | `scripts/clickfix_detect.py` | Offline, deterministic detector + `-enc` decoder | none |
-| Feeds it | `/webpivot`, `agent-browser`, `curl` | collected DOM / inline+linked JS | none |
+| Feeds it | `/webpivot`, `camofox`, `curl` | collected DOM / inline+linked JS | none |
 
 Fully keyless, stdlib only. **Never fetches or executes** — pure text analysis (enforced by a
 structural test).
@@ -51,7 +51,7 @@ structural test).
 ## 3. Investigation Workflow
 
 ```
-1. Collect the page DOM and any inline/linked scripts (WebPivot / agent-browser / curl)
+1. Collect the page DOM and any inline/linked scripts (WebPivot / camofox / curl)
 2. Pipe the content to clickfix_detect.py
 3. Read the verdict:
      high   -> clipboard write wired to a command payload (real ClickFix)
@@ -124,8 +124,9 @@ Co-occurrence — not raw keyword count — drives the verdict, so a shop page t
 ## 8. Limitations
 
 - **Static analysis.** Heavily obfuscated JS that builds the clipboard call or payload at
-  runtime can evade the pattern pass — confirm with the renderer path (`agent-browser` /
-  Playwright) when a page is suspicious but scores low.
+  runtime can evade the pattern pass — confirm with the renderer path (`render_confirm.py
+  --render` on Camofox; its clipboard hook is installed post-ready, so load-time writes stay a
+  static-pass job) when a page is suspicious but scores low.
 - **Base64 decode** is best-effort (UTF-16LE → UTF-8 → latin-1, printable-ratio guarded);
   multi-layer or gzip/XOR encodings are not unwrapped.
 - **No liveness.** It never fetches the C2 URL; pivot it through the passive tools instead.

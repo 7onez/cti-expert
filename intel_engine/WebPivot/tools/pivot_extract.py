@@ -8,8 +8,8 @@ pivot queries (Shodan, PublicWWW, crt.sh, urlscan, etc.).
 
 Design goals:
   * Zero required dependencies. Core runs on the Python 3 stdlib alone.
-  * Graceful acceleration: uses `requests` if present; --render builds the post-JS DOM with
-    Moli (DOM-first, default) or Playwright/Chromium (wp_browser.py routing), `bs4` is NOT required.
+  * Graceful acceleration: uses `requests` if present; --render builds the post-JS DOM in the
+    Camofox browser (wp_camofox.py), `bs4` is NOT required.
   * Favicon mmh3 (Shodan-style) hash is computed with a bundled pure-Python
     MurmurHash3, so it works with no pip installs.
   * Optional same-site crawl (--crawl) follows navigation/tab/panel links and
@@ -237,8 +237,8 @@ def main():
                     help="URL, IP address, local HTML file, or '-' for stdin (optional for "
                          "standalone actions like --validin-bulk)")
     ap.add_argument("--render", action="store_true",
-                    help="render post-JS DOM (Moli, else Chromium — CTI_BROWSER=chromium|moli|auto; "
-                         "--screenshot always renders on Chromium)")
+                    help="render post-JS DOM in the Camofox browser (Camoufox; waits for a Cloudflare "
+                         "challenge to clear)")
     ap.add_argument("--leads", action="store_true", help="print ranked pivot leads (markdown) instead of JSON")
     ap.add_argument("--pretty", action="store_true", help="pretty-print JSON")
     ap.add_argument("--ua", default=None,
@@ -271,9 +271,9 @@ def main():
                     help="how many link-hops deep to crawl from the seed page (default 1)")
     ap.add_argument("--timeout", type=int, default=20)
     ap.add_argument("--solve-cf", action="store_true",
-                    help="on a Cloudflare challenge, ESCALATE to solve it: use FlareSolverr if "
-                         "configured (--flaresolverr / $FLARESOLVERR_URL), else a Chromium "
-                         "browser render (never Moli). Authorized OSINT only; prefer a residential --proxy.")
+                    help="on a Cloudflare challenge, ESCALATE to solve it: a Camofox render with the "
+                         "longer challenge wait, then FlareSolverr if configured (--flaresolverr / "
+                         "$FLARESOLVERR_URL). Authorized OSINT only; prefer a residential --proxy.")
     ap.add_argument("--flaresolverr", default=None, metavar="URL",
                     help="FlareSolverr endpoint (e.g. http://localhost:8191) used by --solve-cf "
                          "to run the Cloudflare challenge in a real browser. Env: FLARESOLVERR_URL.")
@@ -526,7 +526,7 @@ def main():
         for _line in wp_serp.banner_lines(free_only=args.free_only):
             print(_line, file=sys.stderr)
     if args.screenshot is not None and not args.render:
-        args.render = True   # a screenshot requires the rendered page (always Chromium — wp_browser)
+        args.render = True   # a screenshot requires the rendered page
     wp_extract.QR_DECODE_IMAGES = bool(args.decode_qr)
     wp_censys.ENABLED = not args.no_censys   # offline CenQL builder is unaffected — it costs nothing
     wp_hunterhow.ENABLED = not args.no_hunterhow  # offline query builder unaffected — costs nothing
@@ -677,27 +677,17 @@ def main():
                         shot = (args.screenshot if isinstance(args.screenshot, str)
                                 else (re.sub(r"\.json$", "", args.out) + ".png" if args.out
                                       else strip_www(urlparse(src).netloc) + ".png"))
-                    base_url, html, cookies, renderer, rendered = render_dom(
+                    base_url, html, cookies, renderer = render_dom(
                         src, timeout=args.timeout, ua=seed_ua, proxy=seed_proxy, screenshot_path=shot)
                     if shot and os.path.isfile(shot):
                         screenshot_file = shot
                         print(f"[+] saved screenshot -> {shot}", file=sys.stderr)
-                    if rendered:
-                        # Moli's dump already has status, headers and the redirect chain — a second
-                        # fetch would be another attributable hit, and urllib drops proxy-auth on CONNECT.
-                        headers = dict(rendered.get("headers") or {})
-                        if rendered.get("status") is not None:
-                            headers["_status"] = str(rendered["status"])
-                        redirects.extend(
-                            {"from": h.get("from_url"), "status": h.get("status"), "to": h.get("to_url")}
-                            for h in (rendered.get("redirect_chain") or []) if isinstance(h, dict))
-                    else:
-                        try:
-                            _, _status, headers, _ = fetch(base_url, timeout=args.timeout, ua=seed_ua,
-                                                           proxy=seed_proxy)
-                            headers["_status"] = str(_status)      # liveness reads this; never unset it
-                        except Exception:
-                            headers = {}
+                    try:
+                        _, _status, headers, _ = fetch(base_url, timeout=args.timeout, ua=seed_ua,
+                                                       proxy=seed_proxy, redirects_out=redirects)
+                        headers["_status"] = str(_status)      # liveness reads this; never unset it
+                    except Exception:
+                        headers = {}
                 else:
                     base_url, status, headers, body = fetch(src, timeout=args.timeout, ua=seed_ua,
                                                             proxy=seed_proxy, redirects_out=redirects)
@@ -712,11 +702,11 @@ def main():
                 html = ""
                 renderer = None
                 if isinstance(e, RenderChallenged):
-                    # A Moli render cannot clear a managed challenge: record it and escalate below
-                    # (raw fetch → Chromium via --solve-cf → archive), like a raw fetch that hit it.
+                    # The render's challenge wait ran out: record it and escalate below (raw fetch
+                    # → --solve-cf's longer Camofox wait, then FlareSolverr → archive).
                     cf_challenge = e.label
             # A failed RENDER is not a dead target: degrade to the plain fetch (rendered → raw → archive).
-            # Without this step a Chromium/proxy hiccup discards a live page for an archive copy.
+            # Without this step a browser/proxy hiccup discards a live page for an archive copy.
             if not html and args.render:
                 try:
                     base_url, status, headers, body = fetch(src, timeout=args.timeout, ua=seed_ua,
@@ -731,7 +721,7 @@ def main():
                         live_error = None
                     else:
                         # an unusable raw response that is not itself a CF page (5xx, stub, other
-                        # block) must not erase the challenge a Moli render already saw
+                        # block) must not erase the challenge the render already saw
                         cf_challenge = raw_cf or cf_challenge
                 except Exception as e2:
                     live_error = f"{live_error}; plain fetch: {e2}"
@@ -748,10 +738,24 @@ def main():
                       f"through a different exit", file=sys.stderr)
 
         # --- Cloudflare escalation: try to SOLVE the live challenge before going passive ---
-        # (weak→strong; a plain UA swap can't beat a managed challenge, a real browser can)
+        # (weak→strong; a plain UA swap can't beat a managed challenge, a real browser can). Camofox
+        # first — its engine-level fingerprint clears what FlareSolverr's Chromium often cannot —
+        # then FlareSolverr as the fallback when it is configured.
         if not html and cf_challenge and args.solve_cf:
+            try:
+                print(f"[*] cloudflare {cf_challenge}: retrying with a Camofox render …", file=sys.stderr)
+                b, h, c, r_eng = render_dom(src, timeout=max(args.timeout, 45), ua=seed_ua,
+                                            proxy=seed_proxy, cf_challenge=True)
+                base_url, html, cookies, renderer = b, h, c, r_eng
+                recovered_via, live_error = "render_cf", None
+                print("[+] cloudflare cleared via Camofox render", file=sys.stderr)
+            except RenderChallenged:
+                print("[!] still challenged after the Camofox render — try a residential --proxy",
+                      file=sys.stderr)
+            except Exception as e:
+                print(f"[!] cf render failed: {e}", file=sys.stderr)
             fs = args.flaresolverr or os.environ.get("FLARESOLVERR_URL")
-            if fs:
+            if not html and fs:
                 print(f"[*] cloudflare {cf_challenge}: solving via FlareSolverr {fs} …", file=sys.stderr)
                 f_url, f_html, f_cookies = flaresolverr_get(src, fs, timeout=max(args.timeout, 60),
                                                             proxy=seed_proxy)
@@ -759,22 +763,6 @@ def main():
                     base_url, html, cookies = f_url, f_html, f_cookies
                     recovered_via, live_error = "flaresolverr", None
                     print("[+] cloudflare cleared via FlareSolverr", file=sys.stderr)
-            if not html:
-                # The escalation exists because a real browser can clear a managed challenge; a
-                # non-Chromium engine cannot, so cf_challenge pins this retry to Chromium (and
-                # refuses without it) instead of spending a hostile-host fetch on a certain no-op.
-                try:
-                    print("[*] cloudflare: retrying with a Chromium browser render …", file=sys.stderr)
-                    b, h, c, r_eng, _ = render_dom(src, timeout=max(args.timeout, 45), ua=seed_ua,
-                                                   proxy=seed_proxy, cf_challenge=True)
-                    if h and not detect_cloudflare_challenge(200, {}, h):
-                        base_url, html, cookies, renderer = b, h, c, r_eng
-                        recovered_via, live_error = "render_cf", None
-                        print("[+] cloudflare cleared via browser render", file=sys.stderr)
-                    else:
-                        print("[!] still challenged after render — try a residential --proxy", file=sys.stderr)
-                except Exception as e:
-                    print(f"[!] cf render failed: {e}", file=sys.stderr)
         # --- CLICK-KEYED CLOAKING: are we being shown the same page the victims are? ------------
         # This runs BEFORE extraction on purpose. A kit that buys traffic can gate on the arrival:
         # present the campaign's utm set and a gclid and it serves the scam; arrive without them —
@@ -1123,9 +1111,9 @@ def main():
             c_ua, c_proxy = next_ua(), next_proxy()  # rotate UA + proxy per crawled page
             try:
                 if args.render:
-                    c_base, c_html, c_cookies, _, c_rendered = render_dom(url, timeout=args.timeout,
-                                                                          ua=c_ua, proxy=c_proxy)
-                    c_headers = dict((c_rendered or {}).get("headers") or {})
+                    c_base, c_html, c_cookies, _ = render_dom(url, timeout=args.timeout,
+                                                              ua=c_ua, proxy=c_proxy)
+                    c_headers = {}
                 else:
                     c_base, c_status, c_headers, c_body = fetch(url, timeout=args.timeout,
                                                                ua=c_ua, proxy=c_proxy)

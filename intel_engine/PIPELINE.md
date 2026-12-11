@@ -97,7 +97,7 @@ WP=~/.claude/skills/WebPivot
 CASE=cases/mycase; mkdir -p "$CASE/raw" "$CASE/dom"
 
 python3 "$WP/tools/pivot_extract.py" https://target.example \
-    --render \                                        # post-JS DOM (needs Playwright)
+    --render \                                        # post-JS DOM (Camofox browser)
     -o "$CASE/raw/target.example.json" \              # persist the artifacts+pivots
     --save-dom "$CASE/dom/target.example.html" \      # store the raw collected DOM
     --submit                                          # archive to Wayback + urlscan
@@ -109,7 +109,8 @@ python3 "$WP/tools/pivot_extract.py" https://target.example --leads
 python3 tools/kb/ingest_webpivot.py --kb knowledge "$CASE"/raw/*.json
 ```
 
-`--render` runs Playwright, so install it once: `pip install playwright && playwright install chromium`.
+`--render` runs in the Camofox browser, which the installer adds by default; its loopback server
+starts on demand (`python3 "$WP/tools/wp_camofox.py" status` shows what the engine sees).
 
 ---
 
@@ -201,13 +202,13 @@ The skills persist to the same `cases/` + `knowledge/` folders, so CLI and chat 
 | `--max-rounds N` | round cap before pausing (default 6) |
 | `--max-new N` | new frontier seeds collected per round (default 8) |
 | `--stale N` | consecutive zero-growth rounds = CONVERGED (default 2) |
-| `--render-extract` | render post-JS DOM per page (needs Playwright) |
+| `--render-extract` | render post-JS DOM per page (Camofox browser) |
 | `--jobs N` / `--min N` / `--timeout S` | as in `open` |
 
 **`WebPivot/tools/pivot_extract.py <url|file|->`**
 | Flag | Effect |
 |---|---|
-| `--render` | render the post-JS **page DOM** (needs Playwright) |
+| `--render` | render the post-JS **page DOM** (Camofox browser) |
 | `--free-only` | emit only free/keyless pivots — spends **zero** API credits (the loop's default) |
 | `--hunt-impersonation` | sweep typosquats / TLD permutations / crt.sh keyword hits for lookalike domains of the seed |
 | `--leads` | print ranked pivot leads (markdown) instead of JSON |
@@ -263,6 +264,6 @@ python3 tools/kb/query.py --kb knowledge --shared --min 2
 | `No such file or directory: tools/pivot_extract.py` | You're not at the project root, or used the wrong path. Skill scripts are `~/.claude/skills/WebPivot/tools/…`; KB/case tools are project-root-relative. |
 | `intel.py open` shows `MISS` for a host | Rate-limit or unreachable — re-run; the summary lists which hosts to retry. |
 | SaaS tokens (GHL/Sheet/webhook) don't appear | They're client-side — use `pivot_extract.py --render` (not the static `intel.py` fetch). |
-| `--render` errors | `pip install playwright && playwright install chromium`. |
+| `--render` errors | `python3 "$WP/tools/wp_camofox.py" status`; install with `npm install -g --allow-scripts=camofox-browser camofox-browser@<pin>` (pin in `WebPivot/references/camofox.json`). A SOCKS `--proxy` is refused for renders — use a plain-http proxy. |
 | urlscan / FOFA return nothing live | Set the API keys (`WebPivot/INSTALL.md §5`); anonymous searches are limited. |
 | Wayback `--submit` times out | Save-Page-Now is slow; the capture usually still completes server-side. |

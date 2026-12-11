@@ -135,7 +135,7 @@ line — it is more surface on which the operator may have slipped.
 
 ## The harness
 
-`tools/pivot_extract.py` is the AI-controllable engine. **Zero required dependencies** — the core runs on the Python 3 stdlib, and the Shodan-style favicon `mmh3` hash is computed with a bundled pure-Python MurmurHash3. Optional accelerators: `requests` (fetch) and a browser for the rendered post-JS DOM via `--render` — **Moli** (DOM-first, default install) or Playwright/Chromium, chosen by `tools/wp_browser.py` (`CTI_BROWSER=auto|moli|chromium`). Screenshots and the Cloudflare escalation always render on Chromium.
+`tools/pivot_extract.py` is the AI-controllable engine. **Zero required dependencies** — the core runs on the Python 3 stdlib, and the Shodan-style favicon `mmh3` hash is computed with a bundled pure-Python MurmurHash3. Optional accelerators: `requests` (fetch) and the **Camofox** browser (`tools/wp_camofox.py`; default install, loopback server auto-started) for the rendered post-JS DOM via `--render`, screenshots and the Cloudflare escalation. Camoufox's Firefox fingerprint is kept (no User-Agent override), and a render takes a plain-http proxy only — a SOCKS proxy is refused, never sent direct.
 
 ```bash
 # Analyze a live page → full artifact + pivot JSON, SAVED to the case (the deliverable, not stdout)
@@ -144,7 +144,7 @@ python3 "$WP/tools/pivot_extract.py" https://suspicious-site.example --pretty -o
 # Just the ranked pivot leads (markdown, high→low confidence) — a quick view
 python3 "$WP/tools/pivot_extract.py" https://suspicious-site.example --leads
 
-# Render JS-heavy SPA before extraction (Moli from the default install, else Playwright/Chromium)
+# Render JS-heavy SPA before extraction (Camofox browser)
 python3 "$WP/tools/pivot_extract.py" https://spa.example --render --leads
 
 # Offline: analyze saved HTML, or pipe from stdin / another scraper
@@ -177,7 +177,7 @@ is unchanged whether or not you read it). **Exhaust both pivot modes.**
 | Redirect & affiliate codes | (auto) | records `meta.redirect_chain` + affid/ref/utm codes (base64-decoded) as pivots |
 | Reverse WHOIS (name+email) | `--whois-reverse` | current + historic reverse-WHOIS siblings (name links sites sharing no tech artifact) |
 | Passive recovery | (auto) · `--no-fallback` | dead/blocked target → urlscan DOM → Wayback → still records the host + passive intel |
-| Cloudflare solve | `--solve-cf` (+ `--flaresolverr`) | detects managed challenge; FlareSolverr/Chromium *collect* it (a UA swap won't; a Moli render of the interstitial is recorded as the challenge, never as the page) |
+| Cloudflare solve | `--solve-cf` (+ `--flaresolverr`) | detects managed challenge; a Camofox render with the longer challenge wait *collects* it, FlareSolverr is the fallback (a UA swap won't; a DOM still challenged is recorded as the challenge, never as the page) |
 | Create archive | `--archive-missing` | Save-Page-Now snapshot when none exists yet |
 | Save DOM + archive | `--save-dom` · `--submit` | store raw/post-JS DOM; push to Wayback + urlscan for a permanent capture |
 | Historical analytics | `tools/wayback_ga.py` | every GA/GTM/verification ID across full Wayback history (Bellingcat) |

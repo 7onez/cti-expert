@@ -84,9 +84,7 @@ def _append_manifest(case: str, host: str, data: dict, *, reused: bool,
         with open(os.path.join(ev_dir, "manifest.jsonl"), "a", encoding="utf-8") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
-# CF-bypass: --render needs a playwright-capable python (the WebPivot venv); FlareSolverr needs a URL.
-RENDER_PY = os.environ.get("HARNESS_RENDER_PY") or (
-    _wp if os.path.exists(_wp := os.path.join(ROOT, "WebPivot", ".venv", "bin", "python3")) else PY)
+# CF-bypass: --solve-cf renders in Camofox (wp_camofox); FlareSolverr is the fallback and needs a URL.
 FLARESOLVERR = os.environ.get("HARNESS_FLARESOLVERR")     # e.g. http://localhost:8191/v1
 
 # reuse the KB's registrant/privacy noise filter for reverse-WHOIS triage
@@ -494,7 +492,7 @@ def collect_one(url: str, case: str, *, hostile: bool = False, passive: bool = F
         extra.append("--free-only")
     return collect_core.collect_host(
         url, case,
-        root=ROOT, py=PY, render_py=RENDER_PY,
+        root=ROOT, py=PY,
         collector=os.path.join(ROOT, "WebPivot", "tools", "pivot_extract.py"),
         hostile=hostile, passive=passive, proxy=proxy,
         force=(FORCE or force), smoke=SMOKE, no_archive=NO_ARCHIVE, want_shot=SHOT,
@@ -515,7 +513,7 @@ def collect_many(seeds: list[str], case: str, *, hostile: bool = False, passive:
         if group:
             out += collect_core.collect_many(
                 group, case, max_workers=max_workers,
-                root=ROOT, py=PY, render_py=RENDER_PY,
+                root=ROOT, py=PY,
                 collector=os.path.join(ROOT, "WebPivot", "tools", "pivot_extract.py"),
                 hostile=hostile, passive=passive, force=FORCE, smoke=SMOKE, no_archive=NO_ARCHIVE,
                 want_shot=SHOT, flaresolverr=FLARESOLVERR, manifest_cb=_append_manifest,
@@ -1089,7 +1087,7 @@ async def telegram_lookup(args: dict[str, Any]) -> dict[str, Any]:
     "children, UK Companies House profile / officers (birth month-year, nationality, residence, "
     "correspondence address) / registered-office history, France recherche-entreprises dirigeants, "
     "Norway Brreg roller, Finland PRH, SEC EDGAR CIK + former names; OpenCorporates via its free "
-    "WEBSITE (CloakBrowser, signed in with the analyst's free account set once by `wp_corp.py "
+    "WEBSITE (a Camofox browser session signed in with the analyst's free account set once by `wp_corp.py "
     "opencorporates-login`; anonymous searches return gated: recaptcha — a collection gap, not a "
     "negative; the premium API is only a metered secondary when OPENCORPORATES_API_TOKEN is set); "
     "VN → vn_corp, CN → cn_recon), mode=officer (full name → HOMONYM CANDIDATES), "
@@ -2960,8 +2958,8 @@ async def capture_evidence(args: dict[str, Any]) -> dict[str, Any]:
     "manifest to confirm nothing was altered before you cite it; inside a case a matching PNG is then "
     "sealed read-only (no_seal=true to skip) and every capture/verify is appended to "
     "cases/<case>/evidence/custody.jsonl. Each manifest entry records collector, persona, egress_ip "
-    "(null + egress_note when unknown), clock_sync, tool_version, browser_version and "
-    "playwright_version. Required: url (or a png/manifest path with verify=true). Optional: case, "
+    "(null + egress_note when unknown), clock_sync, tool_version, browser (camofox) and "
+    "browser_version. Required: url (or a png/manifest path with verify=true). Optional: case, "
     "outdir, proxy, label, click, wait_selector, wait_after, persona, egress_ip (from proxy.py test), "
     "collector.",
     {"url": str},  # case,outdir,proxy,label,click,wait_selector,persona,egress_ip,collector:str; wait_after:num; verify,no_seal:bool -> args.get()
@@ -2972,14 +2970,14 @@ async def capture_screenshot(args: dict[str, Any]) -> dict[str, Any]:
     if not target:
         return _err("capture_screenshot needs a `url` to capture (or a png/manifest path with verify=true).")
     if _flag(args, "verify"):
-        cmd = [RENDER_PY, script, "--verify", target]
+        cmd = [PY, script, "--verify", target]
         if _flag(args, "no_seal"):
             cmd += ["--no-seal"]
         if args.get("collector"):
             cmd += ["--collector", str(args["collector"])]
         r = _run(cmd, timeout=120)
         return _ok(r.stdout or r.stderr or "no output")
-    cmd = [RENDER_PY, script, target, "--json"]
+    cmd = [PY, script, target, "--json"]
     for flag in ("case", "outdir", "proxy", "label", "click", "wait_after", "persona", "egress_ip",
                  "collector"):
         if args.get(flag) is not None:
@@ -3241,7 +3239,7 @@ async def make_persona(args: dict[str, Any]) -> dict[str, Any]:
     "does nothing; the harness ALSO requires env INTEL_ENGAGE_CONFIRM=1 (approval_required), which "
     "an agent loop cannot set for itself. It refuses a non-synthetic persona (use make_persona), "
     "refuses direct egress unless allow_direct_egress=true, STOPS at any CAPTCHA/OTP blocker "
-    "(never solves or evades one), and drives a real browser via Playwright if present else "
+    "(never solves or evades one), and drives the Camofox browser when it is available, else "
     "returns a fill-by-hand runbook. Most fraud funnels do NOT verify identity — a made-up "
     "username+password registers and logs straight in; when a funnel gates on email confirmation, "
     "mint the persona --from-pool (a real puppet inbox) and pass await_confirm=true so en_inbox "
@@ -4226,10 +4224,10 @@ async def cn_recon(args: dict[str, Any]) -> dict[str, Any]:
     "attribution; by_person rows are homonym `candidate`s unless a `corroborate` datum "
     "(address/province/dob/phone) matches on the same record — only those get linked:true. A "
     "number on many companies is flagged summary.shared_number (agent / accountant). "
-    "solve_cf=true retries a Cloudflare-walled mirror (slow, opt-in): masothue first via an "
-    "optional CloakBrowser search-box step (never a direct search URL — masothue serves a decoy "
-    "company there; the tax-code guard marks any mismatch `unmatched`), then FlareSolverr "
-    "($FLARESOLVERR_URL), then a Chromium render. Each walled source reports cf_retry "
+    "solve_cf=true retries a Cloudflare-walled mirror (slow, opt-in): masothue first via a "
+    "Camofox search-box step (never a direct search URL — masothue serves a decoy "
+    "company there; the tax-code guard marks any mismatch `unmatched`), then a Camofox render, "
+    "then FlareSolverr ($FLARESOLVERR_URL) as the fallback. Each walled source reports cf_retry "
     "{attempted, ok, via, reason}.",
     {},  # query|by_phone|by_person:str, corroborate:str, verify:int, timeout:int, solve_cf:bool, flaresolverr:str, proxy:str
     annotations=READONLY,

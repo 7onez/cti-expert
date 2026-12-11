@@ -47,7 +47,7 @@ Track which discovery paths have been attempted and their yield for each subject
 | Admin panel discovery | ☐ | | |
 | API endpoint discovery | ☐ | | |
 | Third-party references (GitHub, Pastebin) | ☐ | | |
-| Scrapling web collection (static/stealth/dynamic) | ☐ | | |
+| Web collection (static fetch / Camofox render / Cloudflare escalation) | ☐ | | |
 | Email security (SPF, DKIM, DMARC) | ☐ | | |
 | Port / service scan (Shodan / Censys) | ☐ | | |
 | SSL certificate details | ☐ | | |

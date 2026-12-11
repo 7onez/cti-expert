@@ -42,7 +42,7 @@ Keyless, stdlib `html.parser` only. No network, no render.
 ## 3. Investigation Workflow
 
 ```
-1. Collect two or more candidate phishing pages (WebPivot / agent-browser / saved HTML)
+1. Collect two or more candidate phishing pages (WebPivot / Camofox / saved HTML)
 2. Fingerprint each; compare pairs with --compare
 3. Read the grade:
      commodity_template_noise -> a CMS/site-builder match; DO NOT cluster (noise)

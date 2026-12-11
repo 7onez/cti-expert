@@ -44,7 +44,7 @@ command-count checks are untouched).
 |-----------------------------------|------|---------------|-------------|
 | **Built to Last? Registration and DNS Strategies in Phishing Domain Survival** (Lim, Park, Sommese, Jonker, Mok, Claffy, Kim) | registration/DNS strategy predicts survival + separates malicious vs compromised | Yes — offline over collected WHOIS/DNS | **Implemented** → `phish_domain_survival.py` |
 | **PasteJacked: Detection and Characterization of Clipboard-Hijacking Attacks** (Nabeel, Melicher, Starov — Palo Alto) | ClickFix clipboard-hijack: clipboard write + lure + OS-command payload | Yes — offline over page DOM/JS | **Implemented** → `clickfix_detect.py` (+ `-enc` base64 decode) |
-| **Visibility-Aware HTML Analysis through Renderer-Level Extraction** (Betts, Spero, Biddle, Lottridge, Russello — Auckland) | raw HTML misleads; detect hidden/cloaked content | Partly — static approximation keyless; full needs renderer | **Implemented (static)** → `html_visibility_analysis.py`; renderer path noted (agent-browser/Playwright) |
+| **Visibility-Aware HTML Analysis through Renderer-Level Extraction** (Betts, Spero, Biddle, Lottridge, Russello — Auckland) | raw HTML misleads; detect hidden/cloaked content | Partly — static approximation keyless; full needs renderer | **Implemented (static)** → `html_visibility_analysis.py`; renderer path noted (Camofox, `render_confirm.py`) |
 | **Amplify the Signal: phishing campaigns through domain clustering** (Krohlas — Spamhaus, training) | pivot one report → clusters of sibling domains via passive DNS/shared indicators | Yes | **Already covered** by `/clusters` + passive DNS + `web-pivot.md`; referenced, no new code |
 | **Modeling Adversaries Through Chaos / AAM** (Herzog — ISECOM, training) | state-based actor modeling (Mirror/Twin/Opposite/Lever) | Analytic method, not code | **Noted** — complements `/threat-model` ACH; candidate for an analytic-standards note |
 | **A Tree-Structured Approach for Phishing Template & Attacker Attribution** (Vicomtech) | kit-template tree fingerprinting for attribution | Partly (needs kit corpus) | **Future** — extends clustering; needs template corpus not bundled here |
@@ -105,7 +105,7 @@ a.ps1)`); `scripts/audit.sh` runs the new tests.
 - **Heuristic weights** in the survival profiler encode the paper's *themes*, not its trained
   model; local telemetry should calibrate them via `--refs`.
 - **Static page analysis** (ClickFix, visibility) can be evaded by runtime-assembled JS;
-  renderer-level confirmation via the existing `agent-browser`/Playwright path is the upgrade
+  renderer-level confirmation via the existing Camofox path (`render_confirm.py`) is the upgrade
   and is called out in each module.
 - **IEEE proceedings** for the 2026 papers are not yet public (camera-ready due Nov 30, 2026);
   mappings are grounded in titles/authors/CFP + training abstracts, and should be revisited
@@ -143,7 +143,7 @@ Executed from `plans/260826-1935-ecrime-2026-followup-analyzers/`. Same contract
 - **Injectable rendered-evidence seam.** `clickfix_detect.detect(text, captured_clipboard=...)` and
   `html_visibility_analysis.analyze(html, computed_hidden=...)` accept renderer-captured evidence
   additively; absent it, static behaviour is byte-identical (seam-additivity is tested).
-- **Optional-dependency policy.** Renderer (Playwright/agent-browser) and richer APK decoders
+- **Optional-dependency policy.** Renderer (Camofox) and richer APK decoders
   (androguard) are optional and **degrade to a note**, never a hard failure or a false-clean.
 - **No new command files.** All batch-two capabilities ship as scripts + technique docs, so the
   audit's command-count / 3-README gate stays untouched.

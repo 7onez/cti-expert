@@ -35,7 +35,7 @@ harvest runtime exfil endpoints into the case.
 | Priority | Tool | Purpose | Install |
 |----------|------|---------|---------|
 | Primary | `scripts/phishtrace_features.py` | Pure feature extraction + verdict over a trace | none |
-| Produces the trace | `scripts/render_confirm.py` (renderer path) | live network/redirect/form capture | Playwright/agent-browser (optional) |
+| Produces the trace | `scripts/render_confirm.py` (renderer path) | live network/redirect/form capture | Camofox (optional) |
 | Consumes IOCs | `/webpivot`, passive DNS | pivot the exfil/third-party hosts | none |
 
 Keyless, stdlib only. No network in this module — it analyzes a supplied trace.
@@ -119,7 +119,7 @@ as third-party.
 - **Trace quality is everything.** Anti-automation / cloaking can starve the trace; the module turns
   that starvation into a `cloaked`/`inconclusive` signal rather than a false benign, but it cannot
   characterize behaviour it never observed.
-- **Depends on the renderer path** for live capture (optional Playwright/agent-browser); the analysis
+- **Depends on the renderer path** for live capture (optional Camofox); the analysis
   itself is offline.
 - **eTLD+1 is approximate** (public-suffix-free) — a multi-label ccTLD may mis-group a host; err is
   toward flagging third-party, not hiding it.

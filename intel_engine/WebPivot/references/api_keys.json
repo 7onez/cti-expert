@@ -169,9 +169,9 @@
         "companion": [],
         "metered": false,
         "impact": "low",
-        "unlocks": "--solve-cf escalation: runs a Cloudflare managed challenge in a real headless browser and returns the solved HTML + cookies",
-        "without_it": "--solve-cf falls back to a Playwright render only; a hard managed challenge on a datacenter IP usually still wins",
-        "free_fallback": "--render (Playwright), a residential --proxy / --proxy-range, and the urlscan/Wayback passive-recovery path",
+        "unlocks": "--solve-cf FALLBACK after Camofox: runs a Cloudflare managed challenge in FlareSolverr's own headless browser and returns the solved HTML + cookies when the Camofox retry did not clear it",
+        "without_it": "--solve-cf relies on the Camofox retry alone; a hard managed challenge on a datacenter IP can still win",
+        "free_fallback": "--render (Camofox), a residential --proxy / --proxy-range, and the urlscan/Wayback passive-recovery path",
         "signup": "docker run -d -p 8191:8191 ghcr.io/flaresolverr/flaresolverr"
       },
       "HUNTERHOW_API_KEY": {
@@ -394,7 +394,7 @@
         "requires": ["OPENCORPORATES_PASSWORD"],
         "metered": false,
         "impact": "medium",
-        "unlocks": "corp_registry OpenCorporates WEBSITE mode (CloakBrowser, signed in with a free account): company + officer search across ~140 jurisdictions and the officer lists on company pages; also the auto corp.opencorporates pivot route. Save it with `wp_corp.py opencorporates-login` (tests the login, writes both vars to the .env, keeps the session outside the repo)",
+        "unlocks": "corp_registry OpenCorporates WEBSITE mode (Camofox, signed in with a free account): company + officer search across ~140 jurisdictions and the officer lists on company pages; also the auto corp.opencorporates pivot route. Save it with `wp_corp.py opencorporates-login` (tests the login, writes both vars to the .env, keeps the session outside the repo)",
         "without_it": "anonymous OpenCorporates searches hit a reCAPTCHA gate (reported as a collection gap) and company pages show no officers; jurisdictions outside the keyless registries return only GLEIF LEI data",
         "free_fallback": "GLEIF (global LEI), Companies House, recherche-entreprises, Brreg, PRH, SEC EDGAR, vn_corp, cn_recon",
         "signup": "https://opencorporates.com/users/sign_up"

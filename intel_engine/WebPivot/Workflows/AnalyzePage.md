@@ -11,7 +11,7 @@ Extract every pivot artifact from one page and produce ranked leads.
 
 2. **Acquire the page.** Always write the JSON into the case with `-o` (see Output contract).
    - Live static: `python3 "$WP/tools/pivot_extract.py" <URL> --pretty -o "$CASE/raw/<host>.json"`
-   - JS-heavy SPA (renders post-JS DOM): add `--render` (needs `playwright install chromium`).
+   - JS-heavy SPA (renders post-JS DOM): add `--render` (Camofox browser, installed by default).
    - **Whole site, not just the landing page**: add `--crawl [MAXPAGES] [--crawl-depth D]` to also
      follow the site's nav/tabs/panels (same registrable domain) and merge every page's artifacts —
      `meta.crawled` lists the pages fetched. IDs that only appear on an inner page (contact form,

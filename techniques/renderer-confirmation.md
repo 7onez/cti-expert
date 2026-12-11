@@ -22,8 +22,8 @@ JS-assembled ClickFix payload) is the key detection win; a static HIGH the rende
 corroborate** is a false-positive to weigh.
 
 The reconcile logic is a **pure, offline function**; the live render is **optional** and degrades to
-a note (static verdict stays authoritative) when no renderer is installed — matching the repo's
-existing optional-browser convention (`agent-browser.md`).
+a note (static verdict stays authoritative) when Camofox is not installed — matching the repo's
+optional-browser convention (`camofox-browser.md`).
 
 **When to use:** when a page is suspicious but the static ClickFix/visibility pass scores low, or to
 confirm a HIGH before a report.
@@ -37,7 +37,7 @@ confirm a HIGH before a report.
 | Primary | `scripts/render_confirm.py` | Pure reconcile of static + rendered evidence | none |
 | Feeds | `scripts/clickfix_detect.py` (`captured_clipboard=`) | runtime clipboard write → detector | none |
 | Feeds | `scripts/html_visibility_analysis.py` (`computed_hidden=`) | computed-style hidden set → analyzer | none |
-| Optional | Moli (default install) / Playwright Chromium / `agent-browser` | the live render + capture | `bash scripts/install.sh` (Moli) · `--headless` (Chromium) |
+| Optional | Camofox (`wp_camofox`, default install) | the live render + capture | `bash scripts/install.sh` |
 
 Keyless core. The render step is the only non-pure part and is entirely optional.
 
@@ -49,7 +49,7 @@ Keyless core. The render step is the only non-pure part and is entirely optional
 1. Run the static ClickFix / visibility analyzers first (fast, keyless)
 2. If suspicious but low, run render_confirm:
      a. offline: feed --evidence '{"clipboard":[...],"computed_hidden":[...]}' captured elsewhere
-     b. live:    --render --url <page>  (Moli or Chromium via wp_browser; degrades to a note)
+     b. live:    --render --url <page>  (Camofox via wp_camofox; degrades to a note)
 3. Read the reconciliation per analyzer:
      promoted_by_render  -> the win: runtime evidence confirms/raises the verdict
      agree               -> static and rendered concur
@@ -66,7 +66,8 @@ Keyless core. The render step is the only non-pure part and is entirely optional
 echo '{"clipboard":["powershell -enc AAAA"],"computed_hidden":[]}' \
   | python3 scripts/render_confirm.py page.html --evidence - --origin site.com --json
 
-# Optional live render (Moli, else Chromium); degrades to a note if unavailable
+# Optional live render (Camofox); degrades to a note if unavailable. --proxy takes plain-http only:
+# Camofox refuses any other scheme rather than egress directly (the refusal is the render_note).
 python3 scripts/render_confirm.py --url https://suspicious.example/ --render --origin suspicious.example
 ```
 
@@ -97,7 +98,8 @@ Rendered evidence is authoritative when present; absent it, the static verdict i
   the page provably wrote an OS command to the clipboard at runtime.
 - `static_only_higher` is a prompt to re-examine the static hit (it may be a benign copy button the
   static heuristics over-weighted) before reporting.
-- The live render's `render_note` states the engine used and what it captured, for auditability.
+- The live render's `render_note` states the engine used (`camofox <version>`), `hook: post-ready`,
+  and what it captured, for auditability.
 
 ---
 
@@ -116,10 +118,13 @@ Rendered evidence is authoritative when present; absent it, the static verdict i
 
 - **Render is optional and best-effort.** Anti-automation, cloaking, and timeouts can prevent a
   capture — the module returns a note and the static verdict stands; it never fabricates evidence.
-- **Both drivers install the same hook before any page script** (Playwright `add_init_script`,
-  Moli `--document-start-script`): `clipboard.writeText` / `execCommand('copy')` (reading a selected
-  field's own range when `getSelection()` is empty) and `getComputedStyle`; deeply obfuscated
-  interception or shadow-DOM concealment may still evade it.
+- **The clipboard hook is installed post-ready.** Camofox has no document-start hook, so the hook
+  (`clipboard.writeText` / `execCommand('copy')`, reading a selected field's own range when
+  `getSelection()` is empty) is evaluated once the page is ready, then the `getComputedStyle` probe
+  runs. A clipboard write fired during page load happens before the hook and is **not observed**;
+  the `render_note` records `hook: post-ready`. The static ClickFix pass still covers payloads
+  present inline in the HTML/JS. Deeply obfuscated interception or shadow-DOM concealment may
+  still evade the probe.
 - **Not CI-tested against a live browser** (by design — the repo's tests are zero-dep). The pure
   reconcile logic and the detector seams are fully covered; the driver follows the optional-tool
   convention.
@@ -137,7 +142,8 @@ static vs rendered verdicts.
 
 Regression-tested by `tests/test_render_confirm.py` (run in `scripts/audit.sh`): rendered-clipboard
 promotion, computed-hidden promotion, no-evidence-static-authoritative, reconcile directions, the
-no-renderer degrade, and seam-additivity.
+no-renderer degrade, seam-additivity, and the Camofox driver (proxy carried to the engine, a refused
+proxy or failed render degrading to a note, `hook: post-ready` in the note).
 
 ---
 

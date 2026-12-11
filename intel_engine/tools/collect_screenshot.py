@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """collect_screenshot — the per-host screenshot step of a collection, run as a CHILD process.
 
-collect_core.collect_host (stdlib-only) launches this under the render interpreter after a host
-was collected, so the browser, Playwright and the proxy pool stay out of the stdlib layer. It
+collect_core.collect_host (stdlib-only) launches this as a child after a host was collected, so
+the browser engine and the proxy pool stay out of the stdlib layer. It
 takes ONE full-page PNG through wp_screenshot — the same store, format and custody chain as the
 `capture_screenshot` tool: cases/<case>/evidence/screenshots/<host>/<UTC>.png, a manifest row
 with sha256, a `capture` custody line, then `wp_screenshot.verify` hashes it again, seals it
@@ -54,9 +54,10 @@ def shoot(url: str, case: str, root: str, *, host: str | None = None, hostile: b
     out = {"status": "failed", "reason": None, "url": url, "path": None, "sha256": None,
            "seal_status": None, "custody_head": None}
     try:
-        import wp_browser
-        if not wp_browser.chromium_available():
-            print(f"[!] screenshot unavailable: {wp_browser.chromium_missing_note()}", file=sys.stderr)
+        import wp_camofox
+        if not wp_camofox.available():
+            print(f"[!] screenshot unavailable: {wp_camofox.missing_note('evidence screenshots')}",
+                  file=sys.stderr)
             return {**out, "status": "unavailable", "reason": "no browser"}
         proxy, refusal = _pick_proxy(hostile, exit_masked, proxy_range)
         if refusal:

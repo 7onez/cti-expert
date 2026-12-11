@@ -1,21 +1,21 @@
 <#
 CTI Expert - all-in-one PowerShell tool installer
-Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 [-Headless] [-Go] [-Telegram] [-GHunt] [-All] [-KeepVenv] [-Help]
-  -Headless  Auto-install the Chromium stack: Scrapling headless, agent-browser, and Playwright +
-             Chromium (~200MB) for evidence screenshots, engage and the Cloudflare-escalation
-             render, plus CloakBrowser. DOM renders use Moli, installed by default
-             ($env:NO_MOLI=1 opts out).
+Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 [-Go] [-Telegram] [-GHunt] [-All] [-KeepVenv] [-Help]
+  (default) Everything below except the opt-in groups, including Camofox - the one browser
+            engine (npm camofox-browser, pinned in intel_engine\WebPivot\references\
+            camofox.json; its install script downloads the Camoufox Firefox engine) behind
+            every DOM render, evidence screenshot, Cloudflare escalation and engage session
   -Go        Install Go-based tools (installs the latest stable Go - winget GoLang.Go, else
              the sha256-verified go.dev zip - when `go` is missing or older than 1.21)
   -Telegram  Install the Telegram stack into the skill venv (telethon, opentele2,
              qrcode[pil], python-socks[asyncio]) - research account only
   -GHunt     Install GHunt as an isolated CLI (uv tool / pipx)
-  -All       Install everything including headless + Go + Telegram + GHunt
+  -All       -Go + -Telegram + -GHunt
   -KeepVenv  Never rebuild an existing skill venv that is below Python 3.12 (same as
              $env:CTI_KEEP_VENV=1); the install continues on it with a warning
   -Help      Show this help and exit without installing
 
-Opt-outs (env): NO_CLOAKBROWSER=1 NO_TELEGRAM=1 NO_GHUNT=1 NO_MOLI=1 CTI_KEEP_VENV=1
+Opt-outs (env): NO_CAMOFOX=1 NO_TELEGRAM=1 NO_GHUNT=1 CTI_KEEP_VENV=1
 
 Shared venv: %USERPROFILE%\.claude\skills\.venv is shared with other skills. When it is below
 Python 3.12 the installer builds a replacement BESIDE it on a uv-provided CPython, carries every
@@ -36,7 +36,6 @@ Supported platforms: Windows PowerShell 5.1+ and PowerShell 7+.
 
 [CmdletBinding()]
 param(
-    [switch]$Headless,
     [switch]$Go,
     [switch]$Telegram,
     [switch]$GHunt,
@@ -63,7 +62,6 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Continue"
 
 if ($All) {
-    $Headless = $true
     $Go = $true
     $Telegram = $true
     $GHunt = $true
@@ -247,7 +245,7 @@ function Sync-GitRepo {
     }
 }
 
-# Global npm install of the LATEST release of $Spec. npm 11.x/12.x carry an install-script
+# Global npm install of package spec $Spec (name@latest, or a pinned name@version). npm 11.x/12.x carry an install-script
 # allowlist (`allow-scripts`) and npm 12 blocks every install script not on it; $AllowScripts
 # names exactly the packages whose script the tool needs (comma-separated) - never an
 # allow-all. Older npm has no such setting and runs scripts anyway, so the flag is only passed
@@ -270,7 +268,7 @@ function Test-NpmGlobal {
 
 # Node.js floor, set by the strictest consumer: rea-agents 7.0.0 (optional REA layer,
 # intel_engine\BinaryPivot\references\rea.json) declares engines
-# "^22.23.4 || ^24.22.1 || >=26.12.1"; agent-browser needs >=22, Pele >=20, Archify >=18.
+# "^22.23.4 || ^24.22.1 || >=26.12.1"; Camofox needs >=22, Pele >=20, Archify >=18.
 # One entry per accepted major line; the last entry also admits every later major.
 $NodeFloors = @("22.23.4", "24.22.1", "26.12.1")
 $NodeManagedDir = Join-Path $env:LOCALAPPDATA "Programs\cti-expert-node"
@@ -420,29 +418,12 @@ function Install-GoToolchain {
     return ($ok -and [bool](Get-GoVersion))
 }
 
-# Interactive browser collector (vercel-labs/agent-browser) — primary browser tool. Its
-# postinstall links the per-platform native binary over npm's shims, so it is the one script
-# allowed (the launcher would link on first run otherwise).
-function Install-AgentBrowser {
-    $present = Test-Command "agent-browser"
-    if ((Test-Command "npm") -and (-not $present -or (Test-NpmGlobal "agent-browser"))) {
-        Invoke-Step "agent-browser" {
-            Invoke-NpmGlobal "agent-browser@latest" "agent-browser"
-            if ($LASTEXITCODE -ne 0) { throw "npm install -g agent-browser@latest failed" }
-            if ($present) { Log-Ok "agent-browser updated (npm)" } else { Log-Ok "agent-browser (npm)" }
-        } | Out-Null
-    }
-    elseif ($present) { Log-Skip "agent-browser (present; not npm-managed)" }
-    elseif (Test-Command "cargo") { Invoke-Step "agent-browser" { cargo install agent-browser | Out-Host; if ($LASTEXITCODE -ne 0) { throw "cargo install agent-browser failed" }; Log-Ok "agent-browser (cargo)" } | Out-Null }
-    elseif (Test-Command "scoop") { Invoke-Step "agent-browser" { scoop install agent-browser | Out-Host; if (!(Test-Command "agent-browser")) { throw "scoop install agent-browser failed" }; Log-Ok "agent-browser (scoop)" } | Out-Null }
-    else { Write-Host "  --  agent-browser needs npm, cargo, or scoop (see techniques/agent-browser.md)" -ForegroundColor Yellow; $script:Skipped++ }
-    if (Test-Command "agent-browser") {
-        Invoke-Step "agent-browser Chrome" {
-            agent-browser install 2>&1 | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "agent-browser install failed (run it by hand)" }
-            Log-Ok "agent-browser Chrome runtime"
-        } | Out-Null
-    }
+# Version the `camofox` CLI on PATH reports ("" when it is absent).
+function Get-CamofoxVersion {
+    if (!(Test-Command "camofox")) { return "" }
+    $raw = (& camofox --version 2>$null | Select-Object -First 1)
+    if ("$raw" -match '(\d+\.\d+\.\d+)') { return $Matches[1] }
+    return ""
 }
 
 function Install-WingetPackage {
@@ -724,11 +705,10 @@ Write-Host "Platform:  Windows / $(Get-OSArchitecture)"
 Write-Host "Skill:     $SkillDir"
 Write-Host "Venv:      $VenvDir"
 Write-Host "Installer: uv-first (pip/pipx/venv fallback)"
-if ($Headless) { Write-Host "Mode:      +headless" }
 if ($Go) { Write-Host "Mode:      +go" }
 if ($Telegram) { Write-Host "Mode:      +telegram" }
 if ($GHunt) { Write-Host "Mode:      +ghunt" }
-if ($All) { Write-Host "Mode:      +all (headless + go + telegram + ghunt)" }
+if ($All) { Write-Host "Mode:      +all (go + telegram + ghunt)" }
 
 Write-Section "uv (Astral package manager)"
 Install-Uv
@@ -1157,7 +1137,7 @@ if (Test-Path $requirements) {
     Invoke-Step "requirements.txt" {
         Invoke-VenvPip --quiet --upgrade -r $requirements
         if ($LASTEXITCODE -ne 0) { throw "install (uv pip / pip) --upgrade -r failed" }
-        Log-Ok "requirements.txt (python-docx, matplotlib, networkx, numpy, whoisdomain, scrapling)"
+        Log-Ok "requirements.txt (python-docx, matplotlib, networkx, numpy, whoisdomain)"
     } | Out-Null
 }
 else {
@@ -1243,102 +1223,40 @@ Invoke-Step "sharetrace" {
     if ($sharetraceOk) { Log-Ok "sharetrace updated" } else { Log-Ok "sharetrace (share link identity extraction, 11 platforms)" }
 } | Out-Null
 
-Write-Section "Python: Scrapling headless browser"
-$scraplingHeadlessAlreadyInstalled = Test-PythonImport "scrapling.fetchers"
-if ($Headless) {
-    Invoke-Step "Scrapling headless" {
-        Invoke-VenvPip --quiet --upgrade "scrapling[fetchers]"
-        if ($LASTEXITCODE -ne 0) { throw "scrapling[fetchers] install failed" }
-        $scraplingCli = Join-Path $VenvScripts "scrapling.exe"
-        if (Test-Path $scraplingCli) {
-            & $scraplingCli install
-        }
-        elseif (Test-Command "scrapling") {
-            scrapling install
-        }
-        else {
-            throw "scrapling CLI not found after pip install"
-        }
-        if ($LASTEXITCODE -ne 0) { throw "browser install failed" }
-        if ($scraplingHeadlessAlreadyInstalled) { Log-Ok "Scrapling headless updated" } else { Log-Ok "Scrapling headless (StealthyFetcher + DynamicFetcher)" }
-    } | Out-Null
+Write-Section "Camofox (browser engine)"
+# Every browser path - DOM renders (-render / -render-extract / render_confirm), evidence
+# screenshots, the Cloudflare escalation (-solve-cf; FlareSolverr is its fallback), engage and the
+# walled registries (masothue, OpenCorporates) - drives Camofox: a local REST server wrapping
+# Camoufox, a Firefox fork with engine-level fingerprint spoofing. The pinned npm release lives in
+# intel_engine\WebPivot\references\camofox.json (RULE 3); npm installs it on Windows too (Node 22+).
+# Its install script downloads and validates the engine, so it is the one script allowed; an npm
+# that rejects the install that way gets the package installed and then that step
+# (`npm run browser:install`) run by hand. The engine starts the loopback server on demand.
+if ($env:NO_CAMOFOX -eq "1") {
+    Write-Host "  --  Camofox skipped (NO_CAMOFOX=1)" -ForegroundColor Yellow
+}
+elseif (!(Test-Command "npm")) {
+    Log-Fail "camofox" "needs npm from Node.js >= 22 (see the node step above)"
 }
 else {
-    Write-Host "  --  Scrapling headless not requested (add -Headless, downloads ~200MB)" -ForegroundColor Yellow
-}
-
-Write-Section "agent-browser (interactive browser, vercel-labs)"
-if ($Headless) {
-    Install-AgentBrowser
-}
-else {
-    Write-Host "  --  agent-browser not requested (add -Headless; installs CLI + Chrome)" -ForegroundColor Yellow
-}
-
-Write-Section "Moli (DOM render)"
-# Post-JS DOM render (/webpivot --render, --render-extract, render_confirm) runs on Moli. The
-# pinned release + sha256 are read from intel_engine\WebPivot\references\moli.json (RULE 3); the
-# archive is verified before install and never piped to a shell. Best-effort: a miss degrades
-# DOM renders to Chromium (if -Headless) or to the raw-fetch/archive path.
-if ($env:NO_MOLI -eq "1") {
-    Write-Host "  --  Moli skipped (NO_MOLI=1)" -ForegroundColor Yellow
-}
-else {
-    Invoke-Step "moli" {
-        $ref = Get-Content -Raw (Join-Path $SkillDir "intel_engine\WebPivot\references\moli.json") | ConvertFrom-Json
-        $arch = if ((Get-OSArchitecture) -match "Arm64") { "aarch64" } else { "x86_64" }
-        $prop = $ref.assets.entries.PSObject.Properties["windows-$arch"]
-        $asset = if ($prop) { $prop.Value } else { $null }
-        if (-not $asset) { Log-Skip "moli (no pinned build for windows-$arch in moli.json)"; return }
-        $ver = $ref.release.version
-        $dir = Join-Path $env:LOCALAPPDATA "Moli\bin"
-        $exe = Join-Path $dir "moli.exe"
-        $have = if (Test-Path $exe) { ((& $exe --version) -split " ")[-1] } else { "" }
-        if ($have -eq $ver) { Log-Ok "moli $ver (already installed at $exe)"; return }
-        $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("moli-" + [guid]::NewGuid())
-        New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-        try {
-            $zip = Join-Path $tmp $asset.name
-            Invoke-WebRequest -UseBasicParsing -Uri ($ref.release.base_url + "/" + $asset.name) -OutFile $zip
-            $got = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
-            if ($got -ne $asset.sha256) { throw "sha256 mismatch for $($asset.name) (got $got) - NOT installed" }
-            Expand-Archive -Path $zip -DestinationPath $tmp -Force
-            $src = Get-ChildItem -Path $tmp -Recurse -Filter "moli.exe" | Select-Object -First 1
-            if (-not $src) { throw "archive has no moli.exe" }
-            New-Item -ItemType Directory -Force -Path $dir | Out-Null
-            Copy-Item $src.FullName $exe -Force
-            & $exe --version *> $null
-            if ($LASTEXITCODE -ne 0) { throw "installed moli.exe does not run" }
-            Log-Ok "moli $ver -> $exe (sha256 verified)"
+    Invoke-Step "camofox" {
+        $pkg = (Get-Content -Raw (Join-Path $SkillDir "intel_engine\WebPivot\references\camofox.json") -ErrorAction Stop | ConvertFrom-Json).package
+        if (-not $pkg.name -or -not $pkg.version) { throw "camofox.json has no package.name / package.version" }
+        $spec = "$($pkg.name)@$($pkg.version)"
+        $have = Get-CamofoxVersion
+        if ($have -eq $pkg.version) { Log-Ok "camofox $have (already installed)"; return }
+        Invoke-NpmGlobal $spec $pkg.name
+        if ($LASTEXITCODE -ne 0) {
+            & npm install -g $spec 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "npm install -g --allow-scripts=$($pkg.name) $spec failed (network/disk?)" }
+            Push-Location (Join-Path (npm root -g) $pkg.name)
+            try { & npm run browser:install 2>&1 | Out-Null } finally { Pop-Location }
+            if ($LASTEXITCODE -ne 0) { throw "npm run browser:install (Camoufox engine download) failed" }
         }
-        finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
-    } | Out-Null
-}
-
-Write-Section "Playwright + Chromium (screenshots / engage / CF escalation)"
-# Evidence screenshots, Engage's synthetic-persona automation and the Cloudflare-escalation render
-# need real Chromium pixels/behaviour, so they stay on Playwright and ride with -Headless.
-if ($Headless) {
-    Invoke-Step "playwright" {
-        Invoke-VenvPip --quiet --upgrade playwright
-        if ($LASTEXITCODE -ne 0) { throw "playwright install failed" }
-        & $VenvPython -m playwright install chromium *> $null
-        if ($LASTEXITCODE -ne 0) { throw "playwright install chromium failed" }
-        Log-Ok "playwright + chromium"
-    } | Out-Null
-}
-else {
-    Write-Host "  --  Playwright not requested (add -Headless; installs playwright + Chromium)" -ForegroundColor Yellow
-}
-
-# CloakBrowser (optional; vn_corp -solve-cf search-box step for Cloudflare-walled masothue). Opt-in
-# with -Headless / -All, never baseline. Licence: run `cloakbrowser login` once, or set
-# CLOAKBROWSER_LICENSE_KEY in the gitignored .env.
-if ($Headless -and $env:NO_CLOAKBROWSER -ne "1") {
-    Invoke-Step "cloakbrowser" {
-        Invoke-VenvPip --quiet --upgrade cloakbrowser
-        if ($LASTEXITCODE -ne 0) { throw "cloakbrowser install failed (optional)" }
-        Log-Ok "cloakbrowser (then: cloakbrowser login)"
+        $now = Get-CamofoxVersion
+        if ($now -ne $pkg.version) { throw "installed, but camofox --version reports '$now' (is the npm global bin on PATH?)" }
+        if ($have) { Log-Ok "camofox $have -> $now (npm; a running server keeps the old build until 'camofox server stop')" }
+        else { Log-Ok "camofox $now (npm + Camoufox engine)" }
     } | Out-Null
 }
 

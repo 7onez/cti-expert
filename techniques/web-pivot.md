@@ -22,7 +22,7 @@ Integrated from the **WebPivot** toolkit by **[Zeroska](https://github.com/Zeros
 | Invocation | Runs | Purpose |
 |---|---|---|
 | `/webpivot <url>` | `pivot_extract.py <url> --leads` | ranked pivots for one page (add `-o` to save to the case) |
-| `/webpivot <url> --render` | `pivot_extract.py --render` | render a JS-heavy SPA first (Moli by default, else Chromium) |
+| `/webpivot <url> --render` | `pivot_extract.py --render` | render a JS-heavy SPA first (Camofox browser) |
 | `/webpivot <url> --crawl [N]` | `pivot_extract.py --crawl N` | walk same-site nav/tabs and merge artifacts |
 | `/webpivot <domain> --history` | `wayback_ga.py <domain> --timeline` | scrubbed GA/AdSense IDs across Wayback (Bellingcat) |
 | `/webpivot <url> --fetch [--near D]` | `wayback_fetch.py <url> --near D` | fetch archived page content (WebFetch can't reach Wayback) |
@@ -59,8 +59,8 @@ and `/sensitive-paths` are top-level aliases for the same tools.
 ## The tools (`uv run`, zero required deps)
 
 Runner (any OS): `uv run "$SKILL_DIR/scripts/webpivot/<tool>.py" <args>`. The core runs on
-the Python 3 stdlib; optional accelerators are `requests` (fetch) and a browser for
-`--render` post-JS DOM (Moli from the default install, or Playwright/Chromium). The Shodan-style favicon `mmh3` hash uses a bundled pure-Python
+the Python 3 stdlib; optional accelerators are `requests` (fetch) and the Camofox browser for
+`--render` post-JS DOM (default install; its loopback server starts on demand). The Shodan-style favicon `mmh3` hash uses a bundled pure-Python
 MurmurHash3 — no `mmh3` package needed.
 
 ### 1. `pivot_extract.py` — the extraction engine
@@ -71,7 +71,7 @@ WP="$SKILL_DIR/scripts/webpivot"
 uv run "$WP/pivot_extract.py" https://suspicious-site.example --pretty -o "<case>/raw/suspicious-site.example.json"
 # Just the ranked pivot leads (markdown, high→low confidence)
 uv run "$WP/pivot_extract.py" https://suspicious-site.example --leads
-# Render a JS-heavy SPA before extraction (Moli by default; Chromium when CTI_BROWSER=chromium)
+# Render a JS-heavy SPA before extraction (Camofox; plain-http proxies only — SOCKS is refused)
 uv run "$WP/pivot_extract.py" https://spa.example --render --leads
 # Offline: analyze saved HTML, or pipe from stdin / another scraper
 uv run "$WP/pivot_extract.py" saved_page.html --pretty
