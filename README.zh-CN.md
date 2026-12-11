@@ -4,7 +4,7 @@
 
 ### 网络威胁情报与开源情报分析工具箱
 
-**把 Claude 变成一名训练有素的情报分析师 —— 120+ 条命令、59 种技术，核心功能零 API 密钥。**
+**把 Claude 变成一名训练有素的情报分析师 —— 120+ 条命令、60 种技术，核心功能零 API 密钥。**
 
 <br>
 
@@ -19,7 +19,7 @@
   <a href="https://github.com/7onez/cti-expert"><img src="https://img.shields.io/badge/version-2.12-0080ff?style=for-the-badge&logo=semver&logoColor=white" alt="Version 2.12"></a>&nbsp;
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-00c853?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="License: MIT"></a>&nbsp;
   <a href="#命令参考"><img src="https://img.shields.io/badge/commands-120+-ff6d00?style=for-the-badge&logo=windowsterminal&logoColor=white" alt="120+ Commands"></a>&nbsp;
-  <a href="#技术目录"><img src="https://img.shields.io/badge/techniques-59-aa00ff?style=for-the-badge&logo=hackthebox&logoColor=white" alt="59 Techniques"></a>&nbsp;
+  <a href="#技术目录"><img src="https://img.shields.io/badge/techniques-60-aa00ff?style=for-the-badge&logo=hackthebox&logoColor=white" alt="59 Techniques"></a>&nbsp;
   <a href="#安装"><img src="https://img.shields.io/badge/API_keys-none_for_core-00bfa5?style=for-the-badge&logo=shield&logoColor=white" alt="No API Keys for Core"></a>
 </p>
 
@@ -93,7 +93,7 @@
 
 ## 什么是 CTI Expert？
 
-一个 **Claude Code 技能**，把 Claude 变成一名训练有素的网络威胁情报与开源情报分析师。它以 **120+ 条命令**、**59 种技术**执行结构化情报收集 —— 核心功能无需任何 API 密钥。若想充分发挥能力，把你自己的**免费*或*付费** API 密钥写入技能的 `.env` —— 每个密钥都会被**自动检测**并解锁更高层级的访问（例如 Wigle、VirusTotal、URLScan.io、Shodan、Censys、SecurityTrails、WhoisXML）。
+一个 **Claude Code 技能**，把 Claude 变成一名训练有素的网络威胁情报与开源情报分析师。它以 **120+ 条命令**、**60 种技术**执行结构化情报收集 —— 核心功能无需任何 API 密钥。若想充分发挥能力，把你自己的**免费*或*付费** API 密钥写入技能的 `.env` —— 每个密钥都会被**自动检测**并解锁更高层级的访问（例如 Wigle、VirusTotal、URLScan.io、Shodan、Censys、SecurityTrails、WhoisXML）。
 
 > [!TIP]
 > **默认无密钥，有你的密钥则更强。** 每一项核心技术都能零密钥运行。把任意免费或付费密钥放入 `.env`（或运行 `/apikeys set <service> <KEY>`），技能会自动检测并解锁更高层级的枢轴：反向 favicon→主机、被动 DNS、证书检索、兄弟域名发现。缺失或失效的密钥绝不会中断运行 —— 它只会降级为一条提示。配置指南：[handbook/api-keys.md](handbook/api-keys.md)。
@@ -161,6 +161,9 @@
 | **REA 7.0.0** | 二进制深度静态分析层的固定版本从 6.9.0 升至 7.0.0 | 手动安装 `rea-agents@7.0.0`（Node ^22.23.4 / ^24.22.1 / ≥26.12.1；npm 安装脚本可保持阻止，仅 frida 需要）。REA 7.0.0 在记录超过 32 KiB 时只返回不含结果的摘要，因此 managed、Go 与 JavaScript 步骤传 `--detail complete`，`--no-retain` 使样本证据不进入 REA 缓存；仅有摘要的回复视为错误，绝不当作空结果。损坏或截断的样本（`failure_kind`）视为错误而非"不适用"。证据文件按 REA 新的 `subject.identity` 哈希命名。Dart `package:` 路径不再被误读为后端主机 |
 | **渲染器全部最新** | Camofox 2.5.0、Pele 1.13.0、Archify 3.3.4、Diagram Design 已刷新 | **Camofox** 2.5.0（npm 包 `camofox-browser`，版本固定在 `intel_engine/WebPivot/references/camofox.json`；经带凭据的 http / https 代理出口，SOCKS 代理直接拒绝而不会改走直连）。**Pele** 1.13.0（sha512 固定；与外部相连的子图现在沿用父级方向，与 Mermaid 一致）。**Archify** 以 **Apache-2.0** 在 v3.3.4 重新内置（保留 NOTICE 与早期 MIT 授权；远程品牌图标抓取仍受限；关闭反馈页脚）。**Diagram Design** 已刷新：新强调色、4.5:1 文字对比度、按字符（含 CJK）计算文字宽度 |
 | **唯一的浏览器引擎 —— Camofox** | 技能驱动的所有浏览器现在统一为一个引擎，默认安装 | [Camofox](https://github.com/redf0x1/camofox-browser) —— 一个封装 [Camoufox](https://github.com/daijro/camoufox) 的本地 REST 服务；Camoufox 是在 C++ 引擎内部伪造指纹的 Firefox 分支，能通过 Cloudflare 托管质询 —— 承担每一次 `--render`、`--solve-cf` 升级（先用 Camofox 更长的质询等待，**FlareSolverr** 作为兜底）、截图取证、渲染器级确认、Engage 以及 masothue / OpenCorporates 会话。安装脚本默认从 npm 安装（用 `NO_CAMOFOX=1` 跳过；`--headless` 参数已移除）；回环服务按需自动启动（`CAMOFOX_URL`、用于自建带密钥服务的 `CAMOFOX_API_KEY`、`CAMOFOX_BIN`）。保留 Camoufox 自身的 Firefox 指纹 —— 不覆盖 User-Agent；浏览器步骤只接受 http 代理，遇到 SOCKS 代理直接拒绝而不会改走直连；render_confirm 的剪贴板钩子在页面就绪后才安装（Camofox 没有 document-start 钩子）。分析员 CLI：`camofox` —— 参见 [`techniques/camofox-browser.md`](techniques/camofox-browser.md) |
+| **`/filmot` —— 在 YouTube 内部搜索** | 找到字幕里*说出*某个选择器的视频，以及频道的改名历史 | [Filmot](https://filmot.com) API v1，一条命令加一个 MCP 工具（`filmot`），七种模式：`subtitles`（字幕——含自动字幕——说出某个账号名、钱包、域名（也包括念出来的形式，"example dot com"）、电话或邮箱的视频）、`titles`（标题／元数据搜索，**含不公开视频**）、`channel-lookup`、`channel`（频道资料以及以往的名称、账号名、简介和国家，附观察日期）、`channel-videos`、`videos`（元数据或原始字幕）和 `discover`。需要密钥（`FILMOT_API_KEY`，按月额度）：每次调用按公布价格记入额度账本，`--case` 用 `cases/<id>/filmot/` 中保存的副本回答重复查询、0 额度，`--free-only` 什么都不发送。`/cti` 循环会经每轮审批步骤，为 Telegram 账号名、钱包、案件自身的域名、电话、邮箱和用户名提供 `filmot.subtitles` / `filmot.titles`。命中只是一次**提及**——仅作为知识库事实，绝不成为边，也绝不点名运营者 |
+| **自动更新** | cti-expert 在后台让自己的工具与依赖保持最新 | 每个入口——Claude Code 的 SessionStart 钩子、`scripts/backend/intel.py` 调度器（Codex、omp 及其他代理）和 MCP 服务器——都会检查 [`scripts/autoupdate.py`](scripts/autoupdate.py)。到期时（上次成功运行 24 小时后，失败运行 6 小时后），它以本机已在使用的可选组（`--go`、`--telegram`、`--ghunt`）重新运行安装脚本，再在 `scripts/smoke-test.sh` 与 Bash 都存在时运行该冒烟测试，均以低 CPU／IO 优先级执行。同一时间只运行一次；3 小时上限会停止卡住的步骤及其启动的所有进程。日志位于 `intel_engine/MEMORY/autoupdate/`，状态位于 `intel_engine/MEMORY/autoupdate.json`；下一次会话的启动提示会报告结果并引用失败的行。锁定版本（Camofox、REA、Pele）只会更新**到锁定版本**，不会越过，技能自身的代码永远不会被 `git pull`。`python3 scripts/autoupdate.py status` / `now`；`CTI_AUTOUPDATE=0` 关闭（计划见 `scripts/references/autoupdate.json`） |
+| **通过 HTTPS 查询 Spamhaus 黑名单** | 这个 IP 或域名**此刻**是否被列入——`/threat-check` 与 `/scam-check` 的首要 Spamhaus 来源 | Spamhaus Web Query Service（`SPAMHAUS_QUERY_KEY`）：IP 查询 **ZEN**（SBL、CSS、XBL、DROP、PBL）与 **AUTHBL**，域名查询 **DBL**（主机名及其可注册域名）与 **ZRD**（过去 24 小时内首次出现）。滥用列入计为一个信号；被劫持的合法域名的 DBL 列入也计分，并注明所有者是受害者；PBL 与 ZRD 只作备注。Spamhaus Intelligence API 仍是列入历史和信誉标签的后备来源，两者合计绝不超过**一个** Spamhaus 信号——部分基于 abuse.ch 数据构建的列入不会与 abuse.ch 的命中重复计数。返回码定义在 `scripts/osint/references/spamhaus_wqs.json`；密钥被拒为 `unavailable`，绝不当作"未列入" |
 
 <details>
 <summary><b>v2.12 新功能</b></summary>
@@ -402,6 +405,37 @@
 
 > **推荐：** 使用 **Claude Code CLI** —— 它提供完整的终端工作流、持久会话与直接的技能调用。[点此下载](https://docs.anthropic.com/en/docs/claude-code/overview) 或运行 `npm install -g @anthropic-ai/claude-code`。
 
+### 方案 A &mdash; 作为 Claude Code 插件安装
+
+仓库本身就是它的插件市场（`.claude-plugin/marketplace.json`）：
+
+```bash
+claude plugin marketplace add 7onez/cti-expert
+claude plugin install cti-expert@7onez
+# 会话内：/plugin marketplace add 7onez/cti-expert，然后 /plugin install cti-expert@7onez
+```
+
+这会把技能、九条 `/cti*` 命令、安全钩子和 `intel` MCP 服务器作为一个整体安装。`claude plugin marketplace update 7onez` 获取新版本。引擎的 Python 依赖不属于插件，所以请从克隆中运行一次 `bash scripts/install.sh`（见下方方案 B）。它会构建插件 MCP 服务器使用的 `~/.claude/skills/.venv`；此后由自动更新负责其余部分。插件运行和联系的一切见[插件披露](#插件披露运行发送与获取的内容)。
+
+**你的数据在插件更新后依然保留。** Claude Code 会把每个插件版本安装到 `~/.claude/plugins/cache/` 下各自的目录，并在更新后清理旧目录。因此 CTI Expert 把状态保存在独立的数据根目录 `~/.config/cti-expert/`，并在插件目录内的常用路径留下链接：
+- 案件：`intel_engine/cases/`
+- 知识库：`intel_engine/knowledge/`
+- 记忆与用量账本：`intel_engine/MEMORY/`
+- 响应缓存：`intel_engine/cache/`
+- `osint-reports/`
+- API 密钥：`.env`，包括 `/apikeys set` 写入的密钥
+- 代理池：`scripts/proxy/proxies.json`
+
+会话启动钩子、MCP 服务器和 CLI 调度器在首次使用时完成这些设置。它们还会迁入旧插件版本留在自己目录里的任何状态：
+- 不会覆盖任何内容。如果数据根目录中已有同一路径，迁入的副本保存在 `~/.config/cti-expert/_migration-conflicts/<version>/`。
+- 要把数据根目录放到别处，在启动 `claude` 之前 export `CTI_DATA_HOME=/path`。`.env` 中的值不会被读取，因为 `.env` 本身就在数据根目录里。
+- `python3 intel_engine/tools/data_home.py` 显示正在使用的数据根目录。
+- `claude plugin uninstall` 会保留数据根目录。
+
+克隆（方案 B）永远不会被重新链接：它的数据留在检出目录中，`git pull` 不会动它们。
+
+### 方案 B &mdash; 克隆并运行安装脚本（完整工作流）
+
 ### 为什么推荐 Claude Code CLI？
 
 整个 CTI Expert 工作流都是围绕 Claude Code CLI 优化的。CLI 为你提供：
@@ -513,6 +547,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -All         # + �
 | `--telegram` | telethon、opentele2、qrcode[pil]、python-socks[asyncio] 装入 venv（之后由分析员用专用研究账号在终端运行：`python3 scripts/backend/intel.py telegram login --qr --profile desktop`；使用 opentele2 时 TELEGRAM_API_ID/HASH 可选；违反 Telegram API 条款） | +10 MB |
 | `--ghunt` | GHunt 独立 CLI（之后用研究用 Google 账号运行 `ghunt login`） | +30 MB |
 | `--all` | 全部（可逐项关闭：`NO_CAMOFOX=1`、`NO_TELEGRAM=1`、`NO_GHUNT=1`） | 约 2.9 GB |
+
+> **例行更新会自动运行。** 首次安装之后，每天一次（失败后 6 小时），会话启动、调度器或 MCP 服务器会在后台以本机已用的组重新运行安装脚本，并在 `scripts/smoke-test.sh` 与 Bash 都存在时运行冒烟测试。失败或被跳过的运行会在下次会话启动时报告；请手动运行安装脚本修复其指出的问题。`python3 scripts/autoupdate.py status` 显示上次和下次运行，`python3 scripts/autoupdate.py now` 在前台运行一次，`CTI_AUTOUPDATE=0` 关闭。
 
 ---
 
@@ -710,7 +746,7 @@ Windows、`--all` 及其他代理（Codex · ChatGPT · Cursor · Gemini · omp 
 /cti-expert      # 先加载技能 —— 下面四条是约定命令
 /onboard         # 交互式首次运行引导
 /capabilities    # 当前缺失哪些证据类别 + 可替代的免费路径；REA 过期或缺失时给出 npm 与 REA_BIN 修复命令
-/backend         # 确认 Tier-1 类型化 MCP（108 个工具）在跑，而非 Tier-3 无状态
+/backend         # 确认 Tier-1 类型化 MCP（109 个工具）在跑，而非 Tier-3 无状态
 /apikeys status  # 无密钥也能跑；添加免费/付费密钥以解锁反向枢轴
 ```
 
@@ -754,7 +790,8 @@ Windows、`--all` 及其他代理（Codex · ChatGPT · Cursor · Gemini · omp 
 /email-deep user@domain.com         # 深度邮箱调查
 /subdomain example.com              # 证书透明度 + 暴力枚举
 /github-osint github.com/org/repo   # GitHub 资料、仓库、代码、提交、分叉
-/threat-check 185.1.1.1             # IP/域名/URL 威胁情报
+/filmot subtitles '"@handle"'       # 字幕里说出它的 YouTube 视频（需密钥）
+/threat-check 185.1.1.1             # IP/域名/URL 威胁情报（有密钥时含 Spamhaus 黑名单）
 /scam-check suspicious-site.xyz     # 钓鱼／诈骗域名核查
 /breach-deep user@domain.com        # 多源泄露查询
 ```
@@ -779,13 +816,13 @@ Windows、`--all` 及其他代理（Codex · ChatGPT · Cursor · Gemini · omp 
 
 ### 7 &mdash; 完整流水线与完整 harness（最深模式）
 
-`/cti` 是日常入口。若要一个**带版本、持久化、跑到收敛并跨既往案件关联**的案件，请使用深度层。先运行 `/backend` —— 它报告层级（Tier-1 类型化 MCP `intel-harness` = 108 个工具 → Tier-2 CLI → Tier-3 无状态）；随附安装器已经预置好（`SELF`，仓库内，无需外部设置）。
+`/cti` 是日常入口。若要一个**带版本、持久化、跑到收敛并跨既往案件关联**的案件，请使用深度层。先运行 `/backend` —— 它报告层级（Tier-1 类型化 MCP `intel-harness` = 109 个工具 → Tier-2 CLI → Tier-3 无状态）；随附安装器已经预置好（`SELF`，仓库内，无需外部设置）。
 
 > **`/case` 本身就会持久化一个带版本的案件 —— 持久化这一步没有任何额外出网。** 当 `/backend` 在线（Tier 1/2）时，一次 `/case` 运行会**复用它刚刚采集到的枢轴**（**不会**重新抓取）：把它们写入 `$SKILL_DIR/intel_engine/cases/<CASE-ID>/raw/`，并以复用模式运行确定性流水线 —— `intel.py pipeline open <CASE-ID> <seeds> --no-collect` —— 跳过实时抓取，在这份原始数据上跑完整条链（入库 → recall → 风险 → 聚类 → `case_graph.json` → ICD-203 `assessment.md`）。完整的带版本案件落在 `$SKILL_DIR/intel_engine/cases/<CASE-ID>/`（**不是你的当前目录**），并与每一个既往案件做关联。**如果案件尚未收敛**（`intel.py convergence <ID>` 报告的状态 ≠ `converged`，或 `/frontier` 仍列出未结线索）**且**姿态为主动，`/case` 随后会**自动升级到 `/harness` 深化循环** —— 免密钥优先（使用 CLI 自身的模型），对敌对基础设施的出网**硬性设闸**（harness 的 `audit.py` 在 `hostile=True` 时拒绝出站采集），用 `--no-harness` 关闭。不带 `--no-collect` 的普通 `/pipeline open` 与 `/cti-case` 仍会**采集** —— 它们直接重新抓取每个种子 —— 因此只应在设置好出网姿态（`/scope`、`/cti-proxy`，或对敌对基础设施用 `--passive`）之后，为一个此前从未采集过的**全新**案件手动运行。Tier 3 / 没有主机种子 → `/case` 静默跳过这次交接。
 
 ```bash
 /cti-expert                           # 先加载技能（下面是约定命令）
-/backend                              # 确认深度层在线（Tier-1 = 108 个 MCP 工具）
+/backend                              # 确认深度层在线（Tier-1 = 109 个 MCP 工具）
 
 # A — 完整确定性流水线（无需 LLM 密钥，可复现，持久化到 cases/<ID>/）
 printf "example.com\nsibling.com\n" > seeds.txt
@@ -862,6 +899,7 @@ printf "example.com\nsibling.com\n" > seeds.txt
 - 邮箱 —— 账号、泄露、基础设施
 - 用户名 —— 3000+ 平台枚举
 - GitHub 开发者足迹 —— 资料、组织、仓库、提交、分叉
+- YouTube 字幕、标题与频道历史搜索（Filmot）
 - 身份主张阶梯 L1 字符串 &rarr; L4 具名身份；用户名稀有度限制用户名枢轴
 
 </td>
@@ -876,6 +914,7 @@ printf "example.com\nsibling.com\n" > seeds.txt
 - ICP 备案 &rarr; 在华主体 + 兄弟域名枢轴
 - IBAN／银行账号校验与归因
 - 被动边界／VPN 设备扫描 &rarr; KEV 匹配 + 补丁滞后
+- 通过 HTTPS 查询 Spamhaus 黑名单 —— 当前是否列入 ZEN、AUTHBL、DBL、ZRD
 - 基于 SPF/MX/NS/TXT/CNAME／证书证据的供应商图谱
 
 </td>
@@ -985,7 +1024,7 @@ printf "example.com\nsibling.com\n" > seeds.txt
 
 ### 工作流程图
 
-**端到端工具与技能流** —— 一次 `/cti` 调用即跨越两层依次完成回忆（recall）、接案、可选的 Quarry 复用、采集、跨类型富化循环（默认自动批准计费枢轴；`--review` 改为逐轮批准）、研判与交付：第 1 层的 9 条已注册命令与 59 项技术，以及运行在内置 `intel_engine` 之上的 108 个 harness `@tool`（后端可为 claude、codex、omp 或任何兼容 OpenAI 的后端）：
+**端到端工具与技能流** —— 一次 `/cti` 调用即跨越两层依次完成回忆（recall）、接案、可选的 Quarry 复用、采集、跨类型富化循环（默认自动批准计费枢轴；`--review` 改为逐轮批准）、研判与交付：第 1 层的 9 条已注册命令与 60 项技术，以及运行在内置 `intel_engine` 之上的 109 个 harness `@tool`（后端可为 claude、codex、omp 或任何兼容 OpenAI 的后端）：
 
 <div align="center">
 <img src="assets/workflow-skills.svg" alt="cti-expert 端到端工具与技能流 —— 跨双层时序图" width="900">
@@ -1036,8 +1075,9 @@ plantuml -tsvg -o assets workflow-case.puml workflow-apikeys.puml workflow-skill
 | `/email-deep [email]` | 账号、泄露、基础设施 |
 | `/subdomain [domain]` | CT 日志 + 被动枚举 |
 | `/github-osint [target]` | GitHub 用户／组织／仓库资料、代码、提交、分叉 |
+| `/filmot [mode] [query]` | Filmot —— YouTube 字幕／自动字幕、标题（含不公开视频）、频道查询与改名历史（需密钥；只是提及，绝不归因） |
 | `/cld [target]` ⭐ | ChongLuaDao 第一方高级——URL／AI／IoC／泄露／CVE 裁定；客户端只连 CLD，由 CLD 在服务器侧抓取（需密钥） |
-| `/threat-check [target]` | IP／域名／URL／哈希威胁情报 |
+| `/threat-check [target]` | IP／域名／URL／哈希威胁情报 —— 无密钥来源；有密钥时查询 Spamhaus 黑名单（ZEN/AUTHBL/DBL/ZRD）；Spamhaus Intelligence API 作后备 |
 | `/breach-deep [email]` | 多源泄露查询 |
 
 </details>
@@ -1207,7 +1247,7 @@ plantuml -tsvg -o assets workflow-case.puml workflow-apikeys.puml workflow-skill
 ## 技术目录
 
 <details>
-<summary><b>59 种技术</b> —— 点击展开完整目录</summary>
+<summary><b>60 种技术</b> —— 点击展开完整目录</summary>
 <br>
 
 | 技术 | 覆盖范围 | 是否需要 API 密钥？ |
@@ -1224,12 +1264,14 @@ plantuml -tsvg -o assets workflow-case.puml workflow-apikeys.puml workflow-skill
 | `username-osint.md` | 3000+ 平台枚举 | 否 |
 | `phone-osint.md` | 运营商查询、VoIP、FreeCNAM、WhoCalld | 否 |
 | `email-osint.md` | 深度邮箱调查、泄露历史 | 否 |
+| `people-records-global.md` | 按地区使用公开的民事、法院、选民与企业记录，佐证某一身份主张；登记簿技巧（用案卷编号推断年代、拒绝访问的登记簿、阴性检查即结果）；越南：判决书、身份证号结构、税务登记 | 大多不需要（部分登记簿需要免费账户或按条收费） |
 | `threat-intel.md` | GreyNoise、AbuseIPDB、OTX、VirusTotal、CIRCL CVE、NVD | 可选（VT/URLScan 免费密钥） |
 | `web-traffic-analysis.md` | SimilarWeb、Semrush 估算 | 否 |
 | `domain-advanced.md` | CT 日志、Amass、Subfinder、被动枚举 | 否 |
 | `social-media-platforms.md` | Twitter/X、Discord、Strava、BlueSky、ShareTrace、Reddit、Instagram、TikTok、Telegram | 部分（Discord 需要 token） |
 | `image-forensics-and-face-search.md` | FaceCheck.id、TinEye、FotoForensics、Forensically、picarta.ai、GeoSpy、Pic2Map | 否 |
 | `blockchain-investigation.md` | Blockchair、Etherscan、WalletExplorer、OXT.me、Chainabuse、Breadcrumbs | 可选（批量查询需 Etherscan API） |
+| `drainer-investigation.md` | 钱包盗取（drainer）页面 —— Web3 页面特征 → 疑似 drainer 模式 → 工具包级线索，绝不点名运营者 | 否 |
 | `fiat-payment-osint.md` | IBAN mod-97 + BBAN 拆解、BIC、VietQR/NAPAS BIN、卡 BIN、账号复用枢轴 | 否 |
 | `china-recon.md` | ICP 备案、GSXT/信用中国/天眼查/企查查/爱企查、USCC、Quake/ZoomEye/FOFA、Baidu dork、CJK 变体 | 部分（CN 索引需免费密钥；聚合站需中国大陆出网） |
 | `transport-tracking.md` | ADS-B Exchange、Flightradar24、Marine Traffic、VesselFinder、VIN 解码 | 否 |
@@ -1370,9 +1412,10 @@ cti-expert/
 │   ├── iban_analyze.py · redact.py · stealer_log_parse.py · pivot_orchestrator.py
 │   ├── register.sh · register_agents.py   为 Claude Code 及其他所有编码代理注册 /cti
 │   ├── install.sh · install.ps1      一体化跨平台安装脚本
+│   ├── autoupdate.py           到期时在后台重装并跑冒烟测试（每日；CTI_AUTOUPDATE=0 关闭）
 │   └── audit.sh · leakcheck.sh · install-hooks.sh   漂移 · 泄露 · 预提交门禁
 │
-├── techniques/                 59 种采集技术（OSINT 技艺本体）
+├── techniques/                 60 种采集技术（OSINT 技艺本体）
 ├── handbook/                   枢轴要素、API 密钥、运营者查询、分析规范
 ├── engine/                     案件数据模型设计文档（schema、发现、枢轴逻辑）
 ├── analysis/ · validation/     模式与暴露面引擎 · QA + 覆盖度矩阵
@@ -1382,7 +1425,7 @@ cti-expert/
 │
 │  ── LAYER 2 · 深度流水线 —— 内置、自包含 ─────────────────────────
 └── intel_engine/               Collect → Correlate → Assess 流水线 + 知识库
-    ├── harness/                流水线大脑 —— orchestrator.py · mcp_server.py · tools.py（108 个 @tool）
+    ├── harness/                流水线大脑 —— orchestrator.py · mcp_server.py · tools.py（109 个 @tool）
     ├── tools/                  intel.py（确定性流水线）· house_report*.py · case_state · kb/（KB + 关联）
     ├── WebPivot/               规范采集器 —— pivot_extract · wp_* 厂商客户端 · enrich_live
     ├── IntelGraph/             出版级案件图渲染（PNG/SVG）
@@ -1417,6 +1460,32 @@ cti-expert/
 <br>
 
 ---
+
+<br>
+
+## 插件披露：运行、发送与获取的内容
+
+把 CTI Expert 作为插件安装（或克隆）会给 Claude Code 带来以下内容。在你调用命令、开始会话或批准一次工具调用之前，这里的东西都不会运行——自动更新除外：会话启动、某条命令或 MCP 服务器每天在后台启动它一次（见下文；`CTI_AUTOUPDATE=0` 关闭）。
+
+**它启动的本地进程**
+
+- **钩子**（`hooks/hooks.json`，均为 `python3`）：
+  - `leakguard.py` —— 在 `Write` / `Edit` / `NotebookEdit` 之前，阻止会把案件数据（运营者邮箱、案件域名、案件 ID）写入受跟踪文件的写入。
+  - `actionguard.py` —— 在 `Bash` 和 MCP 工具调用之前，对外发动作（沙箱引爆、创建账户、发布到 MISP）请求确认。
+  - `sessionguard.py` —— 会话开始时，报告可用的后端层级、MCP 工具数量是否变化、上次自动更新的结果，并在到期时启动一次更新。它写入 `intel_engine/MEMORY/hook_state.json`。
+- **MCP 服务器** `intel` —— `intel_engine/harness/mcp-server`，一个在技能 venv 下运行 `mcp_server.py`（stdio JSON-RPC）的 bash 垫片。它只在本地运行。
+- **脚本**：技能让 Claude 运行的 `scripts/` 和 `intel_engine/` 下的脚本（采集、知识库、报告渲染）。`scripts/install.sh` 用 uv 和 pip 安装 Python 包，从 npm 安装 Camofox 浏览器，并可添加可选二进制文件（pandoc、Graphviz、Node.js）。它在你运行它时运行，也通过自动更新运行。
+- **自动更新** —— `scripts/autoupdate.py`，由 SessionStart 钩子、`scripts/backend/intel.py` 调度器和 MCP 服务器检查。到期时（上次成功运行 24 小时后，失败运行 6 小时后），它以本机已用的可选组重新运行安装脚本，再在 `scripts/smoke-test.sh` 与 Bash 都存在时运行该冒烟测试，在后台低优先级执行，上限 3 小时。它从不更新技能自身的代码。日志在 `intel_engine/MEMORY/autoupdate/`，状态在 `intel_engine/MEMORY/autoupdate.json`；`CTI_AUTOUPDATE=0` 关闭。
+
+**网络目的地——只针对你给出的目标**
+
+- **目标本身** —— 被调查的域名、URL 或 IP 的页面、DNS 记录和 TLS 证书。敌对目标只以被动方式或经你配置的代理获取。
+- **无需密钥的公开来源** —— 证书透明度（crt.sh）、RDAP/WHOIS（`.vn` 使用 ChongLuaDao 的 WHOIS 端点）、Internet Archive Wayback Machine、被动 DNS（CIRCL、HackerTarget）、AlienVault OTX、urlscan.io 搜索、CIRCL cve-search 与 NVD、Shodan InternetDB、GLEIF、Tranco、PGP 密钥服务器、公开区块链浏览器、公开容器镜像仓库，以及 `search_pivot` 查询的搜索引擎。
+- **需要密钥的供应商——仅当你把密钥加入 `.env`**。每家只收到你正在拓展的那个选择器。[`scripts/apikeys/registry.json`](scripts/apikeys/registry.json) 列出每个密钥解锁的内容。包括 ANY.RUN、Censys、Cert Spotter、ChongLuaDao、UK Companies House、DNSlytics、Filmot、FOFA、GrayHatWarfare、Hudson Rock、Hunter.how、Intelligence X、IPinfo、Netlas、OpenCorporates、OSINT Industries、CIRCL Passive DNS、PublicWWW、Quake、Quarry、SecurityTrails、SerpApi、Shodan、Spamhaus（HTTPS 黑名单与 Intelligence API）、Telegram（你自己的研究账号）、urlscan.io、Validin、VirusTotal、AbuseIPDB、Webamon、WhoisXML、WiGLE 和 ZoomEye。`--free-only`（或案件范围中的 `no_spend`）会关闭所有计费调用。
+- **更新来源——只经由安装脚本**（你运行的或自动更新运行的）：PyPI、npm、nodejs.org、go.dev 与 Go 模块代理、GitHub releases 以及 public-suffix 列表；每个下载的归档都会对照上游公布的校验和检查。
+- **受门控的外发动作** —— 在 ANY.RUN 或 Webamon 中引爆样本、在目标上创建账户（`engage_account`）、推送或发布到 MISP。每个工具在没有明确确认时都会拒绝，`actionguard.py` 还会再问一次。
+
+**它从不做的事**：没有遥测、没有分析统计，也不向作者发送任何内容。API 密钥从你的环境变量或被 gitignore 的 `.env` 读取，只发给所属的供应商。案件数据留在磁盘上：克隆中位于 `intel_engine/cases/`、`intel_engine/knowledge/` 和 `intel_engine/MEMORY/`，均被 gitignore；插件安装中位于数据根目录 `~/.config/cti-expert/`（或 `$CTI_DATA_HOME`），并从这些路径链接过去。
 
 <br>
 
@@ -1513,7 +1582,7 @@ CTI Expert 站在开源社区与免费公益数据提供方的肩膀上。在此
 |----------|---------------------------------------------|
 | **代理与运行时** | [Anthropic — Claude Code](https://claude.com/claude-code) · [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-python) · [OpenAI — Codex](https://developers.openai.com/codex) · [Astral — uv](https://docs.astral.sh/uv/) · [Python](https://www.python.org) · [Node.js](https://nodejs.org) · [Bun](https://bun.sh) · [Rust](https://www.rust-lang.org) · [Pydantic](https://docs.pydantic.dev) · [Rich](https://github.com/Textualize/rich) · [python-socks](https://github.com/romis2012/python-socks) · [ipify](https://www.ipify.org)（`/cti-proxy` 背后的出口 IP 检查） · local model backends [Ollama](https://ollama.com) · [vLLM](https://github.com/vllm-project/vllm) · [LM Studio](https://lmstudio.ai) · OpenAI 兼容服务商，如 [DeepSeek](https://www.deepseek.com) · [Moonshot AI](https://www.moonshot.cn) · `/cti` 同时注册进的代理：[OpenCode](https://opencode.ai) · [Gemini CLI](https://github.com/google-gemini/gemini-cli) · [Qwen Code](https://github.com/QwenLM/qwen-code) · [Cursor](https://cursor.com) · [GitHub Copilot CLI](https://github.com/features/copilot/cli) · [Windsurf](https://windsurf.com) · [Factory Droid](https://factory.ai) · omp · pi |
 | **浏览器与网页采集** | [Camofox — redf0x1](https://github.com/redf0x1/camofox-browser) · [Camoufox — daijro](https://github.com/daijro/camoufox) · [Requests](https://requests.readthedocs.io) · [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) · [cloudscraper](https://github.com/venomous/cloudscraper) · [Brotli](https://github.com/google/brotli) |
-| **用户名、人物与社交** | [Maigret](https://github.com/soxoj/maigret) · [Sherlock](https://github.com/sherlock-project/sherlock) · [Blackbird](https://github.com/antoniaci/blackbird) · [instaloader](https://github.com/instaloader/instaloader) · [Osintgram](https://github.com/Datalux/Osintgram) · [toutatis](https://github.com/megadose/toutatis) · [ShareTrace](https://github.com/7onez/sharetrace) · [Telethon](https://github.com/LonamiWebs/Telethon) · [opentele2 — DedInc](https://github.com/DedInc/opentele2) · [GHunt — mxrch](https://github.com/mxrch/GHunt) · [Telegram API](https://core.telegram.org/api) · [TGStat](https://tgstat.com) · [Telemetr.io](https://telemetr.io) · [Keybase](https://keybase.io) · [Gravatar](https://gravatar.com) · [Discord Lookup](https://discordlookup.com) · [FamilySearch](https://www.familysearch.org) · [FreeBMD](https://www.freebmd.org.uk) |
+| **用户名、人物与社交** | [Maigret](https://github.com/soxoj/maigret) · [Sherlock](https://github.com/sherlock-project/sherlock) · [Blackbird](https://github.com/antoniaci/blackbird) · [instaloader](https://github.com/instaloader/instaloader) · [Osintgram](https://github.com/Datalux/Osintgram) · [toutatis](https://github.com/megadose/toutatis) · [ShareTrace](https://github.com/7onez/sharetrace) · [Telethon](https://github.com/LonamiWebs/Telethon) · [opentele2 — DedInc](https://github.com/DedInc/opentele2) · [GHunt — mxrch](https://github.com/mxrch/GHunt) · [Telegram API](https://core.telegram.org/api) · [TGStat](https://tgstat.com) · [Telemetr.io](https://telemetr.io) · [Keybase](https://keybase.io) · [Gravatar](https://gravatar.com) · [Discord Lookup](https://discordlookup.com) · [FamilySearch](https://www.familysearch.org) · [FreeBMD](https://www.freebmd.org.uk) · [Filmot](https://filmot.com)（YouTube 字幕与频道历史） |
 | **邮箱与泄露数据** | [Holehe](https://github.com/megadose/holehe) · [h8mail](https://github.com/khast3x/h8mail) · [theHarvester](https://github.com/laramies/theHarvester) · [Have I Been Pwned](https://haveibeenpwned.com) · [Hudson Rock](https://www.hudsonrock.com) · [Intelligence X](https://intelx.io) · [OSINT Industries](https://www.osint.industries) · [LeakCheck](https://leakcheck.io) · [Lunar Domain Exposure](https://lunarcyber.com) · [keys.openpgp.org](https://keys.openpgp.org) · [Ubuntu keyserver](https://keyserver.ubuntu.com) · [Proton OpenPGP keyserver](https://proton.me) |
 | **域名、DNS、证书与基础设施** | [Subfinder](https://github.com/projectdiscovery/subfinder) · [Amass](https://github.com/owasp-amass/amass) · [assetfinder](https://github.com/tomnomnom/assetfinder) · [findomain](https://github.com/Findomain/Findomain) · [httpx](https://github.com/projectdiscovery/httpx) · [GAU](https://github.com/lc/gau) · [crt.sh](https://crt.sh) · [Shodan](https://www.shodan.io) (search · [InternetDB](https://internetdb.shodan.io) · [CTL](https://ctl.shodan.io)) · [Censys](https://censys.io) · [Netlas](https://netlas.io) · [Validin](https://validin.com) · [SecurityTrails](https://securitytrails.com) · [DNSlytics](https://dnslytics.com) · [ZETAlytics / ZoneCruncher](https://zetalytics.com) · [SSLMate CertSpotter](https://sslmate.com/certspotter/) · [crt.name](https://crt.name) · [agniops](https://app.agniops.in) · [CIRCL Passive DNS / Passive SSL](https://www.circl.lu/services/) · [WhoisXML API](https://whoisxmlapi.com) · [Whoxy](https://www.whoxy.com) · [whoisdomain](https://github.com/mboot-github/WhoisDomain) · [IPinfo](https://ipinfo.io) · [ipwho.is](https://ipwho.is) · [ViewDNS](https://viewdns.info) · [HackerTarget](https://hackertarget.com) · [Tranco](https://tranco-list.eu) · [Mozilla Public Suffix List](https://publicsuffix.org) · [CertKit](https://certkit.io) · [CertIndex](https://ctindex.io) · [IANA RDAP bootstrap](https://data.iana.org/rdap/) · [Hurricane Electric BGP Toolkit](https://bgp.he.net) · [ip-api](https://ip-api.com) · [JARM — Salesforce](https://github.com/salesforce/jarm) · [mmh3](https://github.com/hajimes/mmh3) · [BIND `dig` — ISC](https://www.isc.org/bind/) · [Sysinternals Whois](https://learn.microsoft.com/sysinternals/downloads/whois) · [psycopg](https://www.psycopg.org)（crt.sh PostgreSQL 备用通道） · [Cloudflare DNS over HTTPS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/)（用于邮件与 CNAME 检查的 1.1.1.1 解析器） |
 | **威胁情报与沙箱** | [ChongLuaDao](https://chongluadao.vn)（自有 feed、Shield 与 WHOIS） · [VirusTotal](https://www.virustotal.com) · [urlscan.io](https://urlscan.io) · [Webamon](https://webamon.com) · [ANY.RUN](https://any.run) · [GreyNoise](https://www.greynoise.io) · [AbuseIPDB](https://www.abuseipdb.com) · [AlienVault OTX](https://otx.alienvault.com) · [abuse.ch](https://abuse.ch) (URLhaus · ThreatFox · MalwareBazaar) · [CIRCL cve-search](https://www.circl.lu) · [NVD](https://nvd.nist.gov) · [ransomware.live](https://www.ransomware.live) · [MISP](https://www.misp-project.org) · [PublicWWW](https://publicwww.com) · [Spamhaus](https://www.spamhaus.org) |
