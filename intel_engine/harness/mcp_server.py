@@ -85,7 +85,25 @@ def _ensure_data_home() -> None:
         print(f"[mcp_server] WARNING: data root not checked ({e!r})", file=sys.stderr)
 
 
+def _autoupdate_check() -> None:
+    """Start the background update of the skill's tools/dependencies when one is due
+    (scripts/autoupdate.py) — the server is often the first thing a non-Claude agent starts."""
+    try:
+        import importlib.util
+        path = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                             "..", "..", "scripts", "autoupdate.py"))
+        spec = importlib.util.spec_from_file_location("cti_autoupdate", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        s = mod.check("mcp-server")
+        if s.get("action") == "started" or s.get("ok") is False:
+            print(f"[mcp_server] {mod.notice(s)}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001 — never block the server
+        print(f"[mcp_server] WARNING: auto-update not checked ({e!r})", file=sys.stderr)
+
+
 _ensure_data_home()
+_autoupdate_check()
 _install_research_egress()
 import audit  # noqa: E402  — the shared tool-call gate + ledger (front-end neutral)
 import tools as T  # noqa: E402  (imports claude_agent_sdk — needs the WebPivot venv)

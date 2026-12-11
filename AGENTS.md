@@ -125,6 +125,7 @@ uv run "$S/redact.py" REPORT.md -o REPORT.redacted.md --map REPORT.map.json     
 
 # Install (bootstraps uv, venv at ~/.claude/skills/.venv; OS-native binaries)
 bash scripts/install.sh [--all]                  # Windows: scripts/install.ps1 [-All]
+python3 scripts/autoupdate.py status|now          # automatic background re-install (daily; every entry point checks; CTI_AUTOUPDATE=0 opts out)
 ```
 
 There is no formatter, linter, or lockfile in the repo; `audit.sh` is the only gate.

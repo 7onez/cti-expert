@@ -205,6 +205,27 @@ libraries with `uv pip`, and install CLI tools with `uv tool` — falling back t
 After the bulk install, use the just-in-time table below for any single tool that
 turns out to be missing mid-investigation.
 
+### Automatic updates
+
+You do not have to re-run the installer by hand. `scripts/autoupdate.py` is checked by every
+entry point — the Claude Code SessionStart hook, the `scripts/backend/intel.py` dispatcher (the
+path Codex, omp and other agents take) and the MCP server. When the last run is older than
+`schedule.interval_hours` (24 by default, in `scripts/references/autoupdate.json`), or
+`retry_hours` (6) after a run that left something broken, it starts ONE background run and the
+caller carries on:
+
+1. re-runs this installer (`install.sh`, or `install.ps1` on Windows) with the opt-in groups the
+   machine already has (`--go` / `--telegram` / `--ghunt`, detected from what is installed), so
+   runtimes, Python requirements, uv/pipx/npm CLIs (Camofox at its pin), Go tools, release
+   binaries and the public-suffix list are brought up to date;
+2. runs `scripts/smoke-test.sh` (where present) to prove the skill still works.
+
+Runs are exclusive (a lock, abandoned after `max_run_hours`), low-priority, never prompt (a
+privilege prompt fails instead of hanging) and log to `<data root>/MEMORY/autoupdate/`. The next
+session start states the outcome and quotes every installer `✘` / smoke `FAIL` line with the log
+path. `python3 scripts/autoupdate.py status` shows the last run and when the next is due; `now`
+runs one in the foreground. Opt out with `CTI_AUTOUPDATE=0` (environment or the skill `.env`).
+
 ---
 
 ## 5. Per-tool install matrix (just-in-time)
