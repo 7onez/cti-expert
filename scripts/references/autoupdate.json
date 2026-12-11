@@ -1,0 +1,21 @@
+{
+  "_comment": "Automatic update of everything cti-expert needs to work — read by scripts/autoupdate.py (RULE 3). Every entry point CHECKS on each start (the SessionStart hook, the scripts/backend/intel.py dispatcher, the MCP server); when the last run is older than `interval_hours`, the platform installer (scripts/install.sh, or scripts/install.ps1 on Windows) is re-run in the BACKGROUND with the opt-in groups this machine already has, then the readiness smoke (scripts/smoke-test.sh, where present) confirms the skill still works. The installer is idempotent and upgrade-in-place: runtimes (uv, Python venv, Node LTS, Go), Python requirements, uv/pipx tools, npm CLIs (Camofox at its pin), Go tools, release binaries and the public-suffix list. Opt out with CTI_AUTOUPDATE=0 in the environment or the skill .env.",
+  "schedule": {
+    "_comment": "`interval_hours`: minimum age of the last COMPLETED run before another starts (0 = every check). `retry_hours`: a run that failed (installer failures or a red smoke test) is retried this soon instead. `max_run_hours`: the wall-clock cap of one whole run, enforced by the clock even when a step prints nothing; a step still running then is stopped together with every process it started, and only then is the lock released. A lock whose owner process is gone is reclaimed at once (on Windows, which has no liveness probe here, 30 minutes after this cap).",
+    "enabled": true,
+    "interval_hours": 24,
+    "retry_hours": 6,
+    "max_run_hours": 3
+  },
+  "opt_in_markers": {
+    "_comment": "How a run decides which opt-in installer groups this machine already uses, so an update never drops one: `go` when any of these binaries is on PATH or in the Go bin dir; `telegram` when the skill venv imports any of these modules; `ghunt` when any of these commands is on PATH. Groups never installed are not added.",
+    "go": ["phoneinfoga", "subfinder", "httpx", "katana", "gau", "gitleaks", "trufflehog", "amass"],
+    "telegram": ["telethon"],
+    "ghunt": ["ghunt"]
+  },
+  "logs": {
+    "_comment": "Each run writes one log under <data root>/MEMORY/autoupdate/; only the newest `keep` are kept. `failure_lines` caps how many installer ✘ / smoke FAIL lines the session notice quotes.",
+    "keep": 5,
+    "failure_lines": 8
+  }
+}

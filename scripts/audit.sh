@@ -11,6 +11,9 @@
 #   bash scripts/audit.sh          # exit 0 = clean, non-zero = a gap listed above
 set -uo pipefail
 root="$(git rev-parse --show-toplevel)"; cd "$root"
+# The gate runs entry points (dispatcher, MCP server) as tests: never let one start a real
+# background update of the machine's tools (scripts/autoupdate.py).
+export CTI_AUTOUPDATE=0
 fail=0
 note(){ printf '  %s\n' "$1"; }
 bad(){ printf '  FAIL: %s\n' "$1"; fail=1; }

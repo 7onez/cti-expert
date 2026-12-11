@@ -91,12 +91,28 @@ def ensure_data_home():
         return "", f"cti-expert data root: not checked ({type(e).__name__}: {e})."
 
 
+def autoupdate():
+    """Check (and, when due, start in the background) the update of the skill's tools and
+    dependencies — scripts/autoupdate.py. Returns (summary dict, one-line notice)."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "cti_autoupdate", os.path.join(ROOT, "scripts", "autoupdate.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        s = mod.check("session-start")
+        return s, mod.notice(s)
+    except Exception as e:  # noqa: BLE001
+        return {}, f"cti-expert auto-update: not checked ({type(e).__name__}: {e})."
+
+
 def main():
     n = tool_count()
     if n is None:
         return 0                      # not a cti-expert checkout, or no engine — say nothing
 
     home, home_notice = ensure_data_home()
+    upd, upd_notice = autoupdate()
     tier = backend_line()
     state = read_state()
     prev = state.get("tool_count")
@@ -107,6 +123,7 @@ def main():
                    "(linked from the skill folder), so plugin updates keep them.")
     if tier:
         ctx.append(tier)
+    ctx.append(upd_notice)
     ctx.append("Outbound actions (engage_account, anyrun_submit, harvest_authenticated, any "
                "--submit) are gated by hooks/actionguard.py and will prompt. Writes into tracked "
                "files are scanned for RULE 1 case data by hooks/leakguard.py before they land.")
@@ -123,6 +140,8 @@ def main():
             "old surface with no error.")
     if home_notice:
         notices.append(home_notice)
+    if upd.get("ok") is False or upd.get("action") in ("started", "error"):
+        notices.append(upd_notice)
     if notices:
         out["systemMessage"] = " ".join(notices)
 

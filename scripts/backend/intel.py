@@ -809,9 +809,28 @@ def _absolutize_paths(rest, keep=()):
     return out
 
 
+def _autoupdate_check():
+    """Start the background update of the skill's tools/dependencies when one is due
+    (scripts/autoupdate.py). Never blocks an op; one stderr line when a run starts or the last
+    run left something broken."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "cti_autoupdate", os.path.normpath(os.path.join(HERE, "..", "autoupdate.py")))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        s = mod.check("dispatcher")
+        if s.get("action") == "started" or s.get("ok") is False:
+            print(mod.notice(s), file=sys.stderr)
+    except Exception as e:  # noqa: BLE001 — degrade loudly, never block an op
+        print(f"WARNING: auto-update not checked ({e!r})", file=sys.stderr)
+
+
 def main(argv):
     import uuid
     _ensure_data_home()
+    if not (argv and argv[0] in ("--dry-run", "-n")):
+        _autoupdate_check()
     os.environ.setdefault("INTEL_RUN_ID", uuid.uuid4().hex)   # wp_wayback_guard: one breaker per run
     dry = False
     if argv and argv[0] in ("--dry-run", "-n"):

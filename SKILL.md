@@ -1205,7 +1205,7 @@ Screenshots, photos, scanned documents, and audio/video are **nodes, not dead en
 
 ## Tool Auto-Install Policy
 
-**Before running any CLI tool, detect the OS, check whether the tool exists, and if not, install it automatically and silently using the method correct for that OS.** This ensures zero-friction investigation on Windows, macOS, and Linux alike — the analyst never stalls on a missing dependency and never runs a Linux-only command on Windows.
+**Before running any CLI tool, detect the OS, check whether the tool exists, and if not, install it automatically and silently using the method correct for that OS.**
 
 > **Full cross-platform reference:** [`scripts/platform-setup.md`](scripts/platform-setup.md) — OS detection, `$PY`/shell conventions, package managers, the complete per-tool × per-OS install matrix, and known gotchas. Consult it whenever this summary is not enough. **Read §8 of [`scripts/platform-setup.md`](scripts/platform-setup.md#8-the-skills-install-procedure-step-by-step) before the first install of a session** — it holds the step-by-step procedure (platform detection, uv bootstrap, the auto-install protocol and the per-category install dispatch).
 
@@ -1213,7 +1213,7 @@ Screenshots, photos, scanned documents, and audio/video are **nodes, not dead en
 
 - **uv first (anything Python):** prefer uv — `uv tool install` for CLIs, `uv pip install` for libraries, `uv run` for scripts. It behaves identically on every OS, so reach for it before per-OS pip/pipx. Fall back to `<$PY> -m pip` / `pipx` only when uv cannot be installed.
 - **Detect before install (system binaries):** dispatch by the OS detected in Step 0 — never run `apt` on Windows or `winget` on Linux.
-- **Silent install:** do not ask permission — install and proceed. Tool installation is a normal part of the investigation workflow.
+- **Silent install + auto-update:** never ask — install and proceed. Every entry point checks `scripts/autoupdate.py`, which re-runs the installer in the background when due (daily) and smoke-tests; relay any breakage the session start reports.
 - **Go tools:** require Go installed. If `go` is missing, install it via the OS package manager (`winget install GoLang.Go` / `brew install go` / `sudo apt install -y golang`), or note the gap and fall back to the next tool in the cascade.
 - **Linux privileges:** system installs need `sudo` unless running as root.
 - **Windows specifics:** `winget` may prompt UAC; a freshly installed tool may not be on PATH until the shell is reopened (probe its install dir or restart the shell before declaring failure). The DOCX generator self-heals UTF-8 output and pandoc location — see `platform-setup.md` §6.
