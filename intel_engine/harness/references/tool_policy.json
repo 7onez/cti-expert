@@ -40,6 +40,7 @@
       "deep_profile",
       "case_enrich",
       "osint_industries",
+      "filmot",
       "appliance_scan"
     ]
   },

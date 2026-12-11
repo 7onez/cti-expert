@@ -1,0 +1,54 @@
+{
+  "_comment": "Filmot (filmot.com) — an index of YouTube subtitles/auto-captions (~1.7B transcripts), titles and metadata (~18B videos, unlisted ones included) and channel profiles WITH their history (previous names, handles, descriptions, countries, each with observation dates). Reference DATA for intel_engine/WebPivot/tools/wp_filmot.py (RULE 3). API v1 at apiv1.filmot.com, key in the `X-API-Key` header (FILMOT_API_KEY, created at filmot.com/api-keys). There is no keyless API, and the website sits behind a CAPTCHA/Cloudflare wall, so without a key the client returns the web search links for the analyst to open by hand. Every hit is a MENTION — a video that says or shows the selector — never an ownership link.",
+  "api": {
+    "_comment": "`timeout_seconds` bounds one request (exports that time out answer 504 and ask for a narrower query).",
+    "base_url": "https://apiv1.filmot.com/api/v1",
+    "timeout_seconds": 90
+  },
+  "endpoints": {
+    "_comment": "mode → {path, credits, scoped_credits?, heavy_credits?, heavy_columns?, page_size_param?, default_page_size?, max_page_size?}. Credits are the prices Filmot publishes for API v1 and are what the ledger records (provider `filmot`, a monthly allowance → cost class `quota`). `scoped_credits` applies when channelID lists 1–5 distinct valid UC ids and is not an exclusion (a leading `-`). `heavy_credits` applies when `columns` names any of `heavy_columns` (getchannels: previous profile values or video statistics; getvideos/getchannelvideos: any columns or lang).",
+    "entries": {
+      "subtitles": {"path": "/getsubtitlesearch", "credits": 5, "scoped_credits": 1,
+                    "page_size_param": "perPageCount", "default_page_size": 50, "max_page_size": 500},
+      "titles": {"path": "/getmetadatasearch", "credits": 3, "scoped_credits": 1,
+                 "page_size_param": "perPageCount", "default_page_size": 100, "max_page_size": 200},
+      "channel_lookup": {"path": "/getsearchchannels", "credits": 1},
+      "channel": {"path": "/getchannels", "credits": 1, "heavy_credits": 3,
+                  "heavy_columns": ["channelchanges", "videostats", "monthlystats", "languagestats", "distributionstats"],
+                  "default_columns": "description,biography,channelchanges"},
+      "channel_videos": {"path": "/getchannelvideos", "credits": 3,
+                         "page_size_param": "countPerChannel", "default_page_size": 20, "max_page_size": 200},
+      "videos": {"path": "/getvideos", "credits": 1, "heavy_credits": 2, "heavy_columns": ["*"]},
+      "discover": {"path": "/getadvancedchannelsearch", "credits": 1,
+                   "page_size_param": "perPageCount", "default_page_size": 50, "max_page_size": 300}
+    }
+  },
+  "status_reasons": {
+    "_comment": "HTTP status → what it means for the analyst. 402/429 are the VENDOR's own limit (the month's credits or its rate limit), never a local cap.",
+    "entries": {
+      "400": "Filmot rejected the request parameters",
+      "401": "Filmot rejected the key (FILMOT_API_KEY missing, wrong or revoked)",
+      "402": "the Filmot credit allowance for this billing period is used up",
+      "403": "the Filmot key is not allowed to use this endpoint or field",
+      "429": "Filmot rate limit — retry later",
+      "500": "Filmot server error",
+      "503": "Filmot temporarily unavailable",
+      "504": "Filmot export timed out — narrow the query (fewer rows, a channel, a date range)"
+    }
+  },
+  "web": {
+    "_comment": "Keyless path: links the analyst opens in a browser (filmot.com answers scripts with a CAPTCHA). {q} is the URL-encoded expression, {id} a video or UC channel id.",
+    "subtitles": "https://filmot.com/search/{q}/1?gridView=1",
+    "channel": "https://filmot.com/channel/{id}",
+    "video": "https://filmot.com/video/{id}"
+  },
+  "limits": {
+    "_comment": "`ingest_rows` caps the mention rows one search hands the case KB; `snippet_chars` caps the transcript context kept per row.",
+    "ingest_rows": 50,
+    "snippet_chars": 300
+  },
+  "caveat": {
+    "_comment": "The one-line warning every Filmot result carries (search() output and the tool description restate it).",
+    "text": "Filmot rows are MENTIONS: a video whose captions or title contain the selector. A promoter, a victim warning, a news report or a scam-awareness channel says the same words as the operator — never attribute a channel from a mention, and auto-captions mis-transcribe handles, numbers and domains."
+  }
+}

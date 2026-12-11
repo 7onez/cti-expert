@@ -413,7 +413,7 @@ for t in tests/test_collect_core.py tests/test_indicator_classification.py tests
          tests/test_wayback_exhaust.py tests/test_quarry_bridge.py tests/test_quarry_reuse.py \
          tests/test_extract_accuracy.py tests/test_idn_selectors.py tests/test_ct_client.py \
          tests/test_ct_reporting.py tests/test_cert_queries.py tests/test_register_agents.py \
-         tests/test_report_data_hygiene.py tests/test_crypto_reference.py tests/test_osint_industries.py \
+         tests/test_report_data_hygiene.py tests/test_crypto_reference.py tests/test_osint_industries.py tests/test_filmot.py tests/test_autoupdate.py \
          tests/test_grayhatwarfare.py tests/test_stix_conformance.py tests/test_card_map.py \
          tests/test_exposure_actor.py \
          tests/test_hunt_packages.py tests/test_hunt_rules_yamato.py \

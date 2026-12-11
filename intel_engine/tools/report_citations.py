@@ -86,6 +86,7 @@ PUBLIC_CLASS = [
     (_V("VirusTotal"), "multi-engine reputation service"),
     (_V("(?:Spamhaus|AbuseIPDB|OTX)"), "reputation feed"),
     (_V("HackerTarget"), "passive DNS"),
+    (_V("Filmot"), "video-transcript index"),
     (_V("CIRCL"), "passive DNS / certificate archive"),
     (_V("subfinder"), "subdomain enumeration"),
     (r"\bmaigret\b|\bsherlock\b", "username enumeration"),

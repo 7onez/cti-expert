@@ -249,6 +249,15 @@ def _opencorporates_configured():
 _GHW_ROUTE_MODE = {"ghw.git_code": "git_code", "ghw.git_committers": "git_committers",
                    "ghw.short_handle": "short_handle"}
 
+# Filmot YouTube transcript / title search route → wp_filmot mode.
+_FILMOT_ROUTE_MODE = {"filmot.subtitles": "subtitles", "filmot.titles": "titles"}
+
+
+def _filmot_configured():
+    import wp_filmot as WF
+    return WF.configured()
+
+
 # Single-credential / session-bound corpus routes → the collector's own configured() gate. Without
 # the key or session the runner only answers `skipped`, so propose() must not offer the route at all.
 _ROUTE_GATES = {
@@ -261,6 +270,7 @@ _ROUTE_GATES = {
     "telegram.phone": _telegram_ready,
     "google.account": _ghunt_ready,
     "corp.opencorporates": _opencorporates_configured,
+    **{r: _filmot_configured for r in _FILMOT_ROUTE_MODE},
 }
 
 
@@ -386,6 +396,10 @@ def query_for(route: str, type_: str, selector: str):
 
     if r in _IDENTITY_ROUTES:
         return _identity_query(r, t, sel, spec)
+
+    if r in _FILMOT_ROUTE_MODE:
+        import wp_filmot as WF
+        return WF.phrase_query(t, sel)
 
     return None
 
@@ -934,6 +948,20 @@ def _run_ghw(route, query, *, case="", free_only=False):
     return {"rows": rows, "total": res.get("results", len(rows))}
 
 
+def _run_filmot(route, query, *, case="", free_only=False):
+    """One Filmot search as a corpus route. With a case the response is kept in
+    cases/<case>/filmot/ (a repeat is answered from it); rows are mentions only."""
+    if free_only:
+        return {"skipped": f"{route} is metered; free_only"}
+    import wp_filmot as WF
+    res = WF.search(_FILMOT_ROUTE_MODE[route], query, case=_cdir(case))
+    if res.get("error"):
+        return {"error": str(res["error"])}
+    if res.get("skipped"):
+        return {"skipped": str(res["skipped"])}
+    return {"rows": WF.rows_for(res), "total": res.get("count")}
+
+
 def _cdir(case):
     c = str(case or "")
     if not c:
@@ -1311,6 +1339,8 @@ def run(route: str, query: str, *, case="", free_only: bool = False, hostile: bo
             return _run_binary(q, free_only=free_only)
         if r in _GHW_ROUTE_MODE:
             return _run_ghw(r, q, case=case, free_only=free_only)
+        if r in _FILMOT_ROUTE_MODE:
+            return _run_filmot(r, q, case=case, free_only=free_only)
         if r == "pgp.lookup":
             return _run_pgp(q)
         if r in ("corp.registry", "corp.opencorporates"):

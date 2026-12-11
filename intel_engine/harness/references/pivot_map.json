@@ -103,6 +103,26 @@
       "metered": true,
       "count_probe": "none"
     },
+    "filmot.subtitles": {
+      "_comment": "Filmot YouTube TRANSCRIPT search (wp_filmot mode subtitles): videos whose captions say the selector — a Telegram handle, wallet, domain (also as read aloud, 'example dot com'), phone, e-mail or a username-class string. METERED (5 credits; Filmot's monthly allowance) so every query is a proposal item; offered only when FILMOT_API_KEY is set. `admit_classes`: a `string` node qualifies only when it is a username, never a page title or tracker id. `domain_nodes`: the case's OWNER-rung domains (the seed apex included, collected or not) are offered too — a domain node otherwise only yields a `collect`. Rows are MENTIONS (facts, never edges): a promoter, a victim's warning or a news report says the same words as the operator.",
+      "types": ["telegram", "wallet", "domain", "phone", "email", "string"],
+      "metered": true,
+      "count_probe": "none",
+      "domain_nodes": true,
+      "mention_only": true,
+      "admit_classes": {"string": ["username", "telegram.username"]},
+      "round_cap": 10
+    },
+    "filmot.titles": {
+      "_comment": "Filmot YouTube TITLE/metadata search (wp_filmot mode titles), unlisted videos included: the same selectors in video titles. METERED (3 credits), key-gated, username-only for `string`, MENTIONS only — as filmot.subtitles.",
+      "types": ["telegram", "wallet", "domain", "phone", "email", "string"],
+      "metered": true,
+      "count_probe": "none",
+      "domain_nodes": true,
+      "mention_only": true,
+      "admit_classes": {"string": ["username", "telegram.username"]},
+      "round_cap": 10
+    },
     "webamon.corpus": {
       "types": ["string", "hash", "filename"],
       "metered": false,

@@ -4498,6 +4498,46 @@ async def osint_industries(args: dict[str, Any]) -> dict[str, Any]:
 
 
 @tool(
+    "filmot",
+    "Filmot — search INSIDE YouTube: ~1.7B transcripts (auto-captions too) and the titles/metadata "
+    "of ~18B videos, unlisted included, plus channel profiles WITH rename history. `mode`: "
+    "subtitles (who SAYS a handle/wallet/domain/phone on video; query is a Filmot expression — "
+    "\"exact phrase\", a | b, \"w1 w2\"~5, NEAR/N, -word), titles (the same in titles/metadata; "
+    "unlisted=true for unlisted only), channel_lookup (name/@handle → UC id), channel (UC ids → "
+    "profile + previous names/handles/descriptions/countries with dates), channel_videos (recent "
+    "uploads), videos (video ids → metadata; columns=subtitles for raw captions), discover "
+    "(notable channels by params description/topics/countries/size). METERED monthly credits "
+    "(subtitles 5, titles 3 — 1 each when `channel` lists 1-5 UC ids; channel 1, 3 with history; "
+    "lookup 1): held under free_only; pass `case` to keep the response and reuse it. Without "
+    "FILMOT_API_KEY it returns filmot.com links to open by hand. Rows are MENTIONS, never "
+    "attribution: a promoter, victim warning or news report says the same words as the operator, "
+    "and auto-captions mis-hear handles and numbers.",
+    {"mode": str},  # query, channel, lang, title, start_date, end_date, manual, unlisted, columns, limit, page, sort, order, params, case, refresh, free_only — tool_params.json
+    annotations=READONLY,
+)
+async def filmot(args: dict[str, Any]) -> dict[str, Any]:
+    cmd = [PY, os.path.join("WebPivot", "tools", "wp_filmot.py"),
+           str(args.get("mode") or "subtitles").replace("_", "-")]
+    if args.get("query"):
+        cmd.append(str(args["query"]))
+    for flag in ("channel", "lang", "title", "start_date", "end_date", "columns", "limit", "page",
+                 "case"):
+        if args.get(flag) not in (None, ""):
+            cmd += [f"--{flag.replace('_', '-')}", str(args[flag])]
+    if args.get("sort"):
+        cmd += ["--sort", str(args["sort"])]
+    if args.get("order"):
+        cmd += ["--order", str(args["order"])]
+    for k, v in (args.get("params") or {}).items():
+        cmd += ["--param", f"{k}={v}"]
+    for flag in ("manual", "unlisted", "refresh", "free_only"):
+        if _flag(args, flag):
+            cmd.append(f"--{flag.replace('_', '-')}")
+    r = _run(cmd, timeout=240)
+    return {"content": [{"type": "text", "text": r.stdout or r.stderr}], "is_error": r.returncode != 0}
+
+
+@tool(
     "cld",
     "ChongLuaDao Feeds + Shield for one selector, using the same key as the collector. "
     "`route` (the default) fires only the endpoints that match: a domain gets checkurl, "
@@ -4576,7 +4616,7 @@ COLLECT_SERVER = create_sdk_mcp_server(
                       subdomain_enum, github_harvest, github_osint, traffic_rank, sharelink_resolve,
                       meta_transparency,
                       cn_recon, vn_corp, sellers_lookup, cti, quarry, deep_profile, wifi_ssid, cld,
-                      kb_ingest, corpus_search, app_developer, osint_industries])
+                      kb_ingest, corpus_search, app_developer, osint_industries, filmot])
 ANALYZE_SERVER = create_sdk_mcp_server(
     "analyze", tools=[kb_cluster, kb_entity, kb_query_shared, risk_signals, supplier_map,
                       reverse_whois, cert_overlap, reference_check, reference_add, reference_mirrors,
@@ -4624,7 +4664,7 @@ COLLECT_TOOLS = ["mcp__collect__pivot_extract", "mcp__collect__doc_metadata",
                  "mcp__collect__wayback_exhaust",
                  "mcp__collect__kb_ingest", "mcp__collect__corpus_search",
                  "mcp__collect__app_developer", "mcp__collect__sellers_lookup",
-                 "mcp__collect__osint_industries"]
+                 "mcp__collect__osint_industries", "mcp__collect__filmot"]
 ANALYZE_TOOLS = ["mcp__analyze__kb_cluster", "mcp__analyze__kb_entity",
                  "mcp__analyze__kb_query_shared", "mcp__analyze__risk_signals",
                  "mcp__analyze__supplier_map",
