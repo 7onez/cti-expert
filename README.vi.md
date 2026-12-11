@@ -4,7 +4,7 @@
 
 ### Bộ công cụ Tình báo Mối đe dọa Mạng & Phân tích OSINT
 
-**Biến Claude thành một nhà phân tích tình báo lành nghề — 120+ lệnh, 59 kỹ thuật, không cần API key cho chức năng cốt lõi.**
+**Biến Claude thành một nhà phân tích tình báo lành nghề — 120+ lệnh, 60 kỹ thuật, không cần API key cho chức năng cốt lõi.**
 
 <br>
 
@@ -19,7 +19,7 @@
   <a href="https://github.com/7onez/cti-expert"><img src="https://img.shields.io/badge/version-2.12-0080ff?style=for-the-badge&logo=semver&logoColor=white" alt="Version 2.12"></a>&nbsp;
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-00c853?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="License: MIT"></a>&nbsp;
   <a href="#tham-chiếu-lệnh"><img src="https://img.shields.io/badge/commands-120+-ff6d00?style=for-the-badge&logo=windowsterminal&logoColor=white" alt="120+ Commands"></a>&nbsp;
-  <a href="#danh-mục-kỹ-thuật"><img src="https://img.shields.io/badge/techniques-59-aa00ff?style=for-the-badge&logo=hackthebox&logoColor=white" alt="59 Techniques"></a>&nbsp;
+  <a href="#danh-mục-kỹ-thuật"><img src="https://img.shields.io/badge/techniques-60-aa00ff?style=for-the-badge&logo=hackthebox&logoColor=white" alt="59 Techniques"></a>&nbsp;
   <a href="#cài-đặt"><img src="https://img.shields.io/badge/API_keys-none_for_core-00bfa5?style=for-the-badge&logo=shield&logoColor=white" alt="No API Keys for Core"></a>
 </p>
 
@@ -93,7 +93,7 @@
 
 ## CTI Expert là gì?
 
-Một **kỹ năng (skill) của Claude Code** biến Claude thành một nhà phân tích tình báo mối đe dọa mạng và tình báo nguồn mở lành nghề. Nó chạy thu thập tình báo có cấu trúc với **120+ lệnh** trải trên **59 kỹ thuật** — không cần API key cho chức năng cốt lõi. Để khai thác tối đa, hãy thêm API key **miễn phí *hoặc* trả phí** của riêng bạn vào tệp `.env` của skill — mỗi key được **tự động phát hiện** và mở khóa quyền truy cập cấp cao hơn (ví dụ Wigle, VirusTotal, URLScan.io, Shodan, Censys, SecurityTrails, WhoisXML).
+Một **kỹ năng (skill) của Claude Code** biến Claude thành một nhà phân tích tình báo mối đe dọa mạng và tình báo nguồn mở lành nghề. Nó chạy thu thập tình báo có cấu trúc với **120+ lệnh** trải trên **60 kỹ thuật** — không cần API key cho chức năng cốt lõi. Để khai thác tối đa, hãy thêm API key **miễn phí *hoặc* trả phí** của riêng bạn vào tệp `.env` của skill — mỗi key được **tự động phát hiện** và mở khóa quyền truy cập cấp cao hơn (ví dụ Wigle, VirusTotal, URLScan.io, Shodan, Censys, SecurityTrails, WhoisXML).
 
 > [!TIP]
 > **Không cần key theo mặc định, mạnh hơn khi có key của bạn.** Mọi kỹ thuật cốt lõi đều chạy được với zero API key. Thêm bất kỳ key miễn phí hay trả phí nào vào `.env` (hoặc chạy `/apikeys set <service> <KEY>`) và skill tự phát hiện, mở khóa các pivot cấp cao hơn: reverse favicon→host, passive DNS, tra cứu chứng chỉ, phát hiện tên miền anh em. Key thiếu hoặc sai không bao giờ làm hỏng một lượt chạy — nó chỉ hạ xuống thành một ghi chú. Hướng dẫn thiết lập: [handbook/api-keys.md](handbook/api-keys.md).
@@ -161,6 +161,9 @@ Trinh sát đa vector trên mọi loại mục tiêu — cá nhân, tên miền,
 | **REA 7.0.0** | Lớp phân tích tĩnh sâu cho tệp nhị phân chuyển phiên bản ghim từ 6.9.0 lên 7.0.0 | Cài `rea-agents@7.0.0` thủ công (Node ^22.23.4 / ^24.22.1 / ≥26.12.1; script cài đặt của npm có thể vẫn bị chặn, chỉ frida cần). REA 7.0.0 chỉ trả bản tóm tắt không có kết quả khi bản ghi vượt 32 KiB, nên các bước managed, Go và JavaScript truyền `--detail complete`, và `--no-retain` giữ bằng chứng mẫu ngoài bộ nhớ đệm của REA; phản hồi chỉ có tóm tắt là lỗi, không bao giờ là kết quả rỗng. Mẫu hỏng hoặc bị cắt (`failure_kind`) là lỗi, không phải "không áp dụng". Tệp bằng chứng đặt tên theo hash `subject.identity` mới của REA. Đường dẫn `package:` của Dart không còn bị hiểu nhầm là host backend |
 | **Bộ kết xuất ở bản mới nhất** | Camofox 2.5.0, Pele 1.13.0, Archify 3.3.4, Diagram Design được làm mới | **Camofox** 2.5.0 (gói npm `camofox-browser`, ghim trong `intel_engine/WebPivot/references/camofox.json`; đi ra qua proxy http / https có xác thực, proxy SOCKS bị từ chối chứ không đi thẳng). **Pele** 1.13.0 (ghim sha512; cụm có liên kết ra ngoài giờ theo hướng của cha, như Mermaid). **Archify** vendored lại ở v3.3.4 theo **Apache-2.0** (giữ NOTICE và giấy phép MIT trước đây; vẫn chặn tải logo từ xa; tắt footer phản hồi). **Diagram Design** được làm mới: màu nhấn mới, độ tương phản chữ 4,5:1, căn độ rộng chữ theo từng ký tự kể cả CJK |
 | **Một engine trình duyệt duy nhất — Camofox** | Mọi trình duyệt mà skill điều khiển nay là một engine, được cài mặc định | [Camofox](https://github.com/redf0x1/camofox-browser) — một máy chủ REST cục bộ bọc [Camoufox](https://github.com/daijro/camoufox), bản fork Firefox giả mạo fingerprint ngay trong engine C++ và vượt được thử thách managed của Cloudflare — đảm nhận mọi lượt `--render`, bước leo thang `--solve-cf` (trước hết là thời gian chờ thử thách dài hơn của Camofox, **FlareSolverr** làm phương án dự phòng), ảnh chụp màn hình làm bằng chứng, xác nhận cấp renderer, Engage và các phiên masothue / OpenCorporates. Trình cài đặt thêm nó mặc định từ npm (tắt bằng `NO_CAMOFOX=1`; cờ `--headless` đã bị bỏ); máy chủ loopback tự khởi động khi cần (`CAMOFOX_URL`, `CAMOFOX_API_KEY` cho máy chủ bạn tự chạy có khóa, `CAMOFOX_BIN`). Giữ nguyên fingerprint Firefox của Camoufox — không ghi đè User-Agent; các bước trình duyệt chỉ nhận proxy http và từ chối proxy SOCKS thay vì đi thẳng; hook clipboard của render_confirm được cài khi trang đã sẵn sàng (Camofox không có hook document-start). CLI cho analyst: `camofox` — xem [`techniques/camofox-browser.md`](techniques/camofox-browser.md) |
+| **`/filmot` — tìm kiếm bên trong YouTube** | Tìm những video có phụ đề *nói ra* một selector, và lịch sử đổi tên của một kênh | API v1 của [Filmot](https://filmot.com) sau một lệnh và một MCP tool (`filmot`), bảy chế độ: `subtitles` (video có bản ghi lời — kể cả phụ đề tự động — nói ra một handle, ví, tên miền — cả khi đọc thành lời, "example dot com" — số điện thoại hoặc e-mail), `titles` (tìm theo tiêu đề/metadata, **gồm cả video không công khai**), `channel-lookup`, `channel` (hồ sơ kèm tên, handle, mô tả và quốc gia trước đây, có ngày quan sát), `channel-videos`, `videos` (metadata hoặc phụ đề thô) và `discover`. Cần key (`FILMOT_API_KEY`, credit hằng tháng): mỗi lệnh gọi được tính theo giá công bố trong sổ credit, `--case` trả lời lần lặp lại từ `cases/<id>/filmot/` với 0 credit, `--free-only` không gửi gì. Vòng lặp `/cti` đề xuất `filmot.subtitles` / `filmot.titles` cho handle Telegram, ví, chính các tên miền của vụ việc, số điện thoại, e-mail và username qua bước phê duyệt mỗi vòng. Một kết quả là một **lần nhắc tới** — chỉ là fact trong KB, không bao giờ là cạnh (edge) hay tên kẻ vận hành |
+| **Tự động cập nhật** | cti-expert tự giữ công cụ và dependency của nó luôn mới, chạy nền | Mọi điểm vào — hook SessionStart của Claude Code, bộ điều phối `scripts/backend/intel.py` (Codex, omp và các agent khác) và MCP server — đều kiểm tra [`scripts/autoupdate.py`](scripts/autoupdate.py). Khi đến hạn (24 giờ sau lần chạy tốt gần nhất, 6 giờ sau lần thất bại) nó chạy lại trình cài đặt với các nhóm tùy chọn máy này đang dùng (`--go`, `--telegram`, `--ghunt`), rồi `scripts/smoke-test.sh` khi có script đó và Bash, ở mức ưu tiên CPU/IO thấp. Mỗi lúc chỉ một lần chạy; giới hạn 3 giờ dừng một bước bị treo cùng mọi tiến trình nó đã khởi động. Log nằm trong `intel_engine/MEMORY/autoupdate/`, trạng thái trong `intel_engine/MEMORY/autoupdate.json`; thông báo đầu phiên kế tiếp báo kết quả và trích các dòng lỗi. Các phiên bản được ghim (Camofox, REA, Pele) được đưa **đúng tới bản ghim**, không vượt qua, và mã của chính skill không bao giờ bị `git pull`. `python3 scripts/autoupdate.py status` / `now`; `CTI_AUTOUPDATE=0` để tắt (lịch trong `scripts/references/autoupdate.json`) |
+| **Danh sách chặn Spamhaus qua HTTPS** | IP hay tên miền này có đang bị liệt kê **ngay lúc này** không — nguồn Spamhaus chính của `/threat-check` và `/scam-check` | Spamhaus Web Query Service (`SPAMHAUS_QUERY_KEY`): IP được kiểm tra trên **ZEN** (SBL, CSS, XBL, DROP, PBL) và **AUTHBL**, tên miền trên **DBL** (host và tên miền đăng ký của nó) và **ZRD** (lần đầu thấy trong 24 giờ qua). Một liệt kê lạm dụng là một tín hiệu; một liệt kê DBL kiểu tên miền hợp pháp bị chiếm dụng được tính điểm kèm ghi chú rằng chủ sở hữu là nạn nhân; PBL và ZRD chỉ là ghi chú. Spamhaus Intelligence API vẫn là nguồn dự phòng cho lịch sử liệt kê và tag danh tiếng, và cả hai cộng lại không bao giờ quá **một** tín hiệu Spamhaus — một liệt kê dựng một phần từ dữ liệu abuse.ch không bao giờ đếm trùng một kết quả abuse.ch. Mã trả về nằm trong `scripts/osint/references/spamhaus_wqs.json`; key bị từ chối là `unavailable`, không bao giờ là "không bị liệt kê" |
 
 <details>
 <summary><b>Có gì mới trong v2.12</b></summary>
@@ -402,6 +405,37 @@ Trinh sát đa vector trên mọi loại mục tiêu — cá nhân, tên miền,
 
 > **Khuyến nghị:** Dùng **Claude Code CLI** — nó cho bạn trọn vẹn workflow terminal, phiên làm việc bền vững, và gọi skill trực tiếp. [Tải tại đây](https://docs.anthropic.com/en/docs/claude-code/overview) hoặc chạy `npm install -g @anthropic-ai/claude-code`.
 
+### Lựa chọn A &mdash; Cài như một plugin Claude Code
+
+Repository chính là marketplace plugin của nó (`.claude-plugin/marketplace.json`):
+
+```bash
+claude plugin marketplace add 7onez/cti-expert
+claude plugin install cti-expert@7onez
+# trong một phiên: /plugin marketplace add 7onez/cti-expert, rồi /plugin install cti-expert@7onez
+```
+
+Lệnh này cài skill, chín lệnh `/cti*`, các hook an toàn và MCP server `intel` thành một khối. `claude plugin marketplace update 7onez` nhận các bản phát hành mới. Dependency Python của engine không thuộc plugin, nên hãy chạy `bash scripts/install.sh` một lần từ một bản clone (Lựa chọn B bên dưới). Nó dựng `~/.claude/skills/.venv`, thứ MCP server của plugin sử dụng; sau đó việc cập nhật tự động lo phần còn lại. Xem [Công bố plugin](#công-bố-plugin--nó-chạy-gửi-và-tải-những-gì) để biết mọi thứ plugin chạy và liên hệ.
+
+**Dữ liệu của bạn được giữ qua các lần cập nhật plugin.** Claude Code cài mỗi phiên bản plugin vào thư mục riêng dưới `~/.claude/plugins/cache/` và dọn thư mục cũ sau khi cập nhật. Vì vậy CTI Expert giữ trạng thái trong một data root riêng, `~/.config/cti-expert/`, và để lại liên kết tại các đường dẫn quen thuộc bên trong thư mục plugin:
+- vụ việc: `intel_engine/cases/`
+- cơ sở tri thức: `intel_engine/knowledge/`
+- bộ nhớ và sổ sử dụng: `intel_engine/MEMORY/`
+- cache phản hồi: `intel_engine/cache/`
+- `osint-reports/`
+- API key: `.env`, kể cả key ghi bằng `/apikeys set`
+- pool proxy: `scripts/proxy/proxies.json`
+
+Hook khởi động phiên, MCP server và bộ điều phối CLI thiết lập việc này ở lần dùng đầu tiên. Chúng cũng chuyển vào mọi trạng thái mà một phiên bản plugin cũ để lại trong thư mục của nó:
+- Không gì bị ghi đè. Nếu cùng đường dẫn đã có trong data root, bản chuyển vào được giữ dưới `~/.config/cti-expert/_migration-conflicts/<version>/`.
+- Để đặt data root ở nơi khác, export `CTI_DATA_HOME=/path` trước khi khởi động `claude`. Giá trị trong `.env` không được đọc, vì chính `.env` nằm trong data root.
+- `python3 intel_engine/tools/data_home.py` hiển thị data root đang dùng.
+- `claude plugin uninstall` để nguyên data root.
+
+Một bản clone (Lựa chọn B) không bao giờ bị liên kết lại: kho dữ liệu của nó ở lại trong checkout và `git pull` không đụng tới chúng.
+
+### Lựa chọn B &mdash; Clone và chạy trình cài đặt (workflow đầy đủ)
+
 ### Tại sao nên dùng Claude Code CLI?
 
 Toàn bộ workflow của CTI Expert được tối ưu cho Claude Code CLI. CLI mang lại:
@@ -513,6 +547,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -All         # + Ev
 | `--telegram` | telethon, opentele2, qrcode[pil], python-socks[asyncio] vào venv (sau đó, trong terminal của bạn với một tài khoản nghiên cứu riêng: `python3 scripts/backend/intel.py telegram login --qr --profile desktop`; TELEGRAM_API_ID/HASH không bắt buộc với opentele2; trái điều khoản API của Telegram) | +10 MB |
 | `--ghunt` | GHunt dạng CLI cô lập (sau đó `ghunt login` với một tài khoản Google nghiên cứu) | +30 MB |
 | `--all` | Tất cả (tắt từng thành phần: `NO_CAMOFOX=1`, `NO_TELEGRAM=1`, `NO_GHUNT=1`) | ~2,9 GB |
+
+> **Các bản cập nhật thường kỳ chạy tự động.** Sau lần cài đầu tiên, mỗi ngày một lần (6 giờ sau một lần thất bại) phiên khởi động, bộ điều phối hoặc MCP server chạy lại trình cài đặt ở chế độ nền với các nhóm máy này đang dùng, rồi chạy smoke test khi có `scripts/smoke-test.sh` và Bash. Một lần chạy thất bại hoặc bị bỏ qua được báo ở lần khởi động phiên kế tiếp; hãy chạy trình cài đặt bằng tay để sửa lỗi được nêu. `python3 scripts/autoupdate.py status` cho biết lần chạy trước và kế tiếp, `python3 scripts/autoupdate.py now` chạy một lần ở tiền cảnh, và `CTI_AUTOUPDATE=0` để tắt.
 
 ---
 
@@ -710,7 +746,7 @@ Trước vụ việc thật đầu tiên, chạy các lệnh này một lần tr
 /cti-expert      # nạp skill trước — bốn lệnh dưới là lệnh quy ước
 /onboard         # hướng dẫn chạy lần đầu tương tác
 /capabilities    # lớp bằng chứng nào đang thiếu + đường miễn phí thay thế; báo REA lỗi thời/thiếu kèm lệnh npm + REA_BIN để sửa
-/backend         # xác nhận MCP có kiểu Tier-1 (108 công cụ) đang chạy, không phải Tier-3 stateless
+/backend         # xác nhận MCP có kiểu Tier-1 (109 công cụ) đang chạy, không phải Tier-3 stateless
 /apikeys status  # không key vẫn chạy; thêm key free/trả phí để mở khóa reverse pivot
 ```
 
@@ -754,7 +790,8 @@ Trước vụ việc thật đầu tiên, chạy các lệnh này một lần tr
 /email-deep user@domain.com         # Deep email investigation
 /subdomain example.com              # Certificate transparency + brute-force
 /github-osint github.com/org/repo   # GitHub profiles, repos, code, commits, forks
-/threat-check 185.1.1.1             # IP/domain/URL threat intelligence
+/filmot subtitles '"@handle"'       # Video YouTube có phụ đề nói ra nó (cần key)
+/threat-check 185.1.1.1             # IP/domain/URL threat intelligence (+ danh sách chặn Spamhaus khi có key)
 /scam-check suspicious-site.xyz     # Phishing/scam domain check
 /breach-deep user@domain.com        # Multi-source breach lookup
 ```
@@ -779,13 +816,13 @@ Trước vụ việc thật đầu tiên, chạy các lệnh này một lần tr
 
 ### 7 &mdash; Full pipeline & full harness (chế độ sâu nhất)
 
-`/cti` là lối vào hằng ngày. Với một **vụ việc có phiên bản, được lưu bền** chạy đến hội tụ và tương quan xuyên mọi vụ việc trước, hãy dùng lớp sâu. Chạy `/backend` trước — nó báo tầng (Tier-1 MCP kiểu `intel-harness` = 108 tool → Tier-2 CLI → Tier-3 phi trạng thái); trình cài đặt đi kèm đã cung cấp sẵn (`SELF`, trong repo, không cần thiết lập ngoài).
+`/cti` là lối vào hằng ngày. Với một **vụ việc có phiên bản, được lưu bền** chạy đến hội tụ và tương quan xuyên mọi vụ việc trước, hãy dùng lớp sâu. Chạy `/backend` trước — nó báo tầng (Tier-1 MCP kiểu `intel-harness` = 109 tool → Tier-2 CLI → Tier-3 phi trạng thái); trình cài đặt đi kèm đã cung cấp sẵn (`SELF`, trong repo, không cần thiết lập ngoài).
 
 > **`/case` vốn đã lưu bền một vụ việc có phiên bản — và bước lưu KHÔNG phát sinh thêm egress.** Khi `/backend` đang chạy (Tier 1/2), một lượt `/case` **tái sử dụng các pivot vừa thu thập** (nó **không** tải lại): ghi chúng vào `$SKILL_DIR/intel_engine/cases/<CASE-ID>/raw/` và chạy pipeline tất định ở chế độ tái sử dụng — `intel.py pipeline open <CASE-ID> <seeds> --no-collect` — bỏ qua bước tải trực tiếp và chạy toàn bộ chuỗi (ingest → recall → risk → clusters → `case_graph.json` → `assessment.md` theo ICD-203) trên dữ liệu thô đó. Vụ việc có phiên bản hoàn chỉnh nằm tại `$SKILL_DIR/intel_engine/cases/<CASE-ID>/` (**không phải CWD của bạn**) và được tương quan xuyên mọi vụ việc trước. **Nếu vụ việc chưa hội tụ** (`intel.py convergence <ID>` báo trạng thái ≠ `converged`, hoặc `/frontier` vẫn liệt kê lead còn mở) **và** posture đang chủ động, `/case` sẽ **tự động nâng cấp lên vòng đào sâu `/harness`** — ưu tiên không-key (dùng chính model của CLI), egress bị **chặn cứng** với hạ tầng thù địch (`audit.py` của harness từ chối thu thập ra ngoài khi `hostile=True`), dùng `--no-harness` để tắt. `/pipeline open` thuần (không có `--no-collect`) và `/cti-case` vẫn **thu thập** — chúng tải lại trực tiếp mọi seed — nên chỉ chạy tay hai lệnh này cho một vụ việc **mới** chưa từng thu thập, sau khi đã đặt posture egress (`/scope`, `/cti-proxy`, hoặc `--passive` cho hạ tầng thù địch). Tier 3 / không có seed host → `/case` âm thầm bỏ qua bước chuyển giao.
 
 ```bash
 /cti-expert                           # nạp skill trước (các lệnh bên dưới là lệnh quy ước)
-/backend                              # xác nhận lớp sâu đang chạy (Tier-1 = 108 MCP tool)
+/backend                              # xác nhận lớp sâu đang chạy (Tier-1 = 109 MCP tool)
 
 # A — pipeline TẤT ĐỊNH đầy đủ (không cần LLM key, tái lập được, lưu vào cases/<ID>/)
 printf "example.com\nsibling.com\n" > seeds.txt
@@ -862,6 +899,7 @@ nhưng biết chúng vẫn có ích.
 - Email — tài khoản, dữ liệu rò rỉ, hạ tầng
 - Tên người dùng — liệt kê 3000+ nền tảng
 - Dấu vết nhà phát triển GitHub — hồ sơ, tổ chức, repo, commit, fork
+- Tìm kiếm phụ đề, tiêu đề & lịch sử kênh YouTube (Filmot)
 - Thang khẳng định danh tính L1 chuỗi &rarr; L4 danh tính có tên; độ hiếm của handle giới hạn pivot username
 
 </td>
@@ -876,6 +914,7 @@ nhưng biết chúng vẫn có ích.
 - Giấy phép ICP &rarr; pháp nhân Trung Quốc + pivot tên miền anh em
 - Xác thực & quy thuộc IBAN/tài khoản ngân hàng
 - Quét thiết bị biên/VPN thụ động &rarr; khớp KEV + độ trễ vá
+- Danh sách chặn Spamhaus qua HTTPS — đang bị liệt kê trên ZEN, AUTHBL, DBL, ZRD
 - Bản đồ nhà cung cấp từ bằng chứng SPF/MX/NS/TXT/CNAME/chứng chỉ
 
 </td>
@@ -985,7 +1024,7 @@ Mọi cuộc điều tra đều đi qua bốn pha tự động:
 
 ### Sơ đồ quy trình
 
-**Luồng công cụ &amp; skill đầu-cuối** — một lệnh gọi `/cti` chạy recall, tiếp nhận (intake), tái sử dụng Quarry (tùy chọn), thu thập, vòng làm giàu đa kiểu (mặc định tự duyệt pivot tính phí; `--review` để duyệt theo từng vòng), đánh giá và bàn giao qua cả hai lớp: 9 lệnh đã đăng ký và 59 kỹ thuật ở Lớp 1, cùng 108 `@tool` của harness trên `intel_engine` được vendor (backend claude, codex, omp hoặc bất kỳ backend tương thích OpenAI nào):
+**Luồng công cụ &amp; skill đầu-cuối** — một lệnh gọi `/cti` chạy recall, tiếp nhận (intake), tái sử dụng Quarry (tùy chọn), thu thập, vòng làm giàu đa kiểu (mặc định tự duyệt pivot tính phí; `--review` để duyệt theo từng vòng), đánh giá và bàn giao qua cả hai lớp: 9 lệnh đã đăng ký và 60 kỹ thuật ở Lớp 1, cùng 109 `@tool` của harness trên `intel_engine` được vendor (backend claude, codex, omp hoặc bất kỳ backend tương thích OpenAI nào):
 
 <div align="center">
 <img src="assets/workflow-skills.svg" alt="Luồng công cụ và skill đầu-cuối của cti-expert — sơ đồ tuần tự qua cả hai lớp" width="900">
@@ -1036,8 +1075,9 @@ plantuml -tsvg -o assets workflow-case.puml workflow-apikeys.puml workflow-skill
 | `/email-deep [email]` | Tài khoản, dữ liệu rò rỉ, hạ tầng |
 | `/subdomain [domain]` | Log CT + liệt kê bị động |
 | `/github-osint [target]` | Hồ sơ người dùng/tổ chức/repo GitHub, mã nguồn, commit, fork |
+| `/filmot [mode] [query]` | Filmot — phụ đề/phụ đề tự động YouTube, tiêu đề (gồm video không công khai), tra cứu kênh và lịch sử đổi tên (cần key; chỉ là lần nhắc tới, không bao giờ quy kết) |
 | `/cld [target]` ⭐ | ChongLuaDao first-party cao cấp — xác minh URL/AI/IoC/breach/CVE; client chỉ kết nối tới CLD, CLD tải ở phía máy chủ (cần key) |
-| `/threat-check [target]` | Tình báo mối đe dọa cho IP/tên miền/URL/hash |
+| `/threat-check [target]` | Tình báo mối đe dọa cho IP/tên miền/URL/hash — nguồn không cần key, danh sách chặn Spamhaus (ZEN/AUTHBL/DBL/ZRD) khi có key, Spamhaus Intelligence API làm dự phòng |
 | `/breach-deep [email]` | Tra cứu dữ liệu rò rỉ đa nguồn |
 
 </details>
@@ -1207,7 +1247,7 @@ Truy cập kỹ thuật thô, tự gán trọng số bằng chứng, xử lý ph
 ## Danh mục kỹ thuật
 
 <details>
-<summary><b>59 kỹ thuật</b> — nhấn để mở toàn bộ danh mục</summary>
+<summary><b>60 kỹ thuật</b> — nhấn để mở toàn bộ danh mục</summary>
 <br>
 
 | Kỹ thuật | Phạm vi | Cần API key? |
@@ -1224,12 +1264,14 @@ Truy cập kỹ thuật thô, tự gán trọng số bằng chứng, xử lý ph
 | `username-osint.md` | Liệt kê 3000+ nền tảng | Không |
 | `phone-osint.md` | Tra cứu nhà mạng, VoIP, FreeCNAM, WhoCalld | Không |
 | `email-osint.md` | Điều tra email chuyên sâu, lịch sử rò rỉ | Không |
+| `people-records-global.md` | Hồ sơ dân sự, tòa án, cử tri và doanh nghiệp công khai theo khu vực để đối chứng một tuyên bố danh tính; nghiệp vụ tra sổ đăng ký (định niên bằng số hồ sơ, sổ đăng ký từ chối truy cập, kết quả âm tính); Việt Nam: bản án, cấu trúc số định danh, sổ thuế | Phần lớn không (một số sổ đăng ký cần tài khoản miễn phí hoặc thu phí theo bản ghi) |
 | `threat-intel.md` | GreyNoise, AbuseIPDB, OTX, VirusTotal, CIRCL CVE, NVD | Tùy chọn (key miễn phí VT/URLScan) |
 | `web-traffic-analysis.md` | Ước lượng qua SimilarWeb, Semrush | Không |
 | `domain-advanced.md` | Log CT, Amass, Subfinder, liệt kê bị động | Không |
 | `social-media-platforms.md` | Twitter/X, Discord, Strava, BlueSky, ShareTrace, Reddit, Instagram, TikTok, Telegram | Một phần (Discord cần token) |
 | `image-forensics-and-face-search.md` | FaceCheck.id, TinEye, FotoForensics, Forensically, picarta.ai, GeoSpy, Pic2Map | Không |
 | `blockchain-investigation.md` | Blockchair, Etherscan, WalletExplorer, OXT.me, Chainabuse, Breadcrumbs | Tùy chọn (Etherscan API cho truy vấn hàng loạt) |
+| `drainer-investigation.md` | Trang wallet-drainer — bề mặt trang Web3 → mẫu drainer nghi vấn → manh mối cấp kit, không bao giờ là tên kẻ vận hành | Không |
 | `fiat-payment-osint.md` | IBAN mod-97 + phân tách BBAN, BIC, VietQR/NAPAS BIN, BIN thẻ, pivot tái dùng tài khoản | Không |
 | `china-recon.md` | Giấy phép ICP, GSXT/信用中国/TianYanCha/QCC/Aiqicha, USCC, Quake/ZoomEye/FOFA, dork Baidu, biến thể CJK | Một phần (chỉ mục CN cần key miễn phí; site tổng hợp cần egress CN) |
 | `transport-tracking.md` | ADS-B Exchange, Flightradar24, Marine Traffic, VesselFinder, giải mã VIN | Không |
@@ -1370,9 +1412,10 @@ cti-expert/
 │   ├── iban_analyze.py · redact.py · stealer_log_parse.py · pivot_orchestrator.py
 │   ├── register.sh · register_agents.py   /cti for Claude Code · every other coding agent
 │   ├── install.sh · install.ps1      All-in-one cross-platform installer
+│   ├── autoupdate.py           Background re-install + smoke test when due (daily; CTI_AUTOUPDATE=0 off)
 │   └── audit.sh · leakcheck.sh · install-hooks.sh   Drift · leak · pre-commit gates
 │
-├── techniques/                 59 collection techniques (the OSINT tradecraft)
+├── techniques/                 60 collection techniques (the OSINT tradecraft)
 ├── handbook/                   Pivot artifacts, API keys, operator queries, analytic standards
 ├── engine/                     Case data-model design docs (schema, findings, pivot logic)
 ├── analysis/ · validation/     Pattern & exposure engines · QA + coverage matrices
@@ -1382,7 +1425,7 @@ cti-expert/
 │
 │  ── LAYER 2 · Deep pipeline — vendored, self-contained ──────────────
 └── intel_engine/               Collect → Correlate → Assess pipeline + knowledge base
-    ├── harness/                Pipeline brain — orchestrator.py · mcp_server.py · tools.py (108 @tool)
+    ├── harness/                Pipeline brain — orchestrator.py · mcp_server.py · tools.py (109 @tool)
     ├── tools/                  intel.py (deterministic pipeline) · house_report*.py · case_state · kb/ (KB + correlation)
     ├── WebPivot/               Canonical collector — pivot_extract · wp_* vendor clients · enrich_live
     ├── IntelGraph/             Publication-quality case-graph rendering (PNG/SVG)
@@ -1417,6 +1460,32 @@ cti-expert/
 <br>
 
 ---
+
+<br>
+
+## Công bố plugin — nó chạy, gửi và tải những gì
+
+Cài CTI Expert như một plugin (hoặc clone nó) mang lại cho Claude Code những thứ sau. Không gì ở đây chạy cho tới khi bạn gọi một lệnh, bắt đầu một phiên hoặc phê duyệt một lệnh gọi công cụ — trừ việc cập nhật tự động, được khởi động ở chế độ nền mỗi ngày một lần bởi lúc bắt đầu phiên, một lệnh hoặc MCP server (xem bên dưới; `CTI_AUTOUPDATE=0` để tắt).
+
+**Tiến trình cục bộ nó khởi động**
+
+- **Hook** (`hooks/hooks.json`, đều là `python3`):
+  - `leakguard.py` — trước `Write` / `Edit` / `NotebookEdit`, chặn một lần ghi sẽ đưa dữ liệu vụ việc (e-mail kẻ vận hành, tên miền vụ việc, ID vụ việc) vào một tệp được theo dõi.
+  - `actionguard.py` — trước `Bash` và các lệnh gọi MCP tool, hỏi xác nhận cho hành động ra ngoài (kích nổ trong sandbox, tạo tài khoản, xuất bản MISP).
+  - `sessionguard.py` — khi bắt đầu phiên, báo backend tier nào khả dụng, số MCP tool có thay đổi không, kết quả lần cập nhật tự động gần nhất, và khởi động một lần cập nhật khi đến hạn. Nó ghi `intel_engine/MEMORY/hook_state.json`.
+- **MCP server** `intel` — `intel_engine/harness/mcp-server`, một shim bash chạy `mcp_server.py` (stdio JSON-RPC) dưới venv của skill. Nó chỉ chạy cục bộ.
+- **Script** dưới `scripts/` và `intel_engine/` mà skill bảo Claude chạy (thu thập, cơ sở tri thức, kết xuất báo cáo). `scripts/install.sh` cài gói Python bằng uv và pip, trình duyệt Camofox từ npm, và có thể thêm các binary tùy chọn (pandoc, Graphviz, Node.js). Nó chạy khi bạn chạy nó, và qua việc cập nhật tự động.
+- **Cập nhật tự động** — `scripts/autoupdate.py`, được kiểm tra bởi hook SessionStart, bộ điều phối `scripts/backend/intel.py` và MCP server. Khi đến hạn (24 giờ sau lần chạy tốt gần nhất, 6 giờ sau lần thất bại) nó chạy lại trình cài đặt với các nhóm tùy chọn máy này đang dùng, rồi `scripts/smoke-test.sh` khi có script đó và Bash, ở chế độ nền với mức ưu tiên thấp, giới hạn 3 giờ. Nó không bao giờ cập nhật mã của chính skill. Log trong `intel_engine/MEMORY/autoupdate/`, trạng thái trong `intel_engine/MEMORY/autoupdate.json`; `CTI_AUTOUPDATE=0` để tắt.
+
+**Đích mạng — chỉ cho mục tiêu bạn đưa vào**
+
+- **Chính mục tiêu** — các trang, bản ghi DNS và chứng chỉ TLS của tên miền, URL hoặc IP đang điều tra. Một mục tiêu thù địch chỉ được tải theo cách thụ động hoặc qua proxy bạn đã cấu hình.
+- **Nguồn công khai không cần key** — certificate transparency (crt.sh), RDAP/WHOIS (endpoint WHOIS của ChongLuaDao cho `.vn`), Internet Archive Wayback Machine, passive DNS (CIRCL, HackerTarget), AlienVault OTX, tìm kiếm urlscan.io, CIRCL cve-search và NVD, Shodan InternetDB, GLEIF, Tranco, keyserver PGP, các blockchain explorer công khai, các container registry công khai, và các công cụ tìm kiếm mà `search_pivot` truy vấn.
+- **Nhà cung cấp cần key — chỉ khi bạn thêm key vào `.env`**. Mỗi bên chỉ nhận selector bạn đang pivot. [`scripts/apikeys/registry.json`](scripts/apikeys/registry.json) ánh xạ key với thứ chúng mở khóa. Gồm ANY.RUN, Censys, Cert Spotter, ChongLuaDao, UK Companies House, DNSlytics, Filmot, FOFA, GrayHatWarfare, Hudson Rock, Hunter.how, Intelligence X, IPinfo, Netlas, OpenCorporates, OSINT Industries, CIRCL Passive DNS, PublicWWW, Quake, Quarry, SecurityTrails, SerpApi, Shodan, Spamhaus (danh sách chặn qua HTTPS và Intelligence API), Telegram (tài khoản nghiên cứu của chính bạn), urlscan.io, Validin, VirusTotal, AbuseIPDB, Webamon, WhoisXML, WiGLE và ZoomEye. `--free-only` (hoặc `no_spend` trong phạm vi vụ việc) tắt mọi lệnh gọi tính phí.
+- **Nguồn cập nhật — chỉ qua trình cài đặt** (của bạn hoặc của việc cập nhật tự động): PyPI, npm, nodejs.org, go.dev và Go module proxy, GitHub releases và public-suffix list; mỗi archive tải về đều được kiểm tra với checksum upstream công bố.
+- **Hành động ra ngoài có cổng chặn** — kích nổ mẫu trong ANY.RUN hoặc Webamon, tạo tài khoản trên mục tiêu (`engage_account`), và đẩy hoặc xuất bản lên MISP. Mỗi công cụ từ chối nếu không có xác nhận rõ ràng, và `actionguard.py` hỏi lại lần nữa.
+
+**Những gì nó không bao giờ làm**: không telemetry, không analytics, và không gửi gì cho tác giả. API key được đọc từ môi trường của bạn hoặc `.env` bị gitignore và chỉ đi tới đúng nhà cung cấp của nó. Dữ liệu vụ việc ở lại trên đĩa: trong bản clone dưới `intel_engine/cases/`, `intel_engine/knowledge/` và `intel_engine/MEMORY/`, đều bị gitignore; trong bản cài plugin dưới data root `~/.config/cti-expert/` (hoặc `$CTI_DATA_HOME`), được liên kết từ các đường dẫn đó.
 
 <br>
 
@@ -1513,7 +1582,7 @@ CTI Expert đứng trên vai của cộng đồng mã nguồn mở và các nhà
 |----------|---------------------------------------------|
 | **Tác nhân & runtime** | [Anthropic — Claude Code](https://claude.com/claude-code) · [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-python) · [OpenAI — Codex](https://developers.openai.com/codex) · [Astral — uv](https://docs.astral.sh/uv/) · [Python](https://www.python.org) · [Node.js](https://nodejs.org) · [Bun](https://bun.sh) · [Rust](https://www.rust-lang.org) · [Pydantic](https://docs.pydantic.dev) · [Rich](https://github.com/Textualize/rich) · [python-socks](https://github.com/romis2012/python-socks) · [ipify](https://www.ipify.org) (kiểm tra IP egress phía sau `/cti-proxy`) · local model backends [Ollama](https://ollama.com) · [vLLM](https://github.com/vllm-project/vllm) · [LM Studio](https://lmstudio.ai) · các host tương thích OpenAI như [DeepSeek](https://www.deepseek.com) · [Moonshot AI](https://www.moonshot.cn) · các tác nhân mà `/cti` cũng đăng ký vào: [OpenCode](https://opencode.ai) · [Gemini CLI](https://github.com/google-gemini/gemini-cli) · [Qwen Code](https://github.com/QwenLM/qwen-code) · [Cursor](https://cursor.com) · [GitHub Copilot CLI](https://github.com/features/copilot/cli) · [Windsurf](https://windsurf.com) · [Factory Droid](https://factory.ai) · omp · pi |
 | **Trình duyệt & thu thập web** | [Camofox — redf0x1](https://github.com/redf0x1/camofox-browser) · [Camoufox — daijro](https://github.com/daijro/camoufox) · [Requests](https://requests.readthedocs.io) · [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) · [cloudscraper](https://github.com/venomous/cloudscraper) · [Brotli](https://github.com/google/brotli) |
-| **Tên người dùng, con người & mạng xã hội** | [Maigret](https://github.com/soxoj/maigret) · [Sherlock](https://github.com/sherlock-project/sherlock) · [Blackbird](https://github.com/antoniaci/blackbird) · [instaloader](https://github.com/instaloader/instaloader) · [Osintgram](https://github.com/Datalux/Osintgram) · [toutatis](https://github.com/megadose/toutatis) · [ShareTrace](https://github.com/7onez/sharetrace) · [Telethon](https://github.com/LonamiWebs/Telethon) · [opentele2 — DedInc](https://github.com/DedInc/opentele2) · [GHunt — mxrch](https://github.com/mxrch/GHunt) · [Telegram API](https://core.telegram.org/api) · [TGStat](https://tgstat.com) · [Telemetr.io](https://telemetr.io) · [Keybase](https://keybase.io) · [Gravatar](https://gravatar.com) · [Discord Lookup](https://discordlookup.com) · [FamilySearch](https://www.familysearch.org) · [FreeBMD](https://www.freebmd.org.uk) |
+| **Tên người dùng, con người & mạng xã hội** | [Maigret](https://github.com/soxoj/maigret) · [Sherlock](https://github.com/sherlock-project/sherlock) · [Blackbird](https://github.com/antoniaci/blackbird) · [instaloader](https://github.com/instaloader/instaloader) · [Osintgram](https://github.com/Datalux/Osintgram) · [toutatis](https://github.com/megadose/toutatis) · [ShareTrace](https://github.com/7onez/sharetrace) · [Telethon](https://github.com/LonamiWebs/Telethon) · [opentele2 — DedInc](https://github.com/DedInc/opentele2) · [GHunt — mxrch](https://github.com/mxrch/GHunt) · [Telegram API](https://core.telegram.org/api) · [TGStat](https://tgstat.com) · [Telemetr.io](https://telemetr.io) · [Keybase](https://keybase.io) · [Gravatar](https://gravatar.com) · [Discord Lookup](https://discordlookup.com) · [FamilySearch](https://www.familysearch.org) · [FreeBMD](https://www.freebmd.org.uk) · [Filmot](https://filmot.com) (phụ đề & lịch sử kênh YouTube) |
 | **Email & dữ liệu rò rỉ** | [Holehe](https://github.com/megadose/holehe) · [h8mail](https://github.com/khast3x/h8mail) · [theHarvester](https://github.com/laramies/theHarvester) · [Have I Been Pwned](https://haveibeenpwned.com) · [Hudson Rock](https://www.hudsonrock.com) · [Intelligence X](https://intelx.io) · [OSINT Industries](https://www.osint.industries) · [LeakCheck](https://leakcheck.io) · [Lunar Domain Exposure](https://lunarcyber.com) · [keys.openpgp.org](https://keys.openpgp.org) · [Ubuntu keyserver](https://keyserver.ubuntu.com) · [Proton OpenPGP keyserver](https://proton.me) |
 | **Tên miền, DNS, chứng chỉ & hạ tầng** | [Subfinder](https://github.com/projectdiscovery/subfinder) · [Amass](https://github.com/owasp-amass/amass) · [assetfinder](https://github.com/tomnomnom/assetfinder) · [findomain](https://github.com/Findomain/Findomain) · [httpx](https://github.com/projectdiscovery/httpx) · [GAU](https://github.com/lc/gau) · [crt.sh](https://crt.sh) · [Shodan](https://www.shodan.io) (search · [InternetDB](https://internetdb.shodan.io) · [CTL](https://ctl.shodan.io)) · [Censys](https://censys.io) · [Netlas](https://netlas.io) · [Validin](https://validin.com) · [SecurityTrails](https://securitytrails.com) · [DNSlytics](https://dnslytics.com) · [ZETAlytics / ZoneCruncher](https://zetalytics.com) · [SSLMate CertSpotter](https://sslmate.com/certspotter/) · [crt.name](https://crt.name) · [agniops](https://app.agniops.in) · [CIRCL Passive DNS / Passive SSL](https://www.circl.lu/services/) · [WhoisXML API](https://whoisxmlapi.com) · [Whoxy](https://www.whoxy.com) · [whoisdomain](https://github.com/mboot-github/WhoisDomain) · [IPinfo](https://ipinfo.io) · [ipwho.is](https://ipwho.is) · [ViewDNS](https://viewdns.info) · [HackerTarget](https://hackertarget.com) · [Tranco](https://tranco-list.eu) · [Mozilla Public Suffix List](https://publicsuffix.org) · [CertKit](https://certkit.io) · [CertIndex](https://ctindex.io) · [IANA RDAP bootstrap](https://data.iana.org/rdap/) · [Hurricane Electric BGP Toolkit](https://bgp.he.net) · [ip-api](https://ip-api.com) · [JARM — Salesforce](https://github.com/salesforce/jarm) · [mmh3](https://github.com/hajimes/mmh3) · [BIND `dig` — ISC](https://www.isc.org/bind/) · [Sysinternals Whois](https://learn.microsoft.com/sysinternals/downloads/whois) · [psycopg](https://www.psycopg.org) (dự phòng PostgreSQL của crt.sh) · [Cloudflare DNS over HTTPS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/) (resolver 1.1.1.1 cho kiểm tra mail và CNAME) |
 | **Tình báo mối đe dọa & sandbox** | [ChongLuaDao](https://chongluadao.vn) (feed first-party, Shield & WHOIS) · [VirusTotal](https://www.virustotal.com) · [urlscan.io](https://urlscan.io) · [Webamon](https://webamon.com) · [ANY.RUN](https://any.run) · [GreyNoise](https://www.greynoise.io) · [AbuseIPDB](https://www.abuseipdb.com) · [AlienVault OTX](https://otx.alienvault.com) · [abuse.ch](https://abuse.ch) (URLhaus · ThreatFox · MalwareBazaar) · [CIRCL cve-search](https://www.circl.lu) · [NVD](https://nvd.nist.gov) · [ransomware.live](https://www.ransomware.live) · [MISP](https://www.misp-project.org) · [PublicWWW](https://publicwww.com) · [Spamhaus](https://www.spamhaus.org) |

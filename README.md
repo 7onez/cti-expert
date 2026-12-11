@@ -4,7 +4,7 @@
 
 ### Cyber Threat Intelligence & OSINT Analysis Toolkit
 
-**Transform Claude into a trained intelligence analyst — 120+ commands, 59 techniques, zero API keys required for core functionality.**
+**Transform Claude into a trained intelligence analyst — 120+ commands, 60 techniques, zero API keys required for core functionality.**
 
 <br>
 
@@ -19,7 +19,7 @@
   <a href="https://github.com/7onez/cti-expert"><img src="https://img.shields.io/badge/version-2.12-0080ff?style=for-the-badge&logo=semver&logoColor=white" alt="Version 2.12"></a>&nbsp;
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-00c853?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="License: MIT"></a>&nbsp;
   <a href="#command-reference"><img src="https://img.shields.io/badge/commands-120+-ff6d00?style=for-the-badge&logo=windowsterminal&logoColor=white" alt="120+ Commands"></a>&nbsp;
-  <a href="#technique-catalog"><img src="https://img.shields.io/badge/techniques-59-aa00ff?style=for-the-badge&logo=hackthebox&logoColor=white" alt="59 Techniques"></a>&nbsp;
+  <a href="#technique-catalog"><img src="https://img.shields.io/badge/techniques-60-aa00ff?style=for-the-badge&logo=hackthebox&logoColor=white" alt="59 Techniques"></a>&nbsp;
   <a href="#installation"><img src="https://img.shields.io/badge/API_keys-none_for_core-00bfa5?style=for-the-badge&logo=shield&logoColor=white" alt="No API Keys for Core"></a>
 </p>
 
@@ -93,7 +93,7 @@
 
 ## What is CTI Expert?
 
-A **Claude Code skill** that transforms Claude into a trained cyber threat intelligence and open-source intelligence analyst. It runs structured intelligence collection using **120+ commands** across **59 techniques** — no API keys required for core functionality. To take full advantage, add your own **free *or* paid** API keys to the skill's `.env` — each is **auto-detected** and unlocks higher-tier access (e.g., Wigle, VirusTotal, URLScan.io, Shodan, Censys, SecurityTrails, WhoisXML).
+A **Claude Code skill** that transforms Claude into a trained cyber threat intelligence and open-source intelligence analyst. It runs structured intelligence collection using **120+ commands** across **60 techniques** — no API keys required for core functionality. To take full advantage, add your own **free *or* paid** API keys to the skill's `.env` — each is **auto-detected** and unlocks higher-tier access (e.g., Wigle, VirusTotal, URLScan.io, Shodan, Censys, SecurityTrails, WhoisXML).
 
 > [!TIP]
 > **Keyless by default, more powerful with your keys.** Every core technique runs with zero API keys. Add any free or paid keys to `.env` (or run `/apikeys set <service> <KEY>`) and the skill auto-detects them, unlocking higher-tier pivots: reverse favicon→host, passive DNS, certificate search, sibling-domain discovery. A missing or bad key never breaks a run — it just degrades to a note. Setup guide: [handbook/api-keys.md](handbook/api-keys.md).
@@ -163,6 +163,9 @@ Multi-vector reconnaissance on any target type — person, domain, organization,
 | **REA 7.0.0** | The deep-static binary layer moves its pin from 6.9.0 to 7.0.0 | `rea-agents@7.0.0` installed by hand (Node ^22.23.4 / ^24.22.1 / ≥26.12.1; npm install scripts may stay blocked, only frida needs them). REA 7.0.0 returns a summary without results once a record passes 32 KiB, so the managed, Go and JavaScript steps pass `--detail complete`, and `--no-retain` keeps sample evidence out of REA's cache; a summary reply is an error, never an empty result. Malformed or truncated samples (`failure_kind`) are errors, not "not applicable". Evidence files are named from REA's new `subject.identity` hash. Dart `package:` import paths are no longer misread as backend hosts |
 | **Renderers at latest** | Camofox 2.5.0, Pele 1.13.0, Archify 3.3.4, Diagram Design refreshed | **Camofox** 2.5.0 (npm `camofox-browser`, pinned in `intel_engine/WebPivot/references/camofox.json`; egress through plain-http proxies with credentials, a SOCKS proxy refused rather than sent direct). **Pele** 1.13.0 (sha512-pinned; a cluster linked outside itself now follows the parent direction, as Mermaid does). **Archify** re-vendored at v3.3.4 under **Apache-2.0** (NOTICE and the earlier MIT grant kept; remote brand capture still gated; feedback footer off). **Diagram Design** refreshed: new accent colours, 4.5:1 text contrast, per-character text-width fitting incl. CJK |
 | **One browser engine — Camofox** | Every browser the skill drives is now one engine, installed by default | [Camofox](https://github.com/redf0x1/camofox-browser) — a local REST server around [Camoufox](https://github.com/daijro/camoufox), a Firefox fork that spoofs its fingerprint inside the C++ engine and clears Cloudflare managed challenges — does every `--render`, the `--solve-cf` escalation (Camofox's longer challenge wait first, **FlareSolverr** as the fallback), evidence screenshots, renderer confirmation, Engage and the masothue / OpenCorporates sessions. The installers add it by default from npm (opt out `NO_CAMOFOX=1`; the `--headless` flag is gone); the loopback server starts on demand (`CAMOFOX_URL`, `CAMOFOX_API_KEY` for a server you run with a key, `CAMOFOX_BIN`). Camoufox's Firefox fingerprint is kept — no User-Agent override; browser steps take plain-http proxies only and refuse a SOCKS proxy rather than go direct; render_confirm's clipboard hook is installed once the page is ready (Camofox has no document-start hook). Analyst CLI: `camofox` — see [`techniques/camofox-browser.md`](techniques/camofox-browser.md) |
+| **`/filmot` — search inside YouTube** | Find the videos whose subtitles *say* a selector, and a channel's rename history | [Filmot](https://filmot.com) API v1 behind one command and one MCP tool (`filmot`), seven modes: `subtitles` (videos whose transcripts, auto-captions included, say a handle, wallet, domain — also as read aloud, "example dot com" — phone or e-mail), `titles` (title/metadata search, **unlisted** videos included), `channel-lookup`, `channel` (profile plus previous names, handles, descriptions and countries, with observation dates), `channel-videos`, `videos` (metadata or raw captions) and `discover`. Keyed (`FILMOT_API_KEY`, monthly credits): every call is charged at the published price in the credit ledger, `--case` answers a repeat from `cases/<id>/filmot/` for 0 credits, `--free-only` sends nothing. The `/cti` loop offers `filmot.subtitles` / `filmot.titles` for Telegram handles, wallets, the case's own domains, phones, e-mails and usernames through the per-round approval step. A hit is a **mention** — KB facts only, never an edge or an operator name |
+| **Automatic updates** | cti-expert keeps its own tools and dependencies current, in the background | Every entry point — the Claude Code SessionStart hook, the `scripts/backend/intel.py` dispatcher (Codex, omp and other agents) and the MCP server — checks [`scripts/autoupdate.py`](scripts/autoupdate.py). When a run is due (24 h after the last good one, 6 h after a failed one) it re-runs the installer with the opt-in groups this machine already uses (`--go`, `--telegram`, `--ghunt`) and then `scripts/smoke-test.sh` when that script and Bash are present, at low CPU/IO priority. One run at a time; a 3-hour cap stops a hung step and everything it started. Logs in `intel_engine/MEMORY/autoupdate/`, state in `intel_engine/MEMORY/autoupdate.json`; the next session's start notice reports the result and quotes any failed lines. Pinned versions (Camofox, REA, Pele) are brought **to their pin**, not past it, and the skill's own code is never `git pull`ed. `python3 scripts/autoupdate.py status` / `now`; `CTI_AUTOUPDATE=0` turns it off (schedule in `scripts/references/autoupdate.json`) |
+| **Spamhaus blocklists over HTTPS** | Is this IP or domain listed **right now** — the primary Spamhaus feed of `/threat-check` and `/scam-check` | The Spamhaus Web Query Service (`SPAMHAUS_QUERY_KEY`): an IP is checked on **ZEN** (SBL, CSS, XBL, DROP, PBL) and **AUTHBL**, a domain on **DBL** (the host and its registrable domain) and **ZRD** (first seen in the last 24 h). An abuse listing is one signal; a hijacked-legitimate DBL listing is scored with a note that the owner is a victim; PBL and ZRD are notes. The Spamhaus Intelligence API stays the fallback for listing history and reputation tags, and the two together are never more than **one** Spamhaus signal — a listing partly built from abuse.ch data never double-counts an abuse.ch hit. Return codes live in `scripts/osint/references/spamhaus_wqs.json`; a refused key is `unavailable`, never "not listed" |
 
 <details>
 <summary><b>What's New in v2.12</b></summary>
@@ -547,6 +550,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -All         # + Ev
 | `--ghunt` | GHunt as an isolated CLI (then `ghunt login` with a research Google account) | +30 MB |
 | `--all` | Everything (opt out per component: `NO_CAMOFOX=1`, `NO_TELEGRAM=1`, `NO_GHUNT=1`) | ~2.9 GB |
 
+> **Routine updates run automatically.** After the first install, once a day (6 h after a failed run) the session start, the dispatcher or the MCP server re-runs the installer in the background with the groups this machine already uses, then the smoke test when `scripts/smoke-test.sh` and Bash are present. A failed or skipped run is reported at the next session start; run the installer by hand to fix what it names. `python3 scripts/autoupdate.py status` shows the last and next run, `python3 scripts/autoupdate.py now` runs one in the foreground, and `CTI_AUTOUPDATE=0` turns it off.
+
 ---
 
 ### Step 3 &mdash; Register the commands with Claude Code and every other agent
@@ -743,7 +748,7 @@ Before your first real case, run these once in Claude Code so you're not silentl
 /cti-expert      # load the skill first — the four below are convention commands
 /onboard         # interactive first-run guide
 /capabilities    # which evidence classes are unavailable now + the free path that substitutes; flags a stale/missing REA with the npm + REA_BIN fix
-/backend         # confirm Tier-1 typed MCP (108 tools) is live, not Tier-3 stateless
+/backend         # confirm Tier-1 typed MCP (109 tools) is live, not Tier-3 stateless
 /apikeys status  # keyless works; add free/paid keys to unlock reverse pivots
 ```
 
@@ -787,7 +792,8 @@ Before your first real case, run these once in Claude Code so you're not silentl
 /email-deep user@domain.com         # Deep email investigation
 /subdomain example.com              # Certificate transparency + brute-force
 /github-osint github.com/org/repo   # GitHub profiles, repos, code, commits, forks
-/threat-check 185.1.1.1             # IP/domain/URL threat intelligence
+/filmot subtitles '"@handle"'       # YouTube videos whose subtitles say it (keyed)
+/threat-check 185.1.1.1             # IP/domain/URL threat intelligence (+ Spamhaus blocklists when keyed)
 /scam-check suspicious-site.xyz     # Phishing/scam domain check
 /breach-deep user@domain.com        # Multi-source breach lookup
 ```
@@ -812,13 +818,13 @@ Before your first real case, run these once in Claude Code so you're not silentl
 
 ### 7 &mdash; Full pipeline & full harness (deepest mode)
 
-`/cti` is the everyday entry. For a **persisted, versioned case** that runs to convergence and correlates across every prior case, use the deep layer. Run `/backend` first — it reports the tier (Tier-1 typed MCP `intel-harness` = 108 tools → Tier-2 CLI → Tier-3 stateless); the bundled installer already provisions it (`SELF`, in-repo, no external setup).
+`/cti` is the everyday entry. For a **persisted, versioned case** that runs to convergence and correlates across every prior case, use the deep layer. Run `/backend` first — it reports the tier (Tier-1 typed MCP `intel-harness` = 109 tools → Tier-2 CLI → Tier-3 stateless); the bundled installer already provisions it (`SELF`, in-repo, no external setup).
 
 > **`/case` already persists a versioned case — with NO extra egress on the persist step.** When `/backend` is live (Tier 1/2), a `/case` run **reuses the pivots it just collected** (it does **not** re-fetch): it writes them under `$SKILL_DIR/intel_engine/cases/<CASE-ID>/raw/` and runs the deterministic pipeline in reuse mode — `intel.py pipeline open <CASE-ID> <seeds> --no-collect` — which skips the live fetch and runs the whole chain (ingest → recall → risk → clusters → `case_graph.json` → ICD-203 `assessment.md`) over that raw. The complete versioned case lands at `$SKILL_DIR/intel_engine/cases/<CASE-ID>/` (**not your CWD**) and is correlated across every prior case. **If the case has not converged** (`intel.py convergence <ID>` reports status ≠ `converged`, or `/frontier` still lists open leads) **and** posture is active, `/case` then **auto-escalates to the `/harness` deepening loop** — keyless-first (it uses the CLI's own model), egress **hard-gated** on hostile infra (the harness `audit.py` denies outbound collection on `hostile=True`), `--no-harness` opts out. Plain `/pipeline open` (without `--no-collect`) and `/cti-case` still **collect** — they re-fetch every seed directly — so run those by hand only for a **fresh** case with no prior collection, after setting the egress posture (`/scope`, `/cti-proxy`, or `--passive` for hostile infra). Tier 3 / no host seeds → `/case` skips the handoff silently.
 
 ```bash
 /cti-expert                           # load the skill first (the commands below are convention commands)
-/backend                              # confirm the deep layer is live (Tier-1 = 108 MCP tools)
+/backend                              # confirm the deep layer is live (Tier-1 = 109 MCP tools)
 
 # A — full DETERMINISTIC pipeline (no LLM key, reproducible, persisted to cases/<ID>/)
 printf "example.com\nsibling.com\n" > seeds.txt
@@ -895,6 +901,7 @@ but knowing them helps.
 - Email — accounts, breaches, infrastructure
 - Username — 3000+ platform enumeration
 - GitHub developer footprint — profiles, orgs, repos, commits, forks
+- YouTube subtitle, title & channel-history search (Filmot)
 - Identity claim ladder L1 string &rarr; L4 named identity; handle rarity caps username pivots
 
 </td>
@@ -909,6 +916,7 @@ but knowing them helps.
 - ICP filing &rarr; PRC entity + sibling-domain pivot
 - IBAN/bank-account validation & attribution
 - Passive edge/VPN appliance scan &rarr; KEV matches + patch lag
+- Spamhaus blocklists via HTTPS — listed now on ZEN, AUTHBL, DBL, ZRD
 - Supplier map from SPF/MX/NS/TXT/CNAME/cert evidence
 
 </td>
@@ -1018,7 +1026,7 @@ Every investigation follows four automated phases:
 
 ### Workflow diagrams
 
-**End-to-end tool &amp; skill flow** — one `/cti` call runs recall, intake, an optional Quarry reuse, collection, the cross-type enrich loop (paid pivots auto-approved by default; `--review` for per-round approval), assessment and delivery across both layers: 9 registered commands and 59 techniques in Layer 1, and 108 harness `@tool`s over the vendored `intel_engine` (claude, codex, omp or any OpenAI-compatible backend):
+**End-to-end tool &amp; skill flow** — one `/cti` call runs recall, intake, an optional Quarry reuse, collection, the cross-type enrich loop (paid pivots auto-approved by default; `--review` for per-round approval), assessment and delivery across both layers: 9 registered commands and 60 techniques in Layer 1, and 109 harness `@tool`s over the vendored `intel_engine` (claude, codex, omp or any OpenAI-compatible backend):
 
 <div align="center">
 <img src="assets/workflow-skills.svg" alt="cti-expert end-to-end tool and skill flow — sequence diagram across both layers" width="900">
@@ -1069,8 +1077,9 @@ plantuml -tsvg -o assets workflow-case.puml workflow-apikeys.puml workflow-skill
 | `/email-deep [email]` | Accounts, breaches, infrastructure |
 | `/subdomain [domain]` | CT logs + passive enumeration |
 | `/github-osint [target]` | GitHub user/org/repo profiles, code, commits, forks |
+| `/filmot [mode] [query]` | Filmot — YouTube subtitles/auto-captions, titles (unlisted included), channel lookup and rename history (needs key; mentions only, never attribution) |
 | `/cld [target]` ⭐ | ChongLuaDao first-party premium — URL/AI/IoC/breach/CVE verdicts; client talks only to CLD, CLD fetches server-side (needs key) |
-| `/threat-check [target]` | IP/domain/URL/hash threat intelligence |
+| `/threat-check [target]` | IP/domain/URL/hash threat intelligence — keyless feeds, Spamhaus blocklists (ZEN/AUTHBL/DBL/ZRD) when keyed, Spamhaus Intelligence API as the fallback |
 | `/breach-deep [email]` | Multi-source breach lookup |
 
 </details>
@@ -1240,7 +1249,7 @@ Raw technique access, custom evidence weighting, CONTESTED finding resolution, d
 ## Technique Catalog
 
 <details>
-<summary><b>59 techniques</b> — click to expand full catalog</summary>
+<summary><b>60 techniques</b> — click to expand full catalog</summary>
 <br>
 
 | Technique | Coverage | API Key Required? |
@@ -1257,12 +1266,14 @@ Raw technique access, custom evidence weighting, CONTESTED finding resolution, d
 | `username-osint.md` | 3000+ platform enumeration | No |
 | `phone-osint.md` | Carrier lookup, VoIP, FreeCNAM, WhoCalld | No |
 | `email-osint.md` | Deep email investigation, breach history | No |
+| `people-records-global.md` | Public civil, court, electoral and corporate records by region to corroborate one identity claim; registry craft (file-number dating, refused registers, negative checks); Vietnam judgments, ID structure, tax register | Mostly no (some registers need a free account or charge per record) |
 | `threat-intel.md` | GreyNoise, AbuseIPDB, OTX, VirusTotal, CIRCL CVE, NVD | Optional (VT/URLScan free keys) |
 | `web-traffic-analysis.md` | SimilarWeb, Semrush estimation | No |
 | `domain-advanced.md` | CT logs, Amass, Subfinder, passive enum | No |
 | `social-media-platforms.md` | Twitter/X, Discord, Strava, BlueSky, ShareTrace, Reddit, Instagram, TikTok, Telegram | Partial (Discord needs token) |
 | `image-forensics-and-face-search.md` | FaceCheck.id, TinEye, FotoForensics, Forensically, picarta.ai, GeoSpy, Pic2Map | No |
 | `blockchain-investigation.md` | Blockchair, Etherscan, WalletExplorer, OXT.me, Chainabuse, Breadcrumbs | Optional (Etherscan API for bulk) |
+| `drainer-investigation.md` | Wallet-drainer pages — Web3 page surface → suspected drainer pattern → kit-rung leads, never an operator name | No |
 | `fiat-payment-osint.md` | IBAN mod-97 + BBAN decomposition, BIC, VietQR/NAPAS BIN, card BIN, account-reuse pivot | No |
 | `china-recon.md` | ICP filings, GSXT/信用中国/TianYanCha/QCC/Aiqicha, USCC, Quake/ZoomEye/FOFA, Baidu dorking, CJK variants | Partial (CN indexes need free keys; aggregators need CN egress) |
 | `transport-tracking.md` | ADS-B Exchange, Flightradar24, Marine Traffic, VesselFinder, VIN decode | No |
@@ -1403,9 +1414,10 @@ cti-expert/
 │   ├── iban_analyze.py · redact.py · stealer_log_parse.py · pivot_orchestrator.py
 │   ├── register.sh · register_agents.py   /cti for Claude Code · every other coding agent
 │   ├── install.sh · install.ps1      All-in-one cross-platform installer
+│   ├── autoupdate.py           Background re-install + smoke test when due (daily; CTI_AUTOUPDATE=0 off)
 │   └── audit.sh · leakcheck.sh · install-hooks.sh   Drift · leak · pre-commit gates
 │
-├── techniques/                 59 collection techniques (the OSINT tradecraft)
+├── techniques/                 60 collection techniques (the OSINT tradecraft)
 ├── handbook/                   Pivot artifacts, API keys, operator queries, analytic standards
 ├── engine/                     Case data-model design docs (schema, findings, pivot logic)
 ├── analysis/ · validation/     Pattern & exposure engines · QA + coverage matrices
@@ -1415,7 +1427,7 @@ cti-expert/
 │
 │  ── LAYER 2 · Deep pipeline — vendored, self-contained ──────────────
 └── intel_engine/               Collect → Correlate → Assess pipeline + knowledge base
-    ├── harness/                Pipeline brain — orchestrator.py · mcp_server.py · tools.py (108 @tool)
+    ├── harness/                Pipeline brain — orchestrator.py · mcp_server.py · tools.py (109 @tool)
     ├── tools/                  intel.py (deterministic pipeline) · house_report*.py · case_state · kb/ (KB + correlation)
     ├── WebPivot/               Canonical collector — pivot_extract · wp_* vendor clients · enrich_live
     ├── IntelGraph/             Publication-quality case-graph rendering (PNG/SVG)
@@ -1455,22 +1467,24 @@ cti-expert/
 
 ## Plugin disclosure — what it runs, sends and fetches
 
-Installing CTI Expert as a plugin (or cloning it) gives Claude Code the following. Nothing here runs until you invoke a command, start a session, or approve a tool call.
+Installing CTI Expert as a plugin (or cloning it) gives Claude Code the following. Nothing here runs until you invoke a command, start a session, or approve a tool call — except the automatic update, which a session start, a command or the MCP server starts in the background once a day (see below; `CTI_AUTOUPDATE=0` turns it off).
 
 **Local processes it starts**
 
 - **Hooks** (`hooks/hooks.json`, all `python3`):
   - `leakguard.py` — before `Write` / `Edit` / `NotebookEdit`, blocks a write that would put case data (operator e-mails, case domains, case IDs) into a tracked file.
   - `actionguard.py` — before `Bash` and MCP tool calls, asks for confirmation on outbound actions (sandbox detonation, account creation, MISP publishing).
-  - `sessionguard.py` — at session start, reports which backend tier is available and whether the MCP tool count changed. It writes only `intel_engine/MEMORY/hook_state.json`.
+  - `sessionguard.py` — at session start, reports which backend tier is available, whether the MCP tool count changed, and the result of the last automatic update, and starts an update when one is due. It writes `intel_engine/MEMORY/hook_state.json`.
 - **MCP server** `intel` — `intel_engine/harness/mcp-server`, a bash shim that runs `mcp_server.py` (stdio JSON-RPC) under the skill venv. It only runs locally.
-- **Scripts** under `scripts/` and `intel_engine/` that the skill tells Claude to run (collection, knowledge base, report rendering). `scripts/install.sh` installs Python packages with uv and pip, the Camofox browser from npm, and can add optional binaries (pandoc, Graphviz, Node.js). It runs only when you run it.
+- **Scripts** under `scripts/` and `intel_engine/` that the skill tells Claude to run (collection, knowledge base, report rendering). `scripts/install.sh` installs Python packages with uv and pip, the Camofox browser from npm, and can add optional binaries (pandoc, Graphviz, Node.js). It runs when you run it, and through the automatic update.
+- **Automatic update** — `scripts/autoupdate.py`, checked by the SessionStart hook, the `scripts/backend/intel.py` dispatcher and the MCP server. When due (24 h after the last good run, 6 h after a failed one) it re-runs the installer with the opt-in groups this machine already uses, then `scripts/smoke-test.sh` when that script and Bash are present, in the background at low priority, capped at 3 hours. It never updates the skill's own code. Logs in `intel_engine/MEMORY/autoupdate/`, state in `intel_engine/MEMORY/autoupdate.json`; `CTI_AUTOUPDATE=0` turns it off.
 
 **Network destinations — only for a target you give it**
 
 - **The target itself** — the pages, DNS records and TLS certificates of the domain, URL or IP under investigation. A hostile target is fetched only passively or through your configured proxy.
 - **Keyless public sources** — certificate transparency (crt.sh), RDAP/WHOIS (the ChongLuaDao WHOIS endpoint for `.vn`), the Internet Archive Wayback Machine, passive DNS (CIRCL, HackerTarget), AlienVault OTX, urlscan.io search, CIRCL cve-search and NVD, Shodan InternetDB, GLEIF, Tranco, PGP keyservers, public blockchain explorers, public container registries, and the search engines queried by `search_pivot`.
-- **Keyed vendors — only when you add their key to `.env`**. Each receives only the selector you are pivoting on. [`scripts/apikeys/registry.json`](scripts/apikeys/registry.json) maps keys to what they unlock. They include ANY.RUN, Censys, Cert Spotter, ChongLuaDao, UK Companies House, DNSlytics, FOFA, GrayHatWarfare, Hudson Rock, Hunter.how, Intelligence X, IPinfo, Netlas, OpenCorporates, OSINT Industries, CIRCL Passive DNS, PublicWWW, Quake, Quarry, SecurityTrails, SerpApi, Shodan, Spamhaus, Telegram (your own research account), urlscan.io, Validin, VirusTotal, AbuseIPDB, Webamon, WhoisXML, WiGLE and ZoomEye. `--free-only` (or `no_spend` in a case scope) turns off every metered call.
+- **Keyed vendors — only when you add their key to `.env`**. Each receives only the selector you are pivoting on. [`scripts/apikeys/registry.json`](scripts/apikeys/registry.json) maps keys to what they unlock. They include ANY.RUN, Censys, Cert Spotter, ChongLuaDao, UK Companies House, DNSlytics, Filmot, FOFA, GrayHatWarfare, Hudson Rock, Hunter.how, Intelligence X, IPinfo, Netlas, OpenCorporates, OSINT Industries, CIRCL Passive DNS, PublicWWW, Quake, Quarry, SecurityTrails, SerpApi, Shodan, Spamhaus (blocklists via HTTPS and the Intelligence API), Telegram (your own research account), urlscan.io, Validin, VirusTotal, AbuseIPDB, Webamon, WhoisXML, WiGLE and ZoomEye. `--free-only` (or `no_spend` in a case scope) turns off every metered call.
+- **Update sources — only through the installer** (yours or the automatic update): PyPI, npm, nodejs.org, go.dev and the Go module proxy, GitHub releases and the public-suffix list; each downloaded archive is checked against its upstream checksum.
 - **Gated outbound actions** — detonating a sample in ANY.RUN or Webamon, creating an account on a target (`engage_account`), and pushing or publishing to MISP. Each tool refuses without explicit confirmation, and `actionguard.py` asks again.
 
 **What it never does**: no telemetry and no analytics, and nothing is sent to the author. API keys are read from your environment or the gitignored `.env` and go only to the vendor they belong to. Case data stays on disk: in a clone under `intel_engine/cases/`, `intel_engine/knowledge/` and `intel_engine/MEMORY/`, all gitignored; in a plugin install under the data root `~/.config/cti-expert/` (or `$CTI_DATA_HOME`), linked from those paths.
@@ -1570,7 +1584,7 @@ CTI Expert stands on the shoulders of the open-source community and free, public
 |----------|---------------------------------------------|
 | **Agents & runtime** | [Anthropic — Claude Code](https://claude.com/claude-code) · [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-python) · [OpenAI — Codex](https://developers.openai.com/codex) · [Astral — uv](https://docs.astral.sh/uv/) · [Python](https://www.python.org) · [Node.js](https://nodejs.org) · [Bun](https://bun.sh) · [Rust](https://www.rust-lang.org) · [Pydantic](https://docs.pydantic.dev) · [Rich](https://github.com/Textualize/rich) · [python-socks](https://github.com/romis2012/python-socks) · [ipify](https://www.ipify.org) (egress-IP check behind `/cti-proxy`) · local model backends [Ollama](https://ollama.com) · [vLLM](https://github.com/vllm-project/vllm) · [LM Studio](https://lmstudio.ai) · OpenAI-compatible hosts such as [DeepSeek](https://www.deepseek.com) · [Moonshot AI](https://www.moonshot.cn) · agents `/cti` also registers into: [OpenCode](https://opencode.ai) · [Gemini CLI](https://github.com/google-gemini/gemini-cli) · [Qwen Code](https://github.com/QwenLM/qwen-code) · [Cursor](https://cursor.com) · [GitHub Copilot CLI](https://github.com/features/copilot/cli) · [Windsurf](https://windsurf.com) · [Factory Droid](https://factory.ai) · omp · pi |
 | **Browser & web collection** | [Camofox — redf0x1](https://github.com/redf0x1/camofox-browser) · [Camoufox — daijro](https://github.com/daijro/camoufox) · [Requests](https://requests.readthedocs.io) · [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) · [cloudscraper](https://github.com/venomous/cloudscraper) · [Brotli](https://github.com/google/brotli) |
-| **Username, people & social** | [Maigret](https://github.com/soxoj/maigret) · [Sherlock](https://github.com/sherlock-project/sherlock) · [Blackbird](https://github.com/antoniaci/blackbird) · [instaloader](https://github.com/instaloader/instaloader) · [Osintgram](https://github.com/Datalux/Osintgram) · [toutatis](https://github.com/megadose/toutatis) · [ShareTrace](https://github.com/7onez/sharetrace) · [Telethon](https://github.com/LonamiWebs/Telethon) · [opentele2 — DedInc](https://github.com/DedInc/opentele2) · [GHunt — mxrch](https://github.com/mxrch/GHunt) · [Telegram API](https://core.telegram.org/api) · [TGStat](https://tgstat.com) · [Telemetr.io](https://telemetr.io) · [Keybase](https://keybase.io) · [Gravatar](https://gravatar.com) · [Discord Lookup](https://discordlookup.com) · [FamilySearch](https://www.familysearch.org) · [FreeBMD](https://www.freebmd.org.uk) |
+| **Username, people & social** | [Maigret](https://github.com/soxoj/maigret) · [Sherlock](https://github.com/sherlock-project/sherlock) · [Blackbird](https://github.com/antoniaci/blackbird) · [instaloader](https://github.com/instaloader/instaloader) · [Osintgram](https://github.com/Datalux/Osintgram) · [toutatis](https://github.com/megadose/toutatis) · [ShareTrace](https://github.com/7onez/sharetrace) · [Telethon](https://github.com/LonamiWebs/Telethon) · [opentele2 — DedInc](https://github.com/DedInc/opentele2) · [GHunt — mxrch](https://github.com/mxrch/GHunt) · [Telegram API](https://core.telegram.org/api) · [TGStat](https://tgstat.com) · [Telemetr.io](https://telemetr.io) · [Keybase](https://keybase.io) · [Gravatar](https://gravatar.com) · [Discord Lookup](https://discordlookup.com) · [FamilySearch](https://www.familysearch.org) · [FreeBMD](https://www.freebmd.org.uk) · [Filmot](https://filmot.com) (YouTube subtitles & channel history) |
 | **Email & breach data** | [Holehe](https://github.com/megadose/holehe) · [h8mail](https://github.com/khast3x/h8mail) · [theHarvester](https://github.com/laramies/theHarvester) · [Have I Been Pwned](https://haveibeenpwned.com) · [Hudson Rock](https://www.hudsonrock.com) · [Intelligence X](https://intelx.io) · [OSINT Industries](https://www.osint.industries) · [LeakCheck](https://leakcheck.io) · [Lunar Domain Exposure](https://lunarcyber.com) · [keys.openpgp.org](https://keys.openpgp.org) · [Ubuntu keyserver](https://keyserver.ubuntu.com) · [Proton OpenPGP keyserver](https://proton.me) |
 | **Domains, DNS, certificates & infrastructure** | [Subfinder](https://github.com/projectdiscovery/subfinder) · [Amass](https://github.com/owasp-amass/amass) · [assetfinder](https://github.com/tomnomnom/assetfinder) · [findomain](https://github.com/Findomain/Findomain) · [httpx](https://github.com/projectdiscovery/httpx) · [GAU](https://github.com/lc/gau) · [crt.sh](https://crt.sh) · [Shodan](https://www.shodan.io) (search · [InternetDB](https://internetdb.shodan.io) · [CTL](https://ctl.shodan.io)) · [Censys](https://censys.io) · [Netlas](https://netlas.io) · [Validin](https://validin.com) · [SecurityTrails](https://securitytrails.com) · [DNSlytics](https://dnslytics.com) · [ZETAlytics / ZoneCruncher](https://zetalytics.com) · [SSLMate CertSpotter](https://sslmate.com/certspotter/) · [crt.name](https://crt.name) · [agniops](https://app.agniops.in) · [CIRCL Passive DNS / Passive SSL](https://www.circl.lu/services/) · [WhoisXML API](https://whoisxmlapi.com) · [Whoxy](https://www.whoxy.com) · [whoisdomain](https://github.com/mboot-github/WhoisDomain) · [IPinfo](https://ipinfo.io) · [ipwho.is](https://ipwho.is) · [ViewDNS](https://viewdns.info) · [HackerTarget](https://hackertarget.com) · [Tranco](https://tranco-list.eu) · [Mozilla Public Suffix List](https://publicsuffix.org) · [CertKit](https://certkit.io) · [CertIndex](https://ctindex.io) · [IANA RDAP bootstrap](https://data.iana.org/rdap/) · [Hurricane Electric BGP Toolkit](https://bgp.he.net) · [ip-api](https://ip-api.com) · [JARM — Salesforce](https://github.com/salesforce/jarm) · [mmh3](https://github.com/hajimes/mmh3) · [BIND `dig` — ISC](https://www.isc.org/bind/) · [Sysinternals Whois](https://learn.microsoft.com/sysinternals/downloads/whois) · [psycopg](https://www.psycopg.org) (crt.sh PostgreSQL fallback) · [Cloudflare DNS over HTTPS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/) (1.1.1.1 resolver for mail and CNAME checks) |
 | **Threat intelligence & sandboxing** | [ChongLuaDao](https://chongluadao.vn) (first-party feeds, Shield & WHOIS) · [VirusTotal](https://www.virustotal.com) · [urlscan.io](https://urlscan.io) · [Webamon](https://webamon.com) · [ANY.RUN](https://any.run) · [GreyNoise](https://www.greynoise.io) · [AbuseIPDB](https://www.abuseipdb.com) · [AlienVault OTX](https://otx.alienvault.com) · [abuse.ch](https://abuse.ch) (URLhaus · ThreatFox · MalwareBazaar) · [CIRCL cve-search](https://www.circl.lu) · [NVD](https://nvd.nist.gov) · [ransomware.live](https://www.ransomware.live) · [MISP](https://www.misp-project.org) · [PublicWWW](https://publicwww.com) · [Spamhaus](https://www.spamhaus.org) |
