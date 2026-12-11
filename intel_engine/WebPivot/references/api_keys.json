@@ -188,6 +188,17 @@
         "free_fallback": "the other reverse indexes if keyed (FOFA/Quake/ZoomEye/Shodan/Censys), and the emitted Hunter.how query string for the analyst to run in the web UI",
         "signup": "https://hunter.how/search-api"
       },
+      "FILMOT_API_KEY": {
+        "service": "Filmot",
+        "aliases": [],
+        "companion": [],
+        "metered": true,
+        "impact": "medium",
+        "unlocks": "search inside ~1.7B YouTube transcripts (auto-captions included) and the titles/metadata of ~18B videos, unlisted ones too, for a handle, wallet, domain, phone or e-mail spoken or shown on video; channel profiles WITH their rename history (previous names, handles, descriptions, countries, with dates); a channel's recent uploads; video metadata and raw subtitles. Also the /cti loop's filmot.subtitles / filmot.titles routes. Mentions only, never attribution",
+        "without_it": "no transcript search at all — a selector read out in a promo video, a tutorial or a victim warning is never found, and a rebranded channel's earlier names stay invisible; YouTube's own search does not index captions",
+        "free_fallback": "the filmot.com search / channel / video links the tool returns for the analyst to open in a browser (the site answers scripts with a CAPTCHA), plus site:youtube.com dorks for titles and descriptions",
+        "signup": "https://filmot.com/api-keys"
+      },
       "GRAYHATWARFARE_API_KEY": {
         "service": "GrayHatWarfare",
         "aliases": [

@@ -958,6 +958,26 @@
           "description": "Hold every metered send (Hudson Rock, ZoneCruncher, IntelX, reverse-WHOIS, OSINT Industries). Use on a no-spend posture."
         }
       },
+      "filmot": {
+        "mode": {"type": "string", "enum": ["subtitles", "titles", "channel_lookup", "channel", "channel_videos", "videos", "discover"], "description": "Which Filmot index: transcripts, titles/metadata, channel resolve, channel profile + history, channel uploads, video metadata, notable-channel discovery."},
+        "query": {"type": "string", "description": "subtitles/titles: a Filmot expression (\"exact phrase\", a | b, \"w1 w2\"~5, NEAR/N, -word). channel_lookup: name, @handle or UC id. channel / channel_videos: comma-delimited UC ids. videos: comma-delimited video ids. Omit for discover."},
+        "channel": {"type": "string", "description": "subtitles/titles: limit to comma-delimited UC ids (1-5 ids = the 1-credit scoped price; a leading - excludes them)."},
+        "lang": {"type": "string", "description": "Subtitle base-language token (en, vi, zh, …)."},
+        "title": {"type": "string", "description": "subtitles: an extra title expression."},
+        "start_date": {"type": "string", "description": "Earliest upload date YYYY-MM-DD (channel: analytics window)."},
+        "end_date": {"type": "string", "description": "Latest upload date YYYY-MM-DD."},
+        "manual": {"type": "boolean", "description": "subtitles: search manual (uploaded) subtitles instead of auto-captions."},
+        "unlisted": {"type": "boolean", "description": "titles: unlisted videos only."},
+        "columns": {"type": "string", "description": "Optional fields. channel default description,biography,channelchanges (3 credits; drop channelchanges for 1). videos: description, subtitles (raw captions, max 10 ids)."},
+        "limit": {"type": "integer", "description": "Rows per page (subtitles ≤500, titles ≤200, discover ≤300; channel_videos per channel)."},
+        "page": {"type": "integer", "description": "One-based page."},
+        "sort": {"type": "string", "description": "sortField, e.g. uploaddate, viewcount, id (index date)."},
+        "order": {"type": "string", "enum": ["asc", "desc"], "description": "Sort order (default desc)."},
+        "params": {"type": "object", "description": "Any other documented Filmot parameter as KEY: VALUE (discover: description, topics, countries, minSubscribers, channelCreatedAfter, searchMode …; titles: country, captionLanguages, minViews …)."},
+        "case": {"type": "string", "description": "Case id. Keeps the response in cases/<case>/filmot/ and answers a repeat call from it."},
+        "refresh": {"type": "boolean", "description": "Ignore the saved case response and buy the call again."},
+        "free_only": {"type": "boolean", "description": "Spend nothing: returns the filmot.com links instead."}
+      },
       "osint_industries": {
         "type": {
           "type": "string",

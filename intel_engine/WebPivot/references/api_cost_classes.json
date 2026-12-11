@@ -22,6 +22,7 @@
       "dnslytics": "metered",
       "intelx": "metered",
       "osintindustries": "metered",
+      "filmot": "quota",
       "urlscan": "quota",
       "censys": "quota",
       "shodan": "quota",

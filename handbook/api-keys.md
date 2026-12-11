@@ -65,6 +65,8 @@ the key unlocks the higher-tier or reverse-lookup capability noted.
 | ANY.RUN | `ANYRUN_API_KEY` | freemium | `/anyrun` is TI Lookup (separate licence). Keyed `/cti` spending runs automatically download, statically analyse and privately submit discovered APKs/installers; `--free-only`, `no_spend`, default `loop` and hostile/no-direct-contact posture suppress uploads. A public-only plan refuses unless `ANYRUN_ALLOW_PUBLIC=1`; direct `anyrun_submit` stays ask-first and harness-gated by `HARNESS_ALLOW_SUBMIT=1`. | app.any.run/profile |
 | **Code / repos** ||||
 | GitHub token | `GITHUB_TOKEN` | free | `/github-osint`,`/secrets`: higher limits, repo/code discovery | github.com/settings/tokens |
+| **Video / social content** ||||
+| Filmot | `FILMOT_API_KEY` | paid (monthly credits) | `/filmot` + the `/cti` loop's `filmot.subtitles` / `filmot.titles` routes: search YouTube transcripts (auto-captions too) and titles, unlisted included, for a handle/wallet/domain/phone/e-mail; channel profiles with rename history; channel uploads; video metadata + raw captions. Held under `--free-only`; `--case` saves and reuses the response; keyless → filmot.com links. **Mentions only**, never attribution | filmot.com/api-keys |
 | **Search-engine dorking** ||||
 | SerpAPI | `SERPAPI_KEY` | freemium | `/webpivot --serp`: Google Ads Transparency (VERIFIED paying-advertiser identity behind a domain's ads) + SERP ads. `/dork-sweep` · `/query` · `/search-pivot --run`: **fallback only** — DuckDuckGo (free) answers first; SerpApi Google runs (1 search/query) only for queries the free path could not answer; never under `--free-only` | serpapi.com |
 | Bright Data SERP | `BRIGHTDATA_SERP_KEY` | paid | `/dork-sweep`: SerpAPI alternative + residential SERP | brightdata.com |

@@ -2889,19 +2889,53 @@ def _registrant_only(route):
     return route_spec(route).get("admit") == "registrant_or_seed"
 
 
-def _route_admits(route, rung_classes, *, analyst_seed=False):
+def _route_admits(route, rung_classes, *, analyst_seed=False, type_=None):
     """False when `route` is registrant-only, the selector is not an analyst's hop-0 seed, and no
-    class in `rung_classes` is whois.registrant_*."""
+    class in `rung_classes` is whois.registrant_*; or when the route's `admit_classes` names the
+    node's type and none of its rung classes is listed there (a metered transcript search offers a
+    `string` node only when it is a username, never a page title or a tracker id)."""
+    from selector_types import route_spec
+    if not analyst_seed:
+        need = (route_spec(route).get("admit_classes") or {}).get(str(type_ or ""))
+        if need and not set(need) & {str(c) for c in (rung_classes or ())}:
+            return False
     if analyst_seed or not _registrant_only(route):
         return True
     return any(str(c).startswith("whois.registrant_") for c in (rung_classes or ()))
+
+
+def _domain_mention_cands(apex, pr, routes_meta, *, origins=(), sources=(), why=""):
+    """One UNPROBED candidate per route that opts in with `domain_nodes: true` (a search for the
+    estate's OWN apex written or spoken elsewhere, e.g. YouTube transcripts) — for an owner-rung
+    apex only, never shared infrastructure or an analyst-benign apex. The caller decides owner."""
+    from selector_types import routes_for
+    if not apex or "." not in apex or never_seed(apex) or _is_noise_apex(apex, ()):
+        return []
+    out = []
+    for route in routes_for("domain"):
+        spec = routes_meta.get(route) or {}
+        if not spec.get("domain_nodes"):
+            continue
+        try:
+            query = pr.query_for(route, "domain", apex) if pr is not None else apex
+        except Exception:
+            query = None
+        if query is None:
+            continue
+        out.append(_cand("domain", apex, route, query, metered=bool(spec.get("metered")),
+                         est_hits=None, rung="owner", origins=tuple(origins), sources=tuple(sources),
+                         why=f"mention search for the owner domain {apex}" + (f" — {why}" if why else ""),
+                         by="node"))
+    return out
 
 
 def _cands_from_state_nodes(st, collected, pr, routes_meta, seed_apexes):
     """Candidates from the case's typed node registry (seeds of any type + corpus pivot results).
 
     Domain nodes not yet collected → a free single-host `collect` (rung from the row's class, so a
-    kit sibling is COLLECTED but stays kit). Other nodes → one UNPROBED candidate per accepting
+    kit sibling is COLLECTED but stays kit); an OWNER-rung domain node — the seed itself included,
+    collected or not — is also offered to every route that opts in with `domain_nodes: true` (a
+    mention search for the estate's own apex). Other nodes → one UNPROBED candidate per accepting
     route (propose() bounds, then sizes them). Nodes at or past `max_typed_hops` are leaves
     (recorded, never pivoted) so the estate converges."""
     from selector_types import classify, max_typed_hops, routes_for, rung_for
@@ -2924,16 +2958,19 @@ def _cands_from_state_nodes(st, collected, pr, routes_meta, seed_apexes):
         src = (f"node:{n.get('route') or 'seed'}",)
         if t == "domain":
             a = _frontier_apex(sel)
-            if (not a or sel.lower() in have or a in have or classify(sel) == "filename"
-                    or never_seed(a) or _is_noise_apex(a, seed_apexes)):
+            if not a or classify(sel) == "filename" or never_seed(a):
                 continue
-            out.append(_cand("domain", a, "collect", a, metered=False, est_hits=1, rung=rung,
-                             origins=origins, sources=src,
-                             why=f"{rung} node from {n.get('route') or 'seed'} (hop {hop})",
-                             by="node"))
+            if not (sel.lower() in have or a in have or _is_noise_apex(a, seed_apexes)):
+                out.append(_cand("domain", a, "collect", a, metered=False, est_hits=1, rung=rung,
+                                 origins=origins, sources=src,
+                                 why=f"{rung} node from {n.get('route') or 'seed'} (hop {hop})",
+                                 by="node"))
+            if rung == "owner":
+                out += _domain_mention_cands(a, pr, routes_meta, origins=origins, sources=src,
+                                             why=f"owner node from {n.get('route') or 'seed'} (hop {hop})")
             continue
         for route in routes_for(t):
-            if not _route_admits(route, classes, analyst_seed=analyst_seed):
+            if not _route_admits(route, classes, analyst_seed=analyst_seed, type_=t):
                 continue
             spec = routes_meta.get(route) or {}
             query = None
@@ -3336,7 +3373,7 @@ def _typed_cands_from_kb(collected, pr, routes_meta, host_tier=None):
         for route in routes_for(ntype):
             if (routes_meta.get(route) or {}).get("collected_only"):
                 continue                     # e.g. enrich.host: proposed for collected hosts only
-            if not _route_admits(route, slot["classes"]):
+            if not _route_admits(route, slot["classes"], type_=ntype):
                 continue
             query = None
             if pr is not None:
@@ -3892,6 +3929,11 @@ def propose(case, *, extra=(), max_per_type=None, probe=True):
     # 2a) identity/estate selectors read from case artifacts (avatar URLs, masked hints, GitHub
     #     owners → registry namespaces, held/NXDOMAIN/parked domains → takedown watch)
     typed += _artifact_cands(cdir, pr, routes_meta, _host_tier)
+    # 2a') the estate's own apexes (collected hosts with owner evidence — the seed first) →
+    #     `domain_nodes` mention routes; a domain seed is never a typed node, so this is its path
+    for apex in sorted({_frontier_apex(h) for h in collected if _host_tier(h) == "owner"} - {None, ""}):
+        typed += _domain_mention_cands(apex, pr, routes_meta, origins=(apex,), sources=("collected",),
+                                       why="collected owner host")
     # 2-bound) rank and cap BEFORE sizing: a page listing thousands of contacts (a phone
     #     directory) must never cost one vendor count probe per scraped selector. Kit/neighbour
     #     pivots keep the best `page_selector_cap` per type; owner-rung pivots and free
@@ -3903,7 +3945,10 @@ def propose(case, *, extra=(), max_per_type=None, probe=True):
             if counts.get(c.type, 0) >= page_cap:
                 continue
             counts[c.type] = counts.get(c.type, 0) + 1
-        if probe and pr is not None and c.tool != "collect" and c.est_hits is None:
+        if (probe and pr is not None and c.tool != "collect" and c.est_hits is None
+                and (routes_meta.get(c.tool) or {}).get("count_probe") != "none"):
+            # count_probe "none" = the route has no count call (pivot_routes.count answers
+            # None for it): probing would only spend a call and learn nothing
             try:
                 est = pr.count(c.tool, c.query, free_only=False)
             except Exception:

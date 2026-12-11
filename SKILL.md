@@ -591,6 +591,7 @@ backing **T2:** op / **T1:** tool or marker, the rails and an example.
 | `/censys [mode] [value]` | Censys Platform — the server-side view |
 | `/intelx [selector]` | Intelligence X — search ONE strong selector |
 | `/osint-industries [type] [selector]` | OSINT Industries account existence for ONE selector |
+| `/filmot [mode] [query]` | Filmot — search YouTube subtitles, titles, channel history |
 | `/anyrun [indicator]` | ANY.RUN TI Lookup — READ-ONLY |
 | `/webamon [domain\|url]` | Webamon scan corpus and kit fingerprints |
 | `/cert-pivot [domain]` | Cert-fingerprint pivot — hosts serving the same cert |
