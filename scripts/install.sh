@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 # CTI Expert — all-in-one tool installer
-# Usage: bash scripts/install.sh [--headless] [--go] [--telegram] [--ghunt] [--all] [--keep-venv] [--help]
-#   --headless  Auto-install the Chromium stack: Scrapling headless, agent-browser, and
-#               Playwright + Chromium (~200MB) for evidence screenshots, engage and the
-#               Cloudflare-escalation render, plus CloakBrowser. DOM renders use Moli,
-#               installed by default.
+# Usage: bash scripts/install.sh [--go] [--telegram] [--ghunt] [--all] [--keep-venv] [--help]
+#   (default)   Everything below except the opt-in groups, including Camofox — the one browser
+#               engine (npm camofox-browser, pinned in intel_engine/WebPivot/references/
+#               camofox.json; its install script downloads the Camoufox Firefox engine) behind
+#               every DOM render, evidence screenshot, Cloudflare escalation and engage session
 #   --go        Install Go-based tools (installs the latest stable Go from go.dev when
 #               `go` is missing or older than 1.21; newer module go-lines are fetched
 #               by GOTOOLCHAIN=auto)
 #   --telegram  Install the Telegram stack into the skill venv (telethon, opentele2,
 #               qrcode[pil], python-socks[asyncio]) — research account only
 #   --ghunt     Install GHunt as an isolated CLI (uv tool / pipx)
+#   --all       --go + --telegram + --ghunt
 #   --keep-venv Never rebuild an existing skill venv that is below Python 3.12 (same as
 #               CTI_KEEP_VENV=1); the install continues on it with a warning
 #   --help      Show this help and exit without installing
 #
-# Opt-outs (env): NO_CLOAKBROWSER=1 NO_TELEGRAM=1 NO_GHUNT=1 NO_PLAYWRIGHT=1 NO_MOLI=1
-#                 CTI_KEEP_VENV=1
+# Opt-outs (env): NO_CAMOFOX=1 NO_TELEGRAM=1 NO_GHUNT=1 CTI_KEEP_VENV=1
 #
 # Shared venv: ~/.claude/skills/.venv is shared with other skills. When it is below Python
 # 3.12 the installer builds a replacement BESIDE it on a uv-managed CPython, carries every
@@ -66,7 +66,6 @@ VENV_PIP="$VENV_BIN/pip"
 VENV_PYTHON="$VENV_BIN/python3"
 [[ "$OS" == "windows" && ! -f "$VENV_PYTHON" ]] && VENV_PYTHON="$VENV_BIN/python"
 
-OPT_HEADLESS=false
 OPT_GO=false
 OPT_TELEGRAM=false
 OPT_GHUNT=false
@@ -74,11 +73,10 @@ OPT_ALL=false
 OPT_KEEP_VENV=false
 for arg in "$@"; do
   case $arg in
-    --headless) OPT_HEADLESS=true ;;
     --go)       OPT_GO=true ;;
     --telegram) OPT_TELEGRAM=true ;;
     --ghunt)    OPT_GHUNT=true ;;
-    --all)      OPT_HEADLESS=true; OPT_GO=true; OPT_TELEGRAM=true; OPT_GHUNT=true; OPT_ALL=true ;;
+    --all)      OPT_GO=true; OPT_TELEGRAM=true; OPT_GHUNT=true; OPT_ALL=true ;;
     --keep-venv) OPT_KEEP_VENV=true ;;
     -h|--help)  awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "${BASH_SOURCE[0]}"; exit 0 ;;
   esac
@@ -230,9 +228,10 @@ ensure_uv() {
   fi
 }
 
-# Global npm install of the LATEST release of $1. npm 11.x/12.x carry an install-script
-# allowlist (`allow-scripts`) and npm 12 blocks every install script not on it. $2 names
-# exactly the packages whose script the tool needs (comma-separated) — never an allow-all.
+# Global npm install of package spec $1 (name@latest, or a pinned name@version). npm 11.x/12.x
+# carry an install-script allowlist (`allow-scripts`) and npm 12 blocks every install script not
+# on it. $2 names exactly the packages whose script the tool needs (comma-separated) — never
+# an allow-all.
 # Older npm has no such setting and runs scripts anyway, so the flag is only passed where
 # this npm knows it (an unknown flag would just be a warning, but say what we mean).
 npm_global() {
@@ -241,43 +240,6 @@ npm_global() {
     args+=("--allow-scripts=$allow")
   fi
   npm "${args[@]}" "$spec"
-}
-
-# Interactive browser collector (vercel-labs/agent-browser) — primary browser tool.
-# Its postinstall links the per-platform native binary (an optional dependency) over the JS
-# launcher, so it is the one script allowed; the launcher would link on first run otherwise.
-ensure_agent_browser() {
-  local was=""
-  has agent-browser && was="$(version_of "$(probe agent-browser --version 2>&1 | head -1 || true)")"
-  if has npm && { [[ -z "$was" ]] || npm ls -g --depth=0 agent-browser &>/dev/null; }; then
-    if npm_global agent-browser@latest agent-browser &>/dev/null 2>&1 && hash -r && has agent-browser; then
-      local now; now="$(version_of "$(probe agent-browser --version 2>&1 | head -1 || true)")"
-      if [[ -n "$was" && "$was" != "$now" ]]; then log_ok "agent-browser $was -> $now (npm)"; else log_ok "agent-browser ${now:-} (npm, latest)"; fi
-    else
-      log_fail "agent-browser" "npm install -g agent-browser@latest failed"
-    fi
-  elif [[ -n "$was" ]]; then
-    if [[ "$OS" == "macos" ]] && has brew && brew list agent-browser &>/dev/null; then
-      brew upgrade agent-browser &>/dev/null 2>&1 || true; log_ok "agent-browser (brew)"
-    else
-      log_skip "agent-browser $was (present; not npm-managed)"
-    fi
-  elif [[ "$OS" == "macos" ]] && has brew; then
-    brew install agent-browser &>/dev/null 2>&1 && log_ok "agent-browser (brew)" || log_fail "agent-browser" "brew install agent-browser failed"
-  elif has cargo; then
-    cargo install agent-browser &>/dev/null 2>&1 && log_ok "agent-browser (cargo)" || log_fail "agent-browser" "cargo install agent-browser failed"
-  else
-    log_skip "agent-browser (needs npm, brew, or cargo — see techniques/agent-browser.md)"
-  fi
-  if has agent-browser; then
-    # --with-deps also installs Chrome's shared libraries a server image lacks; it runs the
-    # package manager as root or through sudo, so only ask for it when that cannot prompt.
-    local ab_args=(install)
-    if [[ "$OS" == "linux" ]] && { [[ -z "$SUDO" && "$(id -u)" == "0" ]] || { [[ -n "$SUDO" ]] && sudo -n true 2>/dev/null; }; }; then
-      ab_args+=(--with-deps)
-    fi
-    agent-browser "${ab_args[@]}" &>/dev/null 2>&1 && log_ok "agent-browser Chrome runtime" || log_skip "agent-browser Chrome (run: agent-browser install --with-deps)"
-  fi
 }
 
 # ── Linux/macOS package-manager dispatch ──────────────────────
@@ -664,7 +626,7 @@ persist_path() {
 # ── Node.js ───────────────────────────────────────────────────
 # The floor is set by the strictest Node consumer: rea-agents 7.0.0 (the optional REA layer,
 # intel_engine/BinaryPivot/references/rea.json) declares engines
-# "^22.23.4 || ^24.22.1 || >=26.12.1"; agent-browser needs >=22, Pele >=20, Archify >=18.
+# "^22.23.4 || ^24.22.1 || >=26.12.1"; Camofox needs >=22, Pele >=20, Archify >=18.
 # One entry per accepted major line; the last entry also admits every later major.
 NODE_FLOORS=(22.23.4 24.22.1 26.12.1)
 NODE_FLOOR_LAST="${NODE_FLOORS[${#NODE_FLOORS[@]}-1]}"
@@ -753,7 +715,7 @@ ensure_node() {
   elif node_meets_floor "$have"; then
     log_ok "node v$have (package manager)"
   else
-    log_fail "node" "v$have is below the floor (${NODE_FLOORS[*]}) and the nodejs.org LTS could not be installed — agent-browser/REA need a newer Node"
+    log_fail "node" "v$have is below the floor (${NODE_FLOORS[*]}) and the nodejs.org LTS could not be installed — Camofox/REA need a newer Node"
   fi
 }
 
@@ -830,11 +792,10 @@ echo "Platform:  $OS/$ARCH"
 echo "Skill:     $SKILL_DIR"
 echo "Venv:      $HOME/.claude/skills/.venv"
 echo "Installer: uv-first (pip/pipx/venv fallback)"
-[[ "$OPT_HEADLESS" == true ]] && echo "Mode:     +headless"
 [[ "$OPT_GO" == true ]]       && echo "Mode:     +go"
 [[ "$OPT_TELEGRAM" == true ]] && echo "Mode:     +telegram"
 [[ "$OPT_GHUNT" == true ]]    && echo "Mode:     +ghunt"
-[[ "$OPT_ALL" == true ]]      && echo "Mode:     +all (headless + go + telegram + ghunt)"
+[[ "$OPT_ALL" == true ]]      && echo "Mode:     +all (go + telegram + ghunt)"
 
 # ── Prerequisites + uv bootstrap ─────────────────────────────
 section "uv (Astral package manager)"
@@ -1202,7 +1163,7 @@ fi
 apt_install librsvg2-bin rsvg-convert librsvg
 # ── Media / vision toolchain ──────────────────────────────────
 # ffmpeg + imagemagick preprocess A/V and image evidence; Node/npx runs the multix
-# vision CLI (npx @mrgoonie/multix) and agent-browser. See techniques/media-vision-analysis.md.
+# vision CLI (npx @mrgoonie/multix). See techniques/media-vision-analysis.md.
 apt_install ffmpeg ffmpeg
 apt_install imagemagick convert            # `convert` on IM6, `magick` on IM7; package is imagemagick
 apt_install tesseract-ocr tesseract tesseract   # keyless OCR fallback — apt pkg `tesseract-ocr`, brew formula `tesseract`
@@ -1349,7 +1310,7 @@ section "Python: core skill requirements"
 REQ="$SKILL_DIR/scripts/requirements.txt"
 if [[ -f "$REQ" ]]; then
   if vpip --quiet --upgrade -r "$REQ" 2>/dev/null; then
-    log_ok "requirements.txt (python-docx, matplotlib, networkx, numpy, whoisdomain, scrapling)"
+    log_ok "requirements.txt (python-docx, matplotlib, networkx, numpy, whoisdomain)"
   else
     log_fail "requirements.txt" "install (uv pip / pip) -r failed"
   fi
@@ -1449,139 +1410,44 @@ else
   log_fail "sharetrace" "clone/update or pip install -r requirements.txt failed"
 fi
 
-# ── Python: Scrapling headless (optional) ─────────────────────
-section "Python: Scrapling headless browser"
-SCRAPLING_HEADLESS_ALREADY=false
-"$VENV_PYTHON" -c "from scrapling.fetchers import StealthyFetcher" &>/dev/null 2>&1 && SCRAPLING_HEADLESS_ALREADY=true
-if [[ "$OPT_HEADLESS" == true ]]; then
-  echo "  Installing/updating Scrapling[fetchers] + Chromium (~200MB)..."
-  SCRAPLING_CLI="$VENV_BIN/scrapling"
-  [[ "$OS" == "windows" ]] && SCRAPLING_CLI="$VENV_BIN/scrapling.exe"
-  if vpip --quiet --upgrade "scrapling[fetchers]" 2>/dev/null &&      { [[ -x "$SCRAPLING_CLI" ]] && "$SCRAPLING_CLI" install &>/dev/null || scrapling install &>/dev/null; }; then
-    if [[ "$SCRAPLING_HEADLESS_ALREADY" == true ]]; then
-      log_ok "Scrapling headless updated"
+# ── Camofox (the browser engine) ──────────────────────────────
+# Every browser path — DOM renders (--render / --render-extract / render_confirm), evidence
+# screenshots, the Cloudflare escalation (--solve-cf; FlareSolverr is its fallback), engage and
+# the walled registries (masothue, OpenCorporates) — drives Camofox: a local REST server
+# wrapping Camoufox, a Firefox fork with engine-level fingerprint spoofing. The pinned npm
+# release lives in intel_engine/WebPivot/references/camofox.json (RULE 3). Its install script
+# downloads and validates the engine, so it is the one script allowed; an npm that rejects the
+# install that way gets the package installed and then that step (`npm run browser:install`)
+# run by hand. The engine starts the loopback server on demand. NO_CAMOFOX=1 opts out.
+section "Camofox (browser engine)"
+CAMOFOX_REF="$SKILL_DIR/intel_engine/WebPivot/references/camofox.json"
+if [[ "${NO_CAMOFOX:-}" == "1" ]]; then
+  echo -e "  ${YELLOW}–${NC} Camofox skipped (NO_CAMOFOX=1)"
+elif ! has npm; then
+  log_fail "camofox" "needs npm from Node.js >= 22 (see the node step above)"
+else
+  CAMOFOX_PIN="$("$VENV_PYTHON" -c 'import json,sys;p=json.load(open(sys.argv[1]))["package"];print(p["name"],p["version"],sep="\t")' "$CAMOFOX_REF" 2>/dev/null || true)"
+  IFS=$'\t' read -r CAMOFOX_PKG CAMOFOX_VER <<< "$CAMOFOX_PIN"
+  CAMOFOX_HAVE="$(version_of "$(probe camofox --version 2>/dev/null | head -1 || true)")"
+  if [[ -z "$CAMOFOX_PKG" || -z "$CAMOFOX_VER" ]]; then
+    log_fail "camofox" "could not read package.name / package.version from $CAMOFOX_REF"
+  elif [[ "$CAMOFOX_HAVE" == "$CAMOFOX_VER" ]]; then
+    log_ok "camofox $CAMOFOX_VER (already installed)"
+  elif npm_global "$CAMOFOX_PKG@$CAMOFOX_VER" "$CAMOFOX_PKG" &>/dev/null 2>&1 \
+       || { npm install -g "$CAMOFOX_PKG@$CAMOFOX_VER" &>/dev/null 2>&1 \
+            && (cd "$(npm root -g)/$CAMOFOX_PKG" && npm run browser:install) &>/dev/null 2>&1; }; then
+    hash -r
+    CAMOFOX_NOW="$(version_of "$(probe camofox --version 2>/dev/null | head -1 || true)")"
+    if [[ "$CAMOFOX_NOW" != "$CAMOFOX_VER" ]]; then
+      log_fail "camofox" "installed, but \`camofox --version\` reports '${CAMOFOX_NOW:-nothing}' (PATH: put $(npm prefix -g 2>/dev/null)/bin first)"
+    elif [[ -n "$CAMOFOX_HAVE" ]]; then
+      log_ok "camofox $CAMOFOX_HAVE -> $CAMOFOX_NOW (npm; a running server keeps the old build until \`camofox server stop\`)"
     else
-      log_ok "Scrapling headless (StealthyFetcher + DynamicFetcher)"
+      log_ok "camofox $CAMOFOX_NOW (npm + Camoufox engine)"
     fi
   else
-    log_fail "Scrapling headless" "install failed — check network/disk"
+    log_fail "camofox" "npm install -g --allow-scripts=$CAMOFOX_PKG $CAMOFOX_PKG@$CAMOFOX_VER failed (network/disk?)"
   fi
-else
-  echo -e "  ${YELLOW}–${NC} Scrapling headless not requested (add --headless, downloads ~200MB)"
-fi
-
-# ── agent-browser (interactive browser collector) ─────────────
-section "agent-browser (interactive browser, vercel-labs)"
-if [[ "$OPT_HEADLESS" == true ]]; then
-  ensure_agent_browser
-else
-  echo -e "  ${YELLOW}–${NC} agent-browser not requested (add --headless; installs CLI + Chrome)"
-fi
-
-# ── Moli (DOM render — default) ───────────────────────────────
-# Post-JS DOM render (/webpivot --render, --render-extract, render_confirm) runs on Moli, a
-# single ~40MB binary at a fraction of Chromium's memory. The pinned release + per-platform
-# sha256 live in intel_engine/WebPivot/references/moli.json (RULE 3); the archive is verified
-# before install and never piped to a shell. Best-effort: a miss degrades DOM renders to
-# Chromium (if --headless) or to the raw-fetch/archive path. NO_MOLI=1 opts out.
-section "Moli (DOM render)"
-MOLI_REF="$SKILL_DIR/intel_engine/WebPivot/references/moli.json"
-MOLI_OS=""; case "$OS" in linux) MOLI_OS="linux" ;; macos) MOLI_OS="darwin" ;; windows) MOLI_OS="windows" ;; esac
-MOLI_ARCH="$ARCH"; [[ "$MOLI_ARCH" == "arm64" ]] && MOLI_ARCH="aarch64"
-if [[ "$OS" == "windows" ]]; then
-  MOLI_DIR="${LOCALAPPDATA:-$HOME/AppData/Local}/Moli/bin"; MOLI_EXE="moli.exe"
-else
-  MOLI_DIR="$HOME/.local/bin"; MOLI_EXE="moli"
-fi
-if [[ "${NO_MOLI:-}" == "1" ]]; then
-  echo -e "  ${YELLOW}–${NC} Moli skipped (NO_MOLI=1)"
-elif [[ -z "$MOLI_OS" || ! -f "$MOLI_REF" ]]; then
-  log_skip "moli (unsupported platform $RAW_OS/$ARCH or missing $MOLI_REF)"
-else
-  # version \t base_url \t asset \t sha256 for this platform (empty asset = no build published)
-  MOLI_PIN="$("$VENV_PYTHON" -c 'import json,sys;d=json.load(open(sys.argv[1]));r=d["release"];a=d["assets"]["entries"].get(sys.argv[2]) or {};print(r["version"],r["base_url"],a.get("name",""),a.get("sha256",""),sep="\t")' "$MOLI_REF" "$MOLI_OS-$MOLI_ARCH" 2>/dev/null || true)"
-  IFS=$'\t' read -r MOLI_VER MOLI_BASE MOLI_ASSET MOLI_SHA <<< "$MOLI_PIN"
-  MOLI_HAVE="$("$MOLI_DIR/$MOLI_EXE" --version 2>/dev/null | awk '{print $2}' || true)"
-  if [[ -z "$MOLI_ASSET" || -z "$MOLI_SHA" ]]; then
-    log_skip "moli (no pinned build for $MOLI_OS-$MOLI_ARCH in moli.json)"
-  elif [[ "$MOLI_HAVE" == "$MOLI_VER" ]]; then
-    log_ok "moli $MOLI_VER (already installed at $MOLI_DIR/$MOLI_EXE)"
-  else
-    # The published Linux build needs GLIBC 2.35 (Ubuntu 22.04 / Debian 12). Older hosts get a
-    # loader error, not a useful install — say so and leave DOM renders on Chromium / raw fetch.
-    if [[ "$OS" == "linux" ]] && has ldd; then
-      MOLI_GLIBC="$(ldd --version 2>&1 | awk 'NR==1 {print $NF}')"
-      if ! "$VENV_PYTHON" -c 'import sys; a=tuple(int(x) for x in sys.argv[1].split(".")[:2]); raise SystemExit(0 if a >= (2, 35) else 1)' "$MOLI_GLIBC" 2>/dev/null; then
-        log_skip "moli (this host's glibc ${MOLI_GLIBC:-unknown} is older than 2.35; the pinned binary will not start)"
-        MOLI_ASSET=""
-      fi
-    fi
-    # The Linux build links fontconfig/freetype/libpng/brotli (text shaping), which a minimal
-    # server image lacks; fontconfig's package pulls the rest. Best-effort, like install-deps.
-    if [[ -n "$MOLI_ASSET" && "$OS" == "linux" ]]; then
-      if has apt-get; then $SUDO apt-get install -y libfontconfig1 libfreetype6 libstdc++6 &>/dev/null 2>&1 || true
-      elif has dnf; then $SUDO dnf install -y fontconfig freetype libstdc++ &>/dev/null 2>&1 || true
-      elif has pacman; then $SUDO pacman -S --noconfirm --needed fontconfig freetype2 &>/dev/null 2>&1 || true; fi
-    fi
-    if [[ -z "$MOLI_ASSET" ]]; then
-      :
-    else
-    MOLI_TMP="$(mktemp -d)"
-    if curl --proto '=https' --tlsv1.2 -fsSL -o "$MOLI_TMP/$MOLI_ASSET" "$MOLI_BASE/$MOLI_ASSET"; then
-      if has sha256sum; then MOLI_GOT="$(sha256sum "$MOLI_TMP/$MOLI_ASSET" | awk '{print $1}')"
-      else MOLI_GOT="$(shasum -a 256 "$MOLI_TMP/$MOLI_ASSET" | awk '{print $1}')"; fi
-      if [[ "$MOLI_GOT" != "$MOLI_SHA" ]]; then
-        log_fail "moli" "sha256 mismatch for $MOLI_ASSET (got $MOLI_GOT) — NOT installed"
-      elif { [[ "$MOLI_ASSET" == *.zip ]] && unzip -q "$MOLI_TMP/$MOLI_ASSET" -d "$MOLI_TMP"; } \
-           || tar -xzf "$MOLI_TMP/$MOLI_ASSET" -C "$MOLI_TMP"; then
-        MOLI_SRC="$(find "$MOLI_TMP" -type f -name "$MOLI_EXE" | head -1 || true)"
-        mkdir -p "$MOLI_DIR"
-        if [[ -n "$MOLI_SRC" ]] && cp "$MOLI_SRC" "$MOLI_DIR/$MOLI_EXE" && chmod 755 "$MOLI_DIR/$MOLI_EXE" \
-           && "$MOLI_DIR/$MOLI_EXE" --version &>/dev/null; then
-          log_ok "moli $MOLI_VER → $MOLI_DIR/$MOLI_EXE (sha256 verified)"
-          case ":$PATH:" in *":$MOLI_DIR:"*) ;; *) echo -e "  ${YELLOW}!${NC} $MOLI_DIR is not on PATH — the engine still finds it there (or set MOLI_BIN)" ;; esac
-        else
-          log_fail "moli" "extracted archive has no runnable $MOLI_EXE"
-        fi
-      else
-        log_fail "moli" "could not extract $MOLI_ASSET"
-      fi
-    else
-      log_skip "moli (download deferred — network; DOM renders fall back to Chromium/raw fetch)"
-    fi
-    rm -rf "$MOLI_TMP"
-  fi
-fi
-fi
-
-# ── Playwright + Chromium (screenshots / engage / CF escalation — --headless) ──
-# Evidence screenshots, Engage's synthetic-persona automation and the Cloudflare-escalation
-# render need real Chromium pixels/behaviour, so they stay on Playwright — opt-in with the rest
-# of the Chromium stack (--headless). Without it those paths skip with an explicit note.
-section "Playwright + Chromium (screenshots / engage / CF escalation)"
-if [[ "$OPT_HEADLESS" != true ]]; then
-  echo -e "  ${YELLOW}–${NC} Playwright not requested (add --headless; installs playwright + Chromium ~120MB)"
-elif [[ "${NO_PLAYWRIGHT:-}" == "1" ]]; then
-  echo -e "  ${YELLOW}–${NC} Playwright skipped (NO_PLAYWRIGHT=1)"
-elif vpip --quiet --upgrade playwright 2>/dev/null; then
-  PW_CLI="$VENV_BIN/playwright"; [[ "$OS" == "windows" ]] && PW_CLI="$VENV_BIN/playwright.exe"
-  [[ "$OS" == "linux" ]] && { { [[ -x "$PW_CLI" ]] && $SUDO "$PW_CLI" install-deps chromium; } || $SUDO "$VENV_PYTHON" -m playwright install-deps chromium; } &>/dev/null 2>&1 || true
-  if { [[ -x "$PW_CLI" ]] && "$PW_CLI" install chromium &>/dev/null; } || "$VENV_PYTHON" -m playwright install chromium &>/dev/null; then
-    log_ok "playwright + chromium"
-  else
-    log_skip "playwright (package in; Chromium download deferred — finish: $VENV_PYTHON -m playwright install chromium)"
-  fi
-else
-  log_skip "playwright (pip install deferred; screenshots/engage skip with a note without it)"
-fi
-
-# ── CloakBrowser (optional; vn_corp --solve-cf search-box step for Cloudflare-walled masothue) ──
-# Opt-in with the rest of the browser stack (--headless / --all), never baseline. The licence is
-# NOT handled here: run `cloakbrowser login` once (key cached in ~/.cloakbrowser), or put
-# CLOAKBROWSER_LICENSE_KEY in the gitignored .env. Without it vn_corp notes it and falls through.
-if [[ "$OPT_HEADLESS" == true && "${NO_CLOAKBROWSER:-}" != "1" ]]; then
-  vpip --quiet --upgrade cloakbrowser 2>/dev/null && log_ok "cloakbrowser (then: cloakbrowser login)" \
-    || log_skip "cloakbrowser (optional; pip install failed — vn_corp falls back to FlareSolverr/render)"
 fi
 
 # ── Telegram stack (optional; `intel.py telegram` research collector) ──

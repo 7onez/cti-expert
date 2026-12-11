@@ -16,7 +16,7 @@ are DATA in `references/corp_registry.json`, RULE 3):
 Providers: GLEIF LEI (global, keyless; legal name, LEI, registration authority id, legal/HQ address,
 direct/ultimate parent, direct children), UK Companies House (keyless HTML of find-and-update, or
 the REST API when COMPANIES_HOUSE_API_KEY is set), OpenCorporates (the FREE WEBSITE in one
-CloakBrowser per run, signed in with the analyst's free account — OPENCORPORATES_EMAIL /
+Camofox tab per run, signed in with the analyst's free account — OPENCORPORATES_EMAIL /
 OPENCORPORATES_PASSWORD from env/.env only, session reused from ~/.config/cti-expert/sessions/;
 anonymous runs get company pages without officers and searches `gated: recaptcha` = a collection
 gap; the premium v0.4 API is a secondary only when OPENCORPORATES_API_TOKEN is set), France
@@ -44,11 +44,12 @@ CLI:
   python3 wp_corp.py company-officers gb:00000000
   python3 wp_corp.py officer-appointments https://find-and-update.company-information.service.gov.uk/officers/<id>/appointments
   python3 wp_corp.py officer-appointments oc:<officer number>        (OpenCorporates website)
-  .venv/bin/python3 wp_corp.py opencorporates-login                   (TTY only: prompts, tests the
+  python3 wp_corp.py opencorporates-login                             (TTY only: prompts, tests the
       login live, then writes OPENCORPORATES_EMAIL/PASSWORD to the skill .env and saves the session)
 """
 import argparse
 import base64
+import contextlib
 import gzip
 import html as _html
 import json
@@ -67,6 +68,7 @@ from wp_common import *  # noqa — installs the process-global egress proxy (Fa
 from wp_common import _secret  # noqa: E402 — env first, then the gitignored .env files
 from wp_refs import ref_path, load_ref  # noqa: E402
 import wp_http  # noqa: E402 — the one transport
+import wp_camofox  # noqa: E402 — the one browser engine (OpenCorporates website mode)
 try:
     import api_usage  # noqa: E402
 except Exception:  # noqa: BLE001
@@ -890,9 +892,9 @@ def oc_api_officer(officer_id):
 
 
 # ---------------------------------------------------------------- OpenCorporates FREE WEBSITE
-# One CloakBrowser per run (closed by run()'s finally), a reused storage_state session kept
-# outside the repo, credentials only from env/.env. See references/corp_registry.json ->
-# opencorporates_web for every tunable and the reasoning.
+# One Camofox tab per run (closed by run()'s finally) in the persistent `cti-opencorporates`
+# profile, plus a saved-cookie session file kept outside the repo, credentials only from env/.env.
+# See references/corp_registry.json -> opencorporates_web for every tunable and the reasoning.
 _OC_WEB_FALLBACK = {
     "site": "https://opencorporates.com", "signin": "/users/sign_in",
     "search_companies": "/companies{jur_path}?q={query}", "search_officers": "/officers{jur_path}?q={query}",
@@ -906,7 +908,7 @@ _OC_WEB_FALLBACK = {
     "gate_markers": ["Checking your browser"], "logged_in_markers": ["/users/sign_out"],
     "login_error_markers": ["Invalid Email or password"],
     "delay_seconds": 2.5, "captcha_wait_seconds": 20, "goto_timeout_ms": 60000, "detail_max": 2,
-    "headless": True, "humanize": True, "use_process_proxy": False,
+    "use_process_proxy": False,
 }
 OC_WEB = {**_OC_WEB_FALLBACK, **(_REFS.get("opencorporates_web") or {})}
 _OCW = {}
@@ -921,18 +923,14 @@ def oc_session_path() -> str:
 
 
 def oc_web_available() -> bool:
-    """cloakbrowser importable in THIS interpreter (offline check, nothing imported)."""
-    import importlib.util
-    try:
-        return importlib.util.find_spec("cloakbrowser") is not None
-    except Exception:  # noqa: BLE001
-        return False
+    """The Camofox server answers, or a loopback one can be started here."""
+    return wp_camofox.available()
 
 
 def oc_web_configured() -> bool:
-    """Website mode can sign in: cloakbrowser present AND (saved session OR email+password)."""
+    """Website mode can sign in: Camofox available AND (saved session OR email+password)."""
     email, pw = _oc_creds()
-    return oc_web_available() and (os.path.isfile(oc_session_path()) or bool(email and pw))
+    return bool(os.path.isfile(oc_session_path()) or (email and pw)) and oc_web_available()
 
 
 def _scrub(text) -> str:
@@ -952,82 +950,79 @@ def _mask_email(e) -> str:
     return f"{user[:1]}***@{dom[:1]}***{dom[dom.rfind('.'):] if '.' in dom else ''}"
 
 
+def _first(selector: str) -> str:
+    """The first match of a (possibly comma-listed) locator — Camofox locators are strict."""
+    return f"{selector} >> nth=0"
+
+
 def _oc_open():
-    """-> (page, None) | (None, reason). Launches once per run."""
+    """-> (tab, None) | (None, reason). Opens one Camofox tab per run and imports the saved
+    session's cookies into it."""
     if _OCW.get("error"):
         return None, _OCW["error"]
-    if _OCW.get("page") is not None:
-        return _OCW["page"], None
-    try:
-        import cloakbrowser  # noqa: E402 — OPTIONAL dependency
-    except ImportError:
-        _OCW["error"] = ("cloakbrowser not installed in this interpreter — run with the repo "
-                         ".venv/bin/python3 (or `pip install cloakbrowser` + `cloakbrowser login`)")
+    if _OCW.get("tab") is not None:
+        return _OCW["tab"], None
+    if not oc_web_available():
+        _OCW["error"] = wp_camofox.missing_note("the OpenCorporates website mode")
         return None, _OCW["error"]
-    kw = {"headless": bool(OC_WEB.get("headless", True)), "humanize": bool(OC_WEB.get("humanize", True))}
-    pcfg = None
-    if OC_WEB.get("use_process_proxy"):
-        try:
-            import wp_browser
-            pcfg = wp_browser.proxy_for_chromium(None)
-        except Exception:  # noqa: BLE001
-            pcfg = None
-    if pcfg:
-        kw["proxy"] = pcfg
-    else:
-        kw["args"] = ["--no-proxy-server"]
-    if os.environ.get("CLOAKBROWSER_LICENSE_KEY"):
-        kw["license_key"] = os.environ["CLOAKBROWSER_LICENSE_KEY"]
+    # Egress: `use_process_proxy` decides between the process pool and an explicit DIRECT session.
+    stack = contextlib.ExitStack()
     try:
-        b = cloakbrowser.launch(**kw)
+        tab = stack.enter_context(wp_camofox.open_tab(
+            None, purpose="opencorporates", timeout=float(OC_WEB.get("goto_timeout_ms") or 60000) / 1000,
+            resolve=bool(OC_WEB.get("use_process_proxy"))))
         sp = oc_session_path()
-        ctx_kw = {"user_agent": UA}
         if os.path.isfile(sp):
-            ctx_kw["storage_state"] = sp
-        ctx = b.new_context(**ctx_kw)
-        _OCW.update(browser=b, ctx=ctx, page=ctx.new_page(), last=0.0)
-    except Exception as e:  # noqa: BLE001
-        _OCW["error"] = _scrub(f"cloakbrowser launch failed: {type(e).__name__}: {e}")
+            with open(sp, encoding="utf-8") as fh:
+                state = json.load(fh)
+            if isinstance(state, dict) and state.get("cookies"):
+                tab.import_cookies(state["cookies"])
+    except (wp_camofox.CamofoxError, OSError, ValueError) as e:
+        stack.close()
+        _OCW["error"] = _scrub(f"camofox: {e}")
         return None, _OCW["error"]
-    return _OCW["page"], None
+    _OCW.update(stack=stack, tab=tab, last=0.0)
+    return tab, None
 
 
 def _oc_save_session():
-    ctx = _OCW.get("ctx")
-    if ctx is None or not _OCW.get("logged_in"):
+    tab = _OCW.get("tab")
+    if tab is None or not _OCW.get("logged_in"):
+        return
+    cookies = tab.cookies()
+    if not cookies:
         return
     sp = oc_session_path()
     try:
         os.makedirs(os.path.dirname(sp), mode=0o700, exist_ok=True)
-        ctx.storage_state(path=sp)
+        fd = os.open(sp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump({"cookies": cookies}, fh)
         os.chmod(sp, 0o600)
-    except Exception:  # noqa: BLE001
+    except OSError:
         pass
 
 
 def _oc_close():
-    b = _OCW.get("browser")
+    stack = _OCW.get("stack")
     _oc_save_session()
     _OCW.clear()
-    if b is not None:
-        try:
-            b.close()
-        except Exception:  # noqa: BLE001
-            pass
+    if stack is not None:
+        stack.close()
 
 
-def _oc_content(page):
+def _oc_content(tab):
     import time
-    for _ in range(6):
-        try:
-            page.wait_for_load_state("domcontentloaded")
-            return page.content()
-        except Exception:  # noqa: BLE001 — still navigating; retry
-            time.sleep(1.5)
     try:
-        return page.content()
-    except Exception:  # noqa: BLE001
-        return ""
+        tab.wait(timeout=15)
+    except wp_camofox.CamofoxError:
+        pass
+    for _ in range(3):
+        try:
+            return tab.content()
+        except wp_camofox.CamofoxError:      # still navigating; retry
+            time.sleep(1.5)
+    return ""
 
 
 def _has(html_text, markers):
@@ -1048,22 +1043,22 @@ def _oc_goto(url):
     import time
     if _OCW.get("stopped"):
         return None, _OCW["stopped"]
-    page, err = _oc_open()
+    tab, err = _oc_open()
     if err:
         return None, err
     wait = float(OC_WEB.get("delay_seconds") or 0) - (time.time() - _OCW.get("last", 0.0))
     if wait > 0:
         time.sleep(wait)
     try:
-        page.goto(url, wait_until="domcontentloaded", timeout=int(OC_WEB.get("goto_timeout_ms") or 60000))
-    except Exception as e:  # noqa: BLE001
+        tab.goto(url, timeout=float(OC_WEB.get("goto_timeout_ms") or 60000) / 1000)
+    except wp_camofox.CamofoxError as e:
         _OCW["last"] = time.time()
-        return None, _scrub(f"{type(e).__name__}: {e}")
-    html_text = _oc_content(page)
+        return None, _scrub(f"camofox: {e}")
+    html_text = _oc_content(tab)
     deadline = time.time() + float(OC_WEB.get("captcha_wait_seconds") or 0)
     while oc_is_gated(html_text) and time.time() < deadline:
         time.sleep(2)
-        html_text = _oc_content(page)
+        html_text = _oc_content(tab)
     _OCW["last"] = time.time()
     if oc_is_gated(html_text):
         _OCW["gated_url"] = url
@@ -1087,19 +1082,15 @@ def _oc_login():
         return False, f"sign-in page: {err}"
     if oc_is_logged_in(html_text):
         return True, "already signed in"
-    page = _OCW["page"]
+    tab = _OCW["tab"]
     try:
-        page.fill(OC_WEB["email_selector"], email)
-        page.fill(OC_WEB["password_selector"], pw)
-        page.click(OC_WEB["submit_selector"])
-        try:
-            page.wait_for_load_state("domcontentloaded", timeout=30000)
-        except Exception:  # noqa: BLE001
-            pass
+        tab.type(_first(OC_WEB["email_selector"]), email)
+        tab.type(_first(OC_WEB["password_selector"]), pw)
+        tab.click(_first(OC_WEB["submit_selector"]))
         time.sleep(3)
-    except Exception as e:  # noqa: BLE001
-        return False, _scrub(f"sign-in form: {type(e).__name__}: {e}")
-    html_text = _oc_content(page)
+    except wp_camofox.CamofoxError as e:
+        return False, _scrub(f"sign-in form: {e}")
+    html_text = _oc_content(tab)
     if _has(html_text, OC_WEB.get("login_error_markers")):
         return False, "sign-in rejected (invalid email or password)"
     if not oc_is_logged_in(html_text):
@@ -1375,8 +1366,7 @@ def oc_unconfigured_reason():
     if oc_web_configured() or _oc_token():
         return None
     if not oc_web_available():
-        return ("cloakbrowser not installed in this interpreter (repo .venv has it); the website "
-                "mode needs it")
+        return wp_camofox.missing_note("the OpenCorporates website mode")
     return ("not configured: run `wp_corp.py opencorporates-login` (free account) — or pass "
             "--provider opencorporates for an anonymous run (company pages only; searches are gated)")
 

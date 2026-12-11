@@ -92,7 +92,7 @@ PUBLIC_CLASS = [
     (r"\bWayback\b", "web-archive"),
     (r"\bCDX\b", "archive-index"),
     (r"\bIPinfo\b", "IP/ASN data"),
-    (r"(?-i:\bMoli\b)", "headless renderer"),   # case-sensitive: `moli` is an ordinary word elsewhere
+    (r"\bCamou?fox\b", "headless renderer"),
     (r"\bpivot_extract\b|\bpipeline open\b|\bcase-store\b|\bkb_ingest\b|\bintel\.py\b|\breference ledger\b|\boperators ledger\b|\bthe KB\b|\bknowledge base\b",
      "the case record"),
 ]

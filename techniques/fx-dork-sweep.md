@@ -1,7 +1,7 @@
 # fx-dork-sweep
 
 ## Purpose
-Execute Google-style dork sweeps across Telegram ecosystem, document-hosting platforms, and target-domain filetypes. Builds precision queries, runs through a free 4-tier fallback cascade (WebSearch → Bing → DuckDuckGo → agent-browser), then — only when every free tier failed — a metered SerpApi Google tier (Tier 5, needs `SERPAPI_KEY`, skipped under free-only), deduplicates hits, and records findings to subject registry.
+Execute Google-style dork sweeps across Telegram ecosystem, document-hosting platforms, and target-domain filetypes. Builds precision queries, runs through a free 4-tier fallback cascade (WebSearch → Bing → DuckDuckGo → Camofox browser), then — only when every free tier failed — a metered SerpApi Google tier (Tier 5, needs `SERPAPI_KEY`, skipped under free-only), deduplicates hits, and records findings to subject registry.
 
 ## Quick Reference
 | Item | Detail |
@@ -96,12 +96,12 @@ Invoke tiers sequentially. Escalate only on failure signal. Add 2s delay between
 # Transition: Tier 4
 ```
 
-**Tier 4 — agent-browser (last resort):**
+**Tier 4 — Camofox browser (last resort):**
 ```
-# Tool: agent-browser (Playwright)
-# Mode: headless=false, user-data-dir=persistent for cookie warmth
-# Invocation: navigate to https://www.google.com/search?q={URLENC}
-# Evidence: mandatory screenshot at results page
+# Tool: camofox CLI (Camoufox/Firefox — see techniques/camofox-browser.md)
+# Profile: persistent `--user dork-sweep` for cookie warmth (cookies survive between runs)
+# Invocation: camofox open "https://www.google.com/search?q={URLENC}" --user dork-sweep
+# Evidence: mandatory screenshot at results page (camofox screenshot --full-page --output <file> --user dork-sweep)
 # Failure: CAPTCHA prompt → Tier 5 if SERPAPI_KEY is set and the run is not free-only,
 #          else log collection-gap, do NOT retry
 ```
@@ -139,7 +139,7 @@ run Baidu **in addition** to the Western cascade — it is a different corpus, n
 ```
 # Tool: pydork (uv tool install pydork)
 pydork search -t baidu -- '"关键词" site:example.com'
-# Browser fallback: agent-browser -> https://www.baidu.com/s?wd={URLENC}
+# Browser fallback: camofox open "https://www.baidu.com/s?wd={URLENC}" --user dork-sweep
 # WeChat 公众号 articles: only reachable via https://weixin.sogou.com/weixin?type=2&query={URLENC}
 ```
 

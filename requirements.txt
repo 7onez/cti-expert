@@ -9,8 +9,9 @@
 #
 # Install:  uv venv && uv pip install -r requirements.txt
 # System tools (not pip): pandoc + xelatex (IntelReport PDF), graphviz `dot` (IntelGraph),
-#   Node.js 20+ or Bun for Pele (IntelGraph Mermaid figures) and librsvg `rsvg-convert` to rasterise them
-#   — see the per-skill requirements.txt for each.
+#   Node.js 20+ or Bun for Pele (IntelGraph Mermaid figures) and librsvg `rsvg-convert` to rasterise them,
+#   and Camofox (npm `camofox-browser`, Node.js 22+) for every browser render, screenshot and engage
+#   session — there are no Python browser deps; see the per-skill requirements.txt for each.
 
 # --- pipeline brain (harness) ---
 claude-agent-sdk>=0.1.0     # LLM-driven Collect→Correlate→Assess orchestrator + MCP server
@@ -30,11 +31,10 @@ pillow>=10.0             # image handling for the pyzbar QR path
 psycopg[binary]>=3.1     # crt.sh public PostgreSQL fallback (wp_ct) when the crt.sh web front end is
                          # down; absent → that fallback is skipped with a status note, never an error
 
-# --- authentication surface (Engage) — OPTIONAL, and deliberately not pinned above ---
+# --- authentication surface (Engage) ---
 # Engage's detection half (en_forms) is stdlib+requests and needs nothing extra. Driving a real
-# browser to register/log in on a synthetic persona needs Playwright; without it en_engage falls
-# back to a manual runbook rather than failing, so this stays opt-in:
-#   uv pip install playwright && playwright install chromium
+# browser to register/log in on a synthetic persona runs on Camofox (npm, installed by
+# scripts/install.sh) — no Python package.
 
 # --- egress proxy / rotation (/proxy) — OPTIONAL ---
 # HTTP/HTTPS proxies work with the stdlib and need nothing. SOCKS proxies

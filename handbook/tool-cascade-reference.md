@@ -26,8 +26,7 @@ Quick reference for all CLI tools used by Free OSINT Expert modules. Covers inst
 | **Waymore** | `pip3 install waymore` | Python | Archive URL Mining |
 | **cloudscraper** | `pip3 install cloudscraper` | Python | Anti-bot bypass (USPhoneBook) |
 | **whoisdomain** | `pip3 install whoisdomain` | Python | Universal WHOIS (IANA auto-detect) |
-| **Scrapling** | `pip3 install scrapling` | Python | Adaptive web scraping (static) |
-| **Scrapling (full)** | `pip3 install "scrapling[fetchers]" && scrapling install` | Python | Anti-bot + JS rendering |
+| **Camofox** | `npm install -g --allow-scripts=camofox-browser camofox-browser@<pin>` (pin: `intel_engine/WebPivot/references/camofox.json`; default install) | Node.js | Browser: JS rendering, Cloudflare challenges, screenshots |
 | **AgentFlow** | `pip3 install agentflow-py` | Python | Orchestration (parallel enrichment) |
 
 > Last updated: 2026-04-16. Always verify install commands against upstream repos.
@@ -240,13 +239,12 @@ different services entirely. See [`techniques/threat-intel.md`](../techniques/th
 
 | Priority | Tool | Method | Notes |
 |----------|------|--------|-------|
-| 1 (Screenshots) | agent-browser | Playwright full automation | Interactive, visual evidence |
-| 2 (JS-heavy) | Scrapling DynamicFetcher | `DynamicFetcher.get(url)` | Playwright-backed, JS rendering |
-| 3 (Anti-bot) | Scrapling StealthyFetcher | `StealthyFetcher.get(url)` | Cloudflare bypass, fingerprint spoofing |
-| 4 (Fast static) | Scrapling Fetcher | `Fetcher.get(url)` | ~2ms parse, adaptive selectors |
-| 5 (CLI) | WebFetch | Claude tool | Built-in, no deps |
-| 6 (Search) | WebSearch | Claude tool | Google results only |
-| 7 (Raw) | curl | `curl -sL url` | Last resort |
+| 1 (Fast static) | Engine fetch | `pivot_extract.py <url>` | `requests`/urllib through the egress policy |
+| 2 (JS-heavy / screenshots) | Camofox | `pivot_extract.py --render` / `--screenshot` · `camofox open <url>` | Firefox (Camoufox) render, interactive, visual evidence |
+| 3 (Anti-bot) | Camofox → FlareSolverr | `pivot_extract.py --solve-cf [--flaresolverr URL]` | Longer Camofox challenge wait, then FlareSolverr |
+| 4 (CLI) | WebFetch | Claude tool | Built-in, no deps |
+| 5 (Search) | WebSearch | Claude tool | Google results only |
+| 6 (Raw) | curl | `curl -sL url` | Last resort |
 
 ---
 

@@ -43,7 +43,7 @@ Two halves, deliberately split by risk:
 - **Email confirmation.** When a funnel gates on an email-confirmation click, the persona must use a
   **real mailbox you control** — one of a small **puppet-inbox pool** the analyst provisions ahead of
   time. Mint the persona `--from-pool`, run `en_engage --await-confirm`: it registers, `en_inbox`
-  waits for the confirmation email in that mailbox and extracts the link, the **browser** opens it
+  waits for the confirmation email in that mailbox and extracts the link, the **browser** (Camofox) opens it
   (so the click comes from research egress), then login proceeds. `en_inbox` only **reads** a mailbox
   you own over IMAP — it never sends mail and never touches anyone else's inbox.
 - **Hard KYC (government ID / selfie / liveness) is a STOP.** The tool never fabricates or uploads
@@ -83,8 +83,13 @@ enforcement referral begins.
 
 ## The scripts
 
-Zero required dependencies (Python 3 stdlib). `requests` is used for fetching if present;
-`playwright` is used to drive the browser engagement if present, else you get a manual runbook.
+Zero required Python dependencies (Python 3 stdlib). `requests` is used for fetching if present;
+the browser engagement is driven in **Camofox** (`WebPivot/tools/wp_camofox.py` — a Camoufox/Firefox
+REST server the installer sets up) when it is available, else you get a manual runbook. It runs in
+its own persistent `engage` browser profile, through `--proxy` or else the process's pool proxy
+(plain-http proxies only — a SOCKS proxy is refused, never sent direct), and the result's `egress`
+names the proxy actually used (credentials never echoed). The members-area API JSON responses
+Camofox records land in `session_*/api_log.json`.
 
 ```bash
 EN=~/.claude/skills/Engage/tools ; CASE=cases/<case>

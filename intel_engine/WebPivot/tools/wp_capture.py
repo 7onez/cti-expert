@@ -187,12 +187,12 @@ def _same_site(url: str, seed_host: str) -> bool:
 
 # --------------------------------------------------------------------------- the capture
 def _proxy_used(proxy: str = None):
-    """The proxy this process actually egresses through — the shared resolver wp_browser uses
-    (explicit, else the /cti-proxy pool exported into the environment), so the manifest names the
-    same egress the fetch took."""
+    """The proxy this process actually egresses through — the shared resolver the browser engine
+    uses (explicit, else the /cti-proxy pool exported into the environment), so the manifest names
+    the same egress the fetch took."""
     try:
-        import wp_browser
-        return wp_browser.resolve_proxy(proxy)
+        import wp_camofox
+        return wp_camofox.resolve_proxy(proxy)
     except Exception:        # noqa: BLE001 — the egress note then says direct/unknown, never fails
         return proxy
 

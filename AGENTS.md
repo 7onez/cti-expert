@@ -44,6 +44,12 @@ seeds ──► collect_core.collect_many() ─► WebPivot/tools/pivot_extract.
   `harness/case_scope.py`) means *no metered credits*; every metered engine in
   `wp_analyze.enrich_live` is `have_x = configured() and not free_only`. Hostile-target egress is a
   different gate (`collect_core.py` egress block, `harness/audit.gate()`: passive/proxy required).
+- **One browser engine.** Every browser step — `--render` DOMs, the `--solve-cf` escalation (Camofox
+  challenge wait, then FlareSolverr), screenshots, render_confirm, engage, the masothue /
+  OpenCorporates sessions — goes through `WebPivot/tools/wp_camofox.py` to a Camofox server (loopback,
+  auto-started; `references/camofox.json`). No other module talks to a browser. Browser egress takes
+  plain-http proxies only — a SOCKS proxy is refused, never sent direct; the Firefox fingerprint and
+  User-Agent are never overridden.
 - **Attribution safety is structural.** Only registrant e-mail/phone are decisive join keys
   (`evidence_report.py`); `KB.shared_indicators()` clusters on *edges* only, so co-tenancy is
   written with `add_fact` (never `add_edge`); `case_state._HOST_YIELDING_SOURCES` lists the only
@@ -118,7 +124,7 @@ uv run "$S/generate-cti-docx-hybrid.py" REPORT.md REPORT.json REPORT.docx --pdf 
 uv run "$S/redact.py" REPORT.md -o REPORT.redacted.md --map REPORT.map.json     # opt-in; never ship the map
 
 # Install (bootstraps uv, venv at ~/.claude/skills/.venv; OS-native binaries)
-bash scripts/install.sh [--headless] [--all]      # Windows: scripts/install.ps1 [-Headless] [-All]
+bash scripts/install.sh [--all]                  # Windows: scripts/install.ps1 [-All]
 ```
 
 There is no formatter, linter, or lockfile in the repo; `audit.sh` is the only gate.
@@ -210,11 +216,12 @@ There is no formatter, linter, or lockfile in the repo; `audit.sh` is the only g
 - Optional, feature-scoped tooling — never make baseline: pandoc ≥ 3.0 + xelatex (IntelReport PDF/DOCX),
   Graphviz `dot` (graphs/cloud figure), Node.js ^22.23.4 / ^24.22.1 / ≥ 26.12.1 (REA 7.0.0's range,
   the strictest consumer; the installer adds the latest LTS, checksum-verified) for Archify (blueprint;
-  `CTI_ARCHIFY=0` skips), agent-browser, REA and Pele (or Bun; the pinned Mermaid renderer behind IntelGraph figures — `references/pele.json`,
+  `CTI_ARCHIFY=0` skips), REA and Pele (or Bun; the pinned Mermaid renderer behind IntelGraph figures — `references/pele.json`,
   fetched into the gitignored `IntelGraph/vendor/pele/`; PNG/PDF via `rsvg-convert` → headless
-  Chrome/Edge → cairosvg, last because it drops label emoji), Playwright/Chromium (screenshots,
-  engage, Cloudflare escalation — `--headless`), Moli (DOM renders, default install;
-  `CTI_BROWSER=auto|moli|chromium`). All degrade loudly.
+  Chrome/Edge → cairosvg, last because it drops label emoji), Camofox (the one browser: renders,
+  screenshots, engage, Cloudflare escalation, walled registries — default install from npm, pin in
+  `WebPivot/references/camofox.json`, `NO_CAMOFOX=1` opts out; `CAMOFOX_URL` / `CAMOFOX_API_KEY` /
+  `CAMOFOX_BIN`; the loopback server auto-starts). All degrade loudly.
 - `INTEL_HOME` defaults to the vendored `intel_engine/`; to override, **export** it in the process
   (an `.env`-only value loses to the resolver). Cases live only under `$INTEL_HOME/cases/<id>/`.
 - **Data root** (`intel_engine/tools/data_home.py`, store list in `tools/kb/references/data_home.json`):

@@ -200,13 +200,15 @@ because the fix is different from a normal block: **a User-Agent swap does NOT b
 challenge** — it needs a browser that runs the challenge JS. Escalation ladder, weakest→strongest
 (all already in the tool): full browser headers (always on) → `--rotate-ua` → **residential/rotating
 `--proxy` / `--proxy-range`** (CF blocks datacenter IPs hardest — this is usually the deciding
-factor) → `--render` (Playwright executes the JS) → **`--solve-cf`**, which on a detected challenge
-tries a **FlareSolverr** instance (`--flaresolverr URL` or `$FLARESOLVERR_URL`; run
-`docker run ghcr.io/flaresolverr/flaresolverr`) and then a Playwright render. FlareSolverr drives a
-real headless browser and returns the solved HTML + cookies — the proper way to *collect* a
-CF-walled page; we never forge a `cf_clearance` token. ⚠️ **Authorized OSINT only**
-(`EthicalFramework.md`) — use non-attributable egress. Note the `--solve-cf` render path needs
-Playwright in the running interpreter (use the WebPivot `.venv`).
+factor) → `--render` (a Camofox render runs the challenge JS and waits for it to clear) →
+**`--solve-cf`**, which on a detected challenge retries the Camofox render with the longer
+escalation wait (`cloudflare.escalation_wait_seconds` in `references/camofox.json`) and then falls
+back to a **FlareSolverr** instance (`--flaresolverr URL` or `$FLARESOLVERR_URL`; run
+`docker run ghcr.io/flaresolverr/flaresolverr`). Both run the challenge in a real browser and return
+the solved page — the proper way to *collect* a CF-walled page; we never forge a `cf_clearance`
+token, and a page still challenged is recorded as the challenge. ⚠️ **Authorized OSINT only**
+(`EthicalFramework.md`) — use non-attributable egress; a browser step takes a plain-http proxy
+only (a SOCKS proxy is refused, never sent direct).
 
 ## Not archived yet? Create a snapshot to pivot on (`--archive-missing`)
 

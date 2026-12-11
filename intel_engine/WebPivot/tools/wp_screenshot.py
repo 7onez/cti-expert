@@ -8,23 +8,31 @@ if it is captured the way the rest of the evidence chain is: rendered post-JS (s
 what the page actually displays, not the empty SPA shell), written to the case evidence store
 with a UTC timestamp, and HASHED so its integrity can be re-verified and cited.
 
-This wraps `wp_net.render_dom` (Playwright/Chromium) to save the PNG, then does the evidence
-part `render_dom` does not: sha256 the image, record its pixel dimensions and the page title,
+This renders the page on Camofox (`wp_camofox` — a Camoufox/Firefox build with engine-level
+fingerprint spoofing that clears Cloudflare challenges) to take the PNG, then does the evidence
+part a render does not: sha256 the image, record its pixel dimensions and the page title,
 and append a per-case manifest row — mirroring wp_capture's model so a screenshot cites the
 SAME WAY a DOM capture does (cite the sha256, not the path). Captures are timestamped and
 never overwritten, so re-capturing a page dates any change between the two.
 
 Each manifest entry also carries the collection context (wp_custody, handbook §5): `collector`,
 `persona`, `egress_ip` (or null plus `egress_note`), the local `clock_sync` state at collection
-start, and the tool and browser versions (`tool_version`, `browser`, `browser_version`,
-`playwright_version`). Inside a case store the capture and every verify append to the custody log
-`cases/<case>/evidence/custody.jsonl`, and a PNG that verifies is made read-only. The per-case
-manifest itself stays writable — it is appended on every capture — and is never what a report
-cites; the PNG's sha256 is.
+start, and the tool and browser versions (`tool_version`, `browser` = "camofox", `browser_version`
+= the Camofox server version, `engine` = "camoufox"). Inside a case store the capture and every
+verify append to the custody log `cases/<case>/evidence/custody.jsonl`, and a PNG that verifies is
+made read-only. The per-case manifest itself stays writable — it is appended on every capture —
+and is never what a report cites; the PNG's sha256 is.
+
+The browser keeps Camoufox's own Firefox fingerprint (no User-Agent override: a foreign UA on
+Firefox is a detectable inconsistency). A Cloudflare interstitial is given
+camofox.json `cloudflare.wait_seconds` to clear before the shot; one that does not clear is
+captured as-is and SAID so in `actions`. A TLS certificate error is not rendered past — the
+capture fails with the certificate error named, which is itself the finding to record.
 
 OPSEC: this is an OUTBOUND, attributable fetch — a real browser hits the target from your
 egress. On hostile infrastructure pass `--proxy` so the request does not carry the analyst's
-own IP. Requires Playwright (the WebPivot venv / `RENDER_PY`).
+own IP (plain-http proxies only; a SOCKS proxy is refused, never sent direct). Requires Camofox
+(`wp_camofox.INSTALL_HINT`).
 
 CLI:
     python3 wp_screenshot.py <url> --case <ID> [--proxy URL] [--label "..."] [--json]
@@ -41,13 +49,13 @@ import os
 import re
 import struct
 import sys
+import time
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # import wp_net / wp_refs standalone
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # import wp_camofox / wp_refs standalone
 
 # Per-call ceiling — ONE resolver (wp_timeouts: env → .env → references/timeouts.json → 18000s / 5 h).
-# Applied to the Playwright page.goto timeout below.
+# Applied to the navigation below.
 from wp_timeouts import CALL_TIMEOUT, floor as _floor  # noqa: E402
-from wp_ua import DEFAULT_UA  # noqa: E402 — the one User-Agent source (Android Chrome)
 import wp_custody  # noqa: E402 — collection context, custody log, seal
 
 try:
@@ -69,8 +77,8 @@ _FALLBACK = {
 _REFS = load_ref(ref_path(__file__, "screenshot.json"), _FALLBACK)
 CAP = _REFS["capture"]
 LAYOUT = _REFS["layout"]
-# The browser UA sent to the target: the shared Android default unless screenshot.json overrides it.
-CAPTURE_UA = CAP.get("user_agent") or DEFAULT_UA
+# A certificate error Firefox refuses to render past (NSS / mozilla::pkix codes).
+_TLS_ERR = re.compile(r"\b(?:SSL_ERROR_[A-Z_]+|SEC_ERROR_[A-Z_]+|MOZILLA_PKIX_ERROR_[A-Z_]+)\b")
 SCREENSHOT_VERSION = "wp_screenshot/2"   # /2: collection context, browser versions, custody + seal
 _ENGINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -80,14 +88,6 @@ def case_home(root: str = None) -> str:
     vendored intel_engine/ — never the caller's cwd (AGENTS.md: cases live under
     $INTEL_HOME/cases/<id>/ only; a cwd default split one case across two stores)."""
     return root or os.environ.get("INTEL_HOME") or _ENGINE
-
-
-def _playwright_version():
-    try:
-        from importlib.metadata import version
-        return version("playwright")
-    except Exception:                                            # noqa: BLE001
-        return None
 
 
 def _utc_stamp() -> str:
@@ -120,7 +120,7 @@ def _title(html: str):
 
 
 def capture_screenshot(url: str, case: str = None, outdir: str = None, root: str = None,
-                       proxy: str = None, timeout: int = None, ua: str = None,
+                       proxy: str = None, timeout: int = None,
                        label: str = None, click: str = None, wait_selector: str = None,
                        wait_after: float = None, full_page: bool = True,
                        extra: dict = None, host: str = None, collector: str = None,
@@ -137,15 +137,12 @@ def capture_screenshot(url: str, case: str = None, outdir: str = None, root: str
     URL and its archived_at) and `host` files the capture under the SUBJECT host when `url` is a
     third-party copy of it (a web-archive snapshot URL is not the host it shows).
     """
-    import wp_browser
-    if not wp_browser.chromium_available():
-        # Evidence pixels are Chromium-only by design: a Moli software-paint PNG is not what a
-        # victim's browser showed, so there is no fallback engine here.
-        raise RuntimeError(wp_browser.chromium_missing_note())
-    from playwright.sync_api import sync_playwright              # lazy: playwright only needed here
+    import wp_camofox
+    if not wp_camofox.available():
+        raise RuntimeError(wp_camofox.missing_note("evidence screenshots"))
 
     root = case_home(root) if case else (root or ".")
-    proxy_used = wp_browser.resolve_proxy(proxy)
+    proxy_used = wp_camofox.resolve_proxy(proxy)
     context_ev = (wp_custody.evidence_root(outdir) if outdir else
                   wp_custody.case_evidence_dir(case, root) if case else None)
     context = wp_custody.collection_context(proxy_used, collector, persona, egress_ip,
@@ -162,52 +159,57 @@ def capture_screenshot(url: str, case: str = None, outdir: str = None, root: str
     os.makedirs(base, exist_ok=True)
     stamp = _utc_stamp()
     png = os.path.join(base, f"{stamp}.png")
-    to_ms = _floor(timeout or CAP["timeout_seconds"]) * 1000
+    to_s = _floor(timeout or CAP["timeout_seconds"])
     actions: list[str] = []
-    with sync_playwright() as p:
-        browser = p.chromium.launch(**wp_browser.chromium_launch_kwargs(proxy))
-        try:
-            browser_version = browser.version
-        except Exception:                                        # noqa: BLE001
-            browser_version = None
-        ctx = browser.new_context(user_agent=ua or CAPTURE_UA,
-                                  viewport={"width": 1280, "height": 800})
-        page = ctx.new_page()
-        try:
-            page.goto(url, timeout=to_ms, wait_until="networkidle")
-        except Exception as e:                                   # noqa: BLE001
-            m = re.search(r"net::(ERR_CERT_[A-Z_]+)", str(e))
-            if not m:
-                browser.close()
-                raise
-            # A certificate that does not match the hostname is itself evidence (a shared or
-            # mis-provisioned cert). Render anyway and SAY so in the manifest, never silently.
-            ctx.close()
-            ctx = browser.new_context(user_agent=ua or CAPTURE_UA,
-                                      viewport={"width": 1280, "height": 800}, ignore_https_errors=True)
-            page = ctx.new_page()
-            page.goto(url, timeout=to_ms, wait_until="networkidle")
-            actions.append(f"TLS certificate error ignored ({m.group(1)})")
-        if click:
+    try:
+        with wp_camofox.open_tab(proxy_used, purpose="screenshot", url=url, timeout=to_s) as tab:
             try:
-                page.get_by_text(click, exact=False).first.click(timeout=8000)
-                page.wait_for_load_state("networkidle", timeout=to_ms)
-                actions.append(f"clicked text '{click}'")
-            except Exception as e:                               # noqa: BLE001
-                actions.append(f"click '{click}' FAILED ({str(e).splitlines()[0][:80]})")
-        if wait_selector:
-            try:
-                page.wait_for_selector(wait_selector, timeout=10000)
-                actions.append(f"waited for selector {wait_selector}")
-            except Exception:                                    # noqa: BLE001
-                actions.append(f"selector {wait_selector} NOT seen")
-        if wait_after:
-            page.wait_for_timeout(int(float(wait_after) * 1000))
-            actions.append(f"settled {wait_after}s")
-        final_url = page.url
-        html = page.content()
-        data = page.screenshot(full_page=full_page)
-        browser.close()
+                tab.wait(timeout=to_s)
+            except wp_camofox.CamofoxError:
+                pass                                             # loaded; the network never idled
+            wp_camofox.settle_challenge(tab, tab.content(), wp_camofox.CLOUDFLARE["wait_seconds"])
+            if click:
+                try:
+                    tab.click(f"text={click}")
+                    try:
+                        tab.wait(timeout=to_s)
+                    except wp_camofox.CamofoxError:
+                        pass
+                    actions.append(f"clicked text '{click}'")
+                except wp_camofox.CamofoxError as e:
+                    actions.append(f"click '{click}' FAILED ({str(e).splitlines()[0][:80]})")
+            if wait_selector:
+                probe = f"document.querySelector({json.dumps(wait_selector)})!==null"
+                deadline = time.monotonic() + 10
+                seen = False
+                while not seen and time.monotonic() < deadline:
+                    try:
+                        seen = bool(tab.evaluate(probe))
+                    except wp_camofox.CamofoxError:
+                        break                                    # an invalid selector never appears
+                    if not seen:
+                        time.sleep(0.5)
+                actions.append(f"waited for selector {wait_selector}" if seen
+                               else f"selector {wait_selector} NOT seen")
+            if wait_after:
+                time.sleep(float(wait_after))
+                actions.append(f"settled {wait_after}s")
+            final_url = tab.url or url
+            html = tab.content()
+            if wp_camofox.is_challenge(html):
+                actions.append("Cloudflare challenge did not clear within "
+                               f"{wp_camofox.CLOUDFLARE['wait_seconds']}s — the capture shows the interstitial")
+            data = tab.screenshot(full_page=full_page)
+    except wp_camofox.CamofoxError as e:
+        m = _TLS_ERR.search(str(e))
+        if not m:
+            raise
+        # The certificate itself is the evidence (a shared or mis-provisioned cert); Camofox
+        # cannot render past it, so there is no capture to claim.
+        raise wp_camofox.CamofoxError(
+            f"TLS certificate error ({m.group(0)}) at {url}: the browser does not render past an "
+            "invalid certificate, so no screenshot was taken — record the certificate error itself") from e
+    browser_version = wp_camofox.version()
 
     n = 2
     while True:
@@ -236,9 +238,9 @@ def capture_screenshot(url: str, case: str = None, outdir: str = None, root: str
         "full_page": full_page,
         "tool": "wp_screenshot",
         "tool_version": SCREENSHOT_VERSION,
-        "browser": "chromium",
+        "browser": "camofox",
         "browser_version": browser_version,
-        "playwright_version": _playwright_version(),
+        "engine": "camoufox",
         "host": host,
         **context,
     }
@@ -363,7 +365,6 @@ def _main() -> None:
                     help="directory holding cases/ (default: $INTEL_HOME, else intel_engine/)")
     ap.add_argument("--proxy", help="research egress (http://host:port) — use on hostile infra")
     ap.add_argument("--timeout", type=int, help="navigation timeout, seconds")
-    ap.add_argument("--ua", help="override the browser User-Agent")
     ap.add_argument("--label", help="a short caption stored with the capture")
     ap.add_argument("--click", metavar="TEXT",
                     help="before capturing, click the first element whose text contains TEXT "
@@ -393,7 +394,7 @@ def _main() -> None:
         ap.error("a url is required (or use --verify)")
     try:
         e = capture_screenshot(a.url, case=a.case, outdir=a.outdir, root=a.root, proxy=a.proxy,
-                               timeout=a.timeout, ua=a.ua, label=a.label, click=a.click,
+                               timeout=a.timeout, label=a.label, click=a.click,
                                wait_selector=a.wait_selector, wait_after=a.wait_after,
                                full_page=a.full_page, collector=a.collector, persona=a.persona,
                                egress_ip=a.egress_ip)

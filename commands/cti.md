@@ -477,11 +477,12 @@ from the case dir, not hand-written and not harness-only:
 python3 "$SKILL_DIR/scripts/backend/intel.py" house-report <CASE-ID>      # → cases/<CASE-ID>/report/CTI-REPORT-<CASE-ID>-<date>.{pdf,docx,house.md} + figures
 #   flags: --no-screenshots (fully offline) · --no-archive-fallback · --max-screenshots N · --screenshot-timeout S
 ```
-Its only egress is the landing-page step: hosts without a screenshot on disk are rendered in headless
-Chromium through the research-egress proxy policy (proxied, or direct only if the store allows it;
-blocked → stated in the report, never forced). A page that will not render, or renders near-empty, falls
-back to the newest public web-scan screenshot, then a rendered web-archive snapshot — captioned as such,
-dated by the archive, linked in Appendix B, and labelled a previous owner's page when it predates the
+Its only egress is the landing-page step: hosts without a screenshot on disk are rendered in the Camofox
+browser through the research-egress proxy policy (proxied — plain-http proxies only, a SOCKS proxy is
+refused — or direct only if the store allows it; blocked → stated in the report, never forced). A page
+that will not render, or renders near-empty, falls back to the newest public web-scan screenshot, then a
+rendered web-archive snapshot — captioned as such, dated by the archive, linked in Appendix B, and
+labelled a previous owner's page when it predates the
 current registration (drop-catch evidence, not the operator's landing page). Negative archive lookups are
 cached 7 days. Note the Assess phase may run the `/harness` deepening loop first when the frontier has
 not converged (`--no-harness` opts out); the Deliver prompts come after it.

@@ -17,12 +17,14 @@ Design:
     The render NEVER lowers a static verdict: reconciliation takes the max, and non-corroboration
     of a static signal is surfaced as `static_only_higher` for the analyst to weigh — it is not
     applied as a downgrade.
-  * The RENDER step (drive Moli or Chromium, hook the clipboard API before any page script runs,
-    dump computed-style hidden elements) is OPTIONAL and lives behind availability checks. It is
+  * The RENDER step (drive Camofox, hook the clipboard API once the page is ready, dump
+    computed-style hidden elements) is OPTIONAL and lives behind availability checks. It is
     an OUTBOUND, attributable, JS-executing fetch of the target, so it requires `--render` and
-    warns (and accepts `--proxy` for a research egress). Engine choice is the engine's own
-    wp_browser rule (Moli when installed and the proxy scheme is verified, else Chromium). Absent a
-    renderer it returns evidence=None with a note — the static verdict stays authoritative.
+    warns (and accepts `--proxy` for a research egress; plain-http only — Camofox refuses any
+    other scheme rather than egress directly). Camofox has no document-start hook, so clipboard
+    writes fired during page load are not observed (the note says `hook: post-ready`); the static
+    ClickFix pass still covers inline payloads. Absent a renderer it returns evidence=None with
+    a note — the static verdict stays authoritative.
 
 Usage (pure reconcile over supplied evidence — the offline path):
   echo '{"clipboard":["powershell -enc AAAA"],"computed_hidden":[]}' \
@@ -30,7 +32,7 @@ Usage (pure reconcile over supplied evidence — the offline path):
   uv run render_confirm.py page.html --evidence ev.json --origin site.com --json
 
 Usage (attempt a live render — optional, needs a renderer; outbound + attributable):
-  uv run render_confirm.py --url https://suspicious.example/ --render --proxy socks5://127.0.0.1:9050
+  uv run render_confirm.py --url https://suspicious.example/ --render --proxy http://127.0.0.1:8080
 
 Exit codes: 0 = ran, 3 = renderer requested but unavailable (reported), 4 = bad input.
 """
@@ -116,13 +118,12 @@ def confirm_from_evidence(html, evidence, origin=None, brands=None):
 
 
 # ------------------------------------------------- optional live render (degrades to a note)
-# One instrumentation pair for both engines: the hook runs before any page script (Playwright
-# add_init_script / Moli --document-start-script) and the probe is evaluated after readiness.
-# A copy of a selected <textarea>/<input> (the classic ClickFix staging) is read from the field's
-# own selection range when getSelection() is empty — Moli does not mirror field selections there.
+# Camofox evaluates the hook once the page is ready (it has no document-start hook), then the
+# probe. A copy of a selected <textarea>/<input> (the classic ClickFix staging) is read from the
+# field's own selection range when getSelection() is empty — field selections are not mirrored there.
 _CLIPBOARD_HOOK = (
-    "window.__clip=[];"
-    "const _w=navigator.clipboard&&navigator.clipboard.writeText;"
+    "(function(){window.__clip=[];"
+    "var _w=navigator.clipboard&&navigator.clipboard.writeText;"
     "if(_w){navigator.clipboard.writeText=function(t){window.__clip.push(String(t));"
     "return _w.call(navigator.clipboard,t);};}"
     "document.execCommand=(function(o){return function(c){"
@@ -133,7 +134,7 @@ _CLIPBOARD_HOOK = (
     "if(a&&typeof a.value==='string'&&a.selectionEnd>a.selectionStart){"
     "s=a.value.substring(a.selectionStart,a.selectionEnd);}}}"
     "window.__clip.push(String(s));}catch(e){}}"
-    "return o.apply(document,arguments);};})(document.execCommand);"
+    "return o.apply(document,arguments);};})(document.execCommand);return true;})()"
 )
 _HIDDEN_PROBE = (
     "Array.from(document.querySelectorAll('*')).filter(function(e){"
@@ -145,101 +146,67 @@ _HIDDEN_PROBE = (
     "concealment:getComputedStyle(e).display==='none'?'display:none':'hidden',"
     "severity:(e.querySelector('input[type=password]')?'high':'medium')};})"
 )
+_PROBE = ("(function(){return {clipboard:(window.__clip||[]).filter(Boolean),"
+          "computed_hidden:" + _HIDDEN_PROBE + "};})()")
 
 
-def _wp_browser():
-    """The engine's browser router (intel_engine/WebPivot/tools/wp_browser.py), or None when this
+def _wp_camofox():
+    """The engine's browser module (intel_engine/WebPivot/tools/wp_camofox.py), or None when this
     script runs without the vendored engine (stateless Tier 3)."""
     here = os.path.dirname(os.path.abspath(__file__))
     for root in (os.environ.get("INTEL_HOME"), os.path.join(here, "..", "intel_engine")):
         tools = os.path.join(root, "WebPivot", "tools") if root else ""
-        if tools and os.path.isfile(os.path.join(tools, "wp_browser.py")):
+        if tools and os.path.isfile(os.path.join(tools, "wp_camofox.py")):
             if tools not in sys.path:
                 sys.path.insert(0, tools)
             try:
-                import wp_browser
-                return wp_browser
+                import wp_camofox
+                return wp_camofox
             except Exception:  # noqa: BLE001
                 return None
     return None
 
 
-def _render_available(proxy=None):
-    """(engine, why): 'moli' | 'playwright' | 'agent-browser' | None. Never raises."""
-    wb = _wp_browser()
-    if wb is not None:
-        engine, why = wb.select_dom_engine(proxy)
-        if engine:
-            return ("playwright" if engine == "chromium" else engine), why
-        # The router already decided (no Chromium for a pixel/CF render, unverified proxy, …).
-        # agent-browser has no driver here, so reporting it would hide the real reason.
-        return None, why
+def _render_available():
+    """(engine, why): 'camofox' | None. Never raises."""
+    wc = _wp_camofox()
+    if wc is None:
+        return None, "browser engine not vendored (intel_engine/WebPivot/tools/wp_camofox.py)"
     try:
-        import playwright  # noqa: F401
-        return "playwright", "Playwright importable"
-    except Exception:  # noqa: BLE001
-        why = "no engine router"
-    from shutil import which
-    if which("agent-browser"):
-        return "agent-browser", why
-    return None, why
+        if wc.available():
+            return "camofox", "Camofox server reachable or startable"
+        return None, wc.missing_note("renderer confirmation")
+    except Exception as e:  # noqa: BLE001
+        return None, f"camofox probe failed ({e})"
 
 
 def run_render(url, proxy=None):
     """Attempt a live render capturing clipboard writes + computed-hidden elements.
     Returns (evidence_dict|None, note). OPTIONAL: absent a renderer, returns (None, note) — the
     caller keeps the static verdict. This is deliberately the only non-pure function here."""
-    engine, why = _render_available(proxy)
+    engine, why = _render_available()
     if not engine:
-        return None, (f"no renderer available ({why}) — static verdict stands; install Moli "
-                      "(scripts/install.sh) or Chromium (--headless) to enable renderer confirmation")
-    drivers = {"moli": _render_moli, "playwright": _render_playwright}
-    if engine in drivers:
-        try:
-            return drivers[engine](url, proxy)
-        except Exception as e:  # noqa: BLE001
-            return None, f"render failed ({e}); static verdict stands"
-    return None, (f"renderer '{engine}' detected but no driver wired here — "
-                  "run it out-of-band and feed --evidence, or install Moli/Chromium")
+        return None, (f"no renderer available ({why}) — static verdict stands; install Camofox "
+                      "(scripts/install.sh) to enable renderer confirmation")
+    try:
+        return _render_camofox(url, proxy)
+    except Exception as e:  # noqa: BLE001
+        return None, f"render failed ({e}); static verdict stands"
 
 
-def _note(engine, proxy, clip, comp):
-    return (f"rendered with {engine}" + (" via proxy" if proxy else "")
-            + f": {len(clip)} clipboard write(s), {len(comp)} computed-hidden element(s)")
-
-
-def _render_moli(url, proxy=None):
-    """Moli driver: the clipboard hook as a document-start script, one eval for both probes."""
-    wb = _wp_browser()
-    import wp_moli
-    got = wp_moli.eval_page(
-        url, "(function(){return {clipboard:(window.__clip||[]).filter(Boolean),"
-             "computed_hidden:" + _HIDDEN_PROBE + "};})()",
-        timeout=20, proxy=wb.resolve_proxy(proxy), start_script=_CLIPBOARD_HOOK)
+def _render_camofox(url, proxy=None):
+    """Camofox driver: the clipboard hook runs once the page is ready, then one eval for both
+    probes. Clipboard writes fired during load happen before the hook and are not observed."""
+    wc = _wp_camofox()
+    egress = wc.resolve_proxy(proxy)
+    got = wc.eval_page(url, _PROBE, timeout=20, proxy=egress, setup=_CLIPBOARD_HOOK)
     got = got if isinstance(got, dict) else {}
     clip = [c for c in (got.get("clipboard") or []) if c]
     comp = [c for c in (got.get("computed_hidden") or []) if isinstance(c, dict)]
-    return {"clipboard": clip, "computed_hidden": comp}, _note(wp_moli.renderer_tag(), proxy, clip, comp)
-
-
-def _render_playwright(url, proxy=None):
-    """Chromium driver: hook clipboard API, collect computed-hidden elements. Best-effort."""
-    from playwright.sync_api import sync_playwright  # type: ignore
-    wb = _wp_browser()
-    launch = (wb.chromium_launch_kwargs(proxy) if wb
-              else {"headless": True, **({"proxy": {"server": proxy}} if proxy else {})})
-    clip, comp = [], []
-    with sync_playwright() as pw:
-        b = pw.chromium.launch(**launch)
-        try:
-            pg = b.new_page()
-            pg.add_init_script(_CLIPBOARD_HOOK)
-            pg.goto(url, wait_until="networkidle", timeout=20000)
-            clip = [c for c in (pg.evaluate("window.__clip||[]") or []) if c]
-            comp = pg.evaluate(_HIDDEN_PROBE) or []
-        finally:
-            b.close()
-    return {"clipboard": clip, "computed_hidden": comp}, _note("Chromium", proxy, clip, comp)
+    note = (f"rendered with {wc.renderer_tag()}" + (" via proxy" if egress else "")
+            + f" (hook: post-ready — clipboard writes during page load are not observed): "
+            + f"{len(clip)} clipboard write(s), {len(comp)} computed-hidden element(s)")
+    return {"clipboard": clip, "computed_hidden": comp}, note
 
 
 def _read(path):
@@ -262,7 +229,7 @@ def _cli(argv):
     ap.add_argument("input", nargs="?", help="HTML file (or '-') to analyze statically")
     ap.add_argument("--url", help="URL to render (with --render)")
     ap.add_argument("--render", action="store_true", help="attempt a live render (OUTBOUND, attributable)")
-    ap.add_argument("--proxy", help="proxy for the render egress, e.g. socks5://127.0.0.1:9050")
+    ap.add_argument("--proxy", help="proxy for the render egress, plain-http only, e.g. http://127.0.0.1:8080")
     ap.add_argument("--evidence", help="JSON evidence {clipboard[],computed_hidden[]} ('-' for stdin)")
     ap.add_argument("--origin", help="page origin host for off-origin judgement")
     ap.add_argument("--brand", action="append")
@@ -278,7 +245,8 @@ def _cli(argv):
         if not args.url:
             print("error: --render needs --url", file=sys.stderr)
             return 4
-        if not args.proxy:
+        eng = _wp_camofox()
+        if not (args.proxy or (eng.resolve_proxy(None) if eng else None)):
             host = re.sub(r"^[a-z]+://", "", args.url, flags=re.I).split("/")[0]
             print(f"warning: --render performs an OUTBOUND, attributable request to {host} from "
                   f"this machine and executes its JavaScript; use --proxy for a research egress",

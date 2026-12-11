@@ -373,8 +373,8 @@ CLI-first cascade:
   House (profile, previous names, officers, registered-office history), France recherche-entreprises
   (dirigeants), Norway Brreg (roller), Finland PRH (no officers published), SEC EDGAR (CIK, former
   names, business/mailing address). VN routes to `vn_corp`, CN to `cn_recon`.
-- OpenCorporates (~140 jurisdictions) runs on its **free website** in a CloakBrowser session signed
-  in with your free account: run `.venv/bin/python3 wp_corp.py opencorporates-login` once (prompts,
+- OpenCorporates (~140 jurisdictions) runs on its **free website** in a Camofox tab signed
+  in with your free account: run `python3 wp_corp.py opencorporates-login` once (prompts,
   tests the login live, only then saves `OPENCORPORATES_EMAIL`/`_PASSWORD` to the gitignored `.env`;
   the session is reused from `~/.config/cti-expert/sessions/`). Anonymous runs see company pages
   without officers and searches answer `gated: recaptcha` — a collection gap, never a negative.

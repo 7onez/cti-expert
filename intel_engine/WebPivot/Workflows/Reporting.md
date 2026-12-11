@@ -85,8 +85,8 @@ boilerplate filtered out. Importable into MISP or convertible to STIX by MISP's 
 python3 tools/pivot_extract.py <host> --screenshot [PATH]   # implies --render
 ```
 Full-page PNG of what the target actually served (phishing-kit evidence). Implies `--render`
-(needs the playwright venv); path recorded in `result.archives.screenshot`. Bare flag →
-`<out>.png` / `<host>.png`.
+(Camofox browser); path recorded in `result.archives.screenshot`. Bare flag →
+`<out>.png` / `<host>.png`. A TLS certificate error is a failed navigation — no screenshot is claimed.
 
 ## Dead / blocked targets recover passively
 If the live fetch fails (NXDOMAIN, firewall, Cloudflare block), `pivot_extract.py` falls back to

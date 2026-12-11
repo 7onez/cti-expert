@@ -68,7 +68,7 @@ cti-expert/
 │   ├── owasp-audit.md          OWASP Top 10 source code audit
 │   ├── prompt-injection-audit.md AI/LLM security audit
 │   ├── stealer-log-analysis.md Infostealer-log triage, actor attribution & IOC extraction
-│   ├── agent-browser.md        Interactive browser collection & evidence capture (vercel-labs/agent-browser)
+│   ├── camofox-browser.md      Interactive browser collection & evidence capture (Camofox CLI + REST server)
 │   └── ioc-export.md           IOC export (STIX 2.1, flat list)
 │
 ├── experience/                 UX, tiers, and guided flows
@@ -116,7 +116,7 @@ cti-expert/
 │   ├── html_visibility_analysis.py  Visibility-aware HTML analysis — hidden credential forms / off-origin links / off-screen text (PEP 723, zero-dep)
 │   ├── apk_permission_scope.py      APK permission-scope risk scoring (BinaryPivot ext) — combo-based on-device-fraud capability; UTF-8/UTF-16 AXML decode (PEP 723, zero-dep)
 │   ├── kit_template_fingerprint.py  Phishing kit/template structural fingerprint + similarity + commodity-trap grading (PEP 723, zero-dep)
-│   ├── render_confirm.py            Renderer-level confirmation — reconciles static + rendered ClickFix/visibility evidence (PEP 723; optional Moli/Chromium/agent-browser)
+│   ├── render_confirm.py            Renderer-level confirmation — reconciles static + rendered ClickFix/visibility evidence (PEP 723; optional Camofox)
 │   ├── phishtrace_features.py       PhishTrace dynamic-feature characterization from a runtime trace → verdict + exfil IOCs (PEP 723, zero-dep)
 │   ├── cld/cld_api.py               ChongLuaDao premium API client — IoC / denylist / data-leak dataset searches + bulk export / AI URL analysis / STIX-MISP-TAXII feeds (PEP 723 / `uv run`, zero-dep, X-API-Key)
 │   ├── redact.py                    Reversible PII redaction — stable placeholders + exportable map; md/json/csv (PEP 723, zero-dep)

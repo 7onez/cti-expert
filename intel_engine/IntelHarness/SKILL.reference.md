@@ -90,10 +90,10 @@ python3 WebPivot/tools/pivot_extract.py <url> --pretty \
 ```
 - `--archive-missing` submits a Wayback snapshot so the copy survives takedown; `--master` appends
   every pivot to the case evidence ledger. Add `--render --screenshot cases/<CASE>/screenshots/<host>.png`
-  for visual evidence (needs the WebPivot `.venv` / Playwright).
+  for visual evidence (Camofox browser).
 - **HOSTILE target** → never a bare live fetch: use `--proxy-range <cidr>` or feed an
   already-saved/archived HTML file. (See `WebPivot/EthicalFramework.md`.)
-- **Cloudflare** interstitial → retry with `--render` (browser) or `--solve-cf --flaresolverr <url>`.
+- **Cloudflare** interstitial → retry with `--solve-cf` (Camofox's longer challenge wait, then FlareSolverr when `--flaresolverr <url>` is given).
 
 **EMPTY-RESULT RULE — never end a seed on silence.** If `pivot_extract` returns zero/near-zero
 pivots or a parked / empty-favicon / NXDOMAIN page (WHOIS+FOFA+urlscan all cold), run the keyless

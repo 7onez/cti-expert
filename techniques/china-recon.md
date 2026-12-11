@@ -154,7 +154,7 @@ Run these **in addition to**, not instead of, Shodan/Censys — the point is ind
 
 ## 4. Baidu / Sogou dorking
 
-`/dork-sweep` cascades Google→Bing→DDG→agent-browser and therefore **misses Chinese-indexed
+`/dork-sweep` cascades Google→Bing→DDG→Camofox and therefore **misses Chinese-indexed
 content entirely**. Add a Baidu tier for CJK targets.
 
 ```bash
@@ -223,7 +223,7 @@ or with a platform tool when a case touches CN-facing operations.
 **MediaCrawler** covers Xiaohongshu/Douyin/Kuaishou/Bilibili/Weibo/Tieba/Zhihu in one tool
 (QR login) — prefer it over per-platform scripts when several platforms are in scope.
 
-Reverse image search on Baidu/Sogou has **no reliable CLI** — browser only (`agent-browser`).
+Reverse image search on Baidu/Sogou has **no reliable CLI** — browser only (`camofox`).
 
 ---
 

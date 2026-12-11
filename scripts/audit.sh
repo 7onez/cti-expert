@@ -401,7 +401,7 @@ for t in tests/test_collect_core.py tests/test_indicator_classification.py tests
          tests/test_ioc_exclusion_gate.py tests/test_subdomain_frontier.py tests/test_search_pivot_fallback.py \
          tests/test_proxy.py tests/test_github_harvest.py tests/test_cld_reputation.py \
          tests/test_call_timeout.py tests/test_registrable_psl.py tests/test_landlord_ip.py tests/test_social_handle.py \
-         tests/test_archify_blueprint.py tests/test_render_parity.py \
+         tests/test_archify_blueprint.py tests/test_camofox_engine.py \
          tests/test_email_hygiene_nullmx.py scripts/test_pivot_orchestrator.py tests/test_handle_rarity.py \
          tests/test_osint_tools.py tests/test_cluster_corroboration.py tests/test_social_noise_classification.py \
          tests/test_keyed_feeds.py tests/test_reference_type_infer.py tests/test_query_entity_lookup.py \

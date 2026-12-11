@@ -40,17 +40,19 @@ CLI:
   python3 wp_vncorp.py --by-phone "+84 90 000 0000"
   python3 wp_vncorp.py --by-person "Nguyen Van Example" --corroborate "province=Ha Noi,phone=0900000000"
   python3 wp_vncorp.py 0101234567 --solve-cf [--flaresolverr http://127.0.0.1:8191]
-      (opt-in: a Cloudflare-walled mirror is retried via the OPTIONAL CloakBrowser search-box
-       step where vncorp.json configures one (masothue), then FlareSolverr, then a Chromium
-       render; the per-source `cf_retry: {attempted, ok, reason, via}` says what happened)
+      (opt-in: a Cloudflare-walled mirror is retried via the Camofox search-box step where
+       vncorp.json configures one (masothue), else a Camofox render, then FlareSolverr; the
+       per-source `cf_retry: {attempted, ok, reason, via}` says what happened)
 """
 import argparse
+import contextlib
 import html as _html
 import html.parser
 import json
 import os
 import re
 import sys
+import time
 import unicodedata
 import urllib.parse
 
@@ -64,6 +66,10 @@ try:
     from wp_net import flaresolverr_get as _flaresolverr_get, render_dom as _render_dom  # noqa
 except Exception:  # noqa: BLE001 — the parsers stay usable offline even if the net layer cannot import
     _wp_fetch = _cf_challenge = _flaresolverr_get = _render_dom = None
+try:
+    import wp_camofox  # noqa: E402 — the one browser engine (stdlib-only REST client)
+except Exception:  # noqa: BLE001
+    wp_camofox = None
 
 # --- reference DATA (RULE 3): the fallback is the conservative minimum — one source, the label
 #     map's core fields — so the tool still answers something if the JSON goes missing.
@@ -291,104 +297,94 @@ def _host(url: str) -> str:
     return h[4:] if h.startswith("www.") else h
 
 
-# One CloakBrowser session per vn_corp run (the free tier allows ONE concurrent session): launched
-# lazily on the first walled fetch that has a `cloakbrowser` config, reused for every later one,
-# closed by `_cloak_close()` in the finally of lookup()/reverse_lookup(). A failed launch is
-# remembered so a run does not relaunch per fetch.
-_CLOAK = {}
+# One Camofox tab per vn_corp run (profile `cti-vncorp`, so the Cloudflare clearance cookie
+# persists across runs): opened lazily on the first walled fetch that has a `camofox` config,
+# reused for every later one, closed by `_camofox_close()` in the finally of
+# lookup()/reverse_lookup(). A failed open is remembered so a run does not retry per fetch.
+_CAMOFOX = {}
 
 
-def _cloak_cfg(url: str):
-    """The `cloakbrowser` block of the source whose home_url host is `url`'s host, or None."""
+def _camofox_cfg(url: str):
+    """The `camofox` block of the source whose home_url host is `url`'s host, or None."""
     for spec in SOURCES.values():
-        cfg = spec.get("cloakbrowser") if isinstance(spec, dict) else None
+        cfg = spec.get("camofox") if isinstance(spec, dict) else None
         if isinstance(cfg, dict) and cfg.get("home_url") and _host(cfg["home_url"]) == _host(url):
             return cfg
     return None
 
 
-def _cloak_page(cfg: dict, proxy: str = None):
-    if _CLOAK.get("error"):
-        raise RuntimeError(_CLOAK["error"])
-    if _CLOAK.get("page") is not None:
-        return _CLOAK["page"]
-    import cloakbrowser  # noqa: E402 — OPTIONAL dependency; ImportError is reported by the caller
-    kw = {"headless": bool(cfg.get("headless", True)), "humanize": bool(cfg.get("humanize", True))}
+def _camofox_tab(cfg: dict, proxy: str = None):
+    if _CAMOFOX.get("error"):
+        raise wp_camofox.CamofoxError(_CAMOFOX["error"])
+    if _CAMOFOX.get("tab") is not None:
+        return _CAMOFOX["tab"]
     # Egress: an explicit --proxy always wins. Without one, `use_process_proxy` decides between the
-    # process proxy env (the pool cti_proxy installed) and a DIRECT launch; Chromium would
-    # otherwise read HTTP(S)_PROXY from the env on its own, so "direct" is forced explicitly.
-    pcfg = None
-    if proxy or cfg.get("use_process_proxy", False):
-        try:                              # credentials split out: Chromium rejects inline user:pass@
-            import wp_browser
-            pcfg = wp_browser.proxy_for_chromium(proxy)
-        except Exception:  # noqa: BLE001
-            pcfg = proxy or None
-    if pcfg:
-        kw["proxy"] = pcfg
-    else:
-        kw["args"] = ["--no-proxy-server"]
-    if os.environ.get("CLOAKBROWSER_LICENSE_KEY"):      # else the key saved by `cloakbrowser login`
-        kw["license_key"] = os.environ["CLOAKBROWSER_LICENSE_KEY"]
+    # process proxy env (the pool cti_proxy installed) and an explicit DIRECT session.
+    stack = contextlib.ExitStack()
     try:
-        _CLOAK["browser"] = cloakbrowser.launch(**kw)
-        _CLOAK["page"] = (_CLOAK["browser"].new_page(user_agent=UA) if cfg.get("android_ua", True)
-                          else _CLOAK["browser"].new_page())
-    except Exception as e:  # noqa: BLE001 — licence / binary / launch failure: remember, report
-        _CLOAK["error"] = f"launch failed: {type(e).__name__}: {e}"
-        raise RuntimeError(_CLOAK["error"]) from None
-    return _CLOAK["page"]
+        _CAMOFOX["tab"] = stack.enter_context(wp_camofox.open_tab(
+            proxy, purpose="vncorp", timeout=float(cfg.get("goto_timeout_ms") or 45000) / 1000,
+            resolve=bool(proxy or cfg.get("use_process_proxy", False))))
+    except Exception as e:  # noqa: BLE001 — no server / refused proxy scheme: remember, report
+        stack.close()
+        _CAMOFOX.clear()
+        _CAMOFOX["error"] = f"open failed: {e}"
+        raise wp_camofox.CamofoxError(_CAMOFOX["error"]) from None
+    _CAMOFOX["stack"] = stack
+    return _CAMOFOX["tab"]
 
 
-def _cloak_close(keep_error: bool = False):
-    """Close the run's CloakBrowser session. `keep_error` keeps a failed launch remembered (used
-    before the render fallback, which runs its own sync Playwright and cannot share the loop)."""
-    b, err = _CLOAK.get("browser"), _CLOAK.get("error")
-    _CLOAK.clear()
-    if keep_error and err:
-        _CLOAK["error"] = err
-    if b is not None:
-        try:
-            b.close()
-        except Exception:  # noqa: BLE001
-            pass
+def _camofox_close():
+    """Close the run's Camofox tab (the persistent profile stays on the server)."""
+    stack = _CAMOFOX.get("stack")
+    _CAMOFOX.clear()
+    if stack is not None:
+        stack.close()
 
 
-def _cloak_fetch(url: str, cfg: dict, proxy: str = None):
+def _camofox_fetch(url: str, cfg: dict, proxy: str = None):
     """-> (html|None, reason). A SEARCH url is never navigated to directly: masothue answers a
     direct /Search/ URL (even with the form's token) with a DECOY record — a different, freshly
     registered company — so the query is typed into the home page's search box instead, as a
-    visitor would. Any other url (a record page) is opened directly in the same session."""
+    visitor would. Any other url (a record page) is opened directly in the same tab."""
+    if wp_camofox is None or not wp_camofox.available():
+        return None, "camofox: not installed"
     try:
-        page = _cloak_page(cfg, proxy)
-    except ImportError:
-        return None, "cloakbrowser: not installed"
-    except Exception as e:  # noqa: BLE001
-        return None, f"cloakbrowser: {e}"
-    goto_ms = int(cfg.get("goto_timeout_ms") or 45000)
+        tab = _camofox_tab(cfg, proxy)
+    except wp_camofox.CamofoxError as e:
+        return None, f"camofox: {e}"
+    goto_s = float(cfg.get("goto_timeout_ms") or 45000) / 1000
+    cf_wait = float(wp_camofox.CLOUDFLARE.get("escalation_wait_seconds") or 45)
     try:
         term = (urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
                 .get(cfg.get("query_param") or "q") or [None])[0]
         if term and cfg.get("search_url_re") and re.search(cfg["search_url_re"], url):
             home = cfg["home_url"].rstrip("/")
-            page.goto(cfg["home_url"], timeout=goto_ms, wait_until="domcontentloaded")
-            box = page.locator(cfg.get("input_selector") or "input[name='q']").first
-            box.click()
-            box.type(term)
-            box.press("Enter")
-            page.wait_for_url(lambda u: u.rstrip("/") != home,
-                              timeout=int(cfg.get("result_timeout_ms") or 30000))
+            tab.goto(cfg["home_url"], timeout=goto_s)
+            # the search box only exists once Camoufox has cleared the home page's challenge
+            wp_camofox.settle_challenge(tab, tab.content(), cf_wait)
+            tab.type(cfg.get("input_selector") or "input[name='q']", term)
+            tab.press("Enter")
+            deadline = time.time() + float(cfg.get("result_timeout_ms") or 30000) / 1000
+            while (tab.url or "").split("#")[0].rstrip("/") == home:
+                if time.time() >= deadline:
+                    raise wp_camofox.CamofoxError("search result page never loaded (still on home)")
+                time.sleep(0.5)
         else:
-            page.goto(url, timeout=goto_ms, wait_until="domcontentloaded")
-        page.wait_for_load_state("domcontentloaded")
-        html_text, final = page.content(), page.url
-    except Exception as e:  # noqa: BLE001 — selector drift / timeout: report and fall through
-        return None, f"cloakbrowser: {type(e).__name__}: {str(e).splitlines()[0][:160]}"
+            tab.goto(url, timeout=goto_s)
+        try:
+            tab.wait(timeout=min(goto_s, 30))
+        except wp_camofox.CamofoxError:
+            pass
+        html_text = wp_camofox.settle_challenge(tab, tab.content(), cf_wait)
+        final = tab.url or url
+    except wp_camofox.CamofoxError as e:   # selector drift / timeout / TLS error: report, fall through
+        return None, f"camofox: {str(e).splitlines()[0][:160] if str(e) else type(e).__name__}"
     if not html_text or _cf_challenge(403, {}, html_text):
-        return None, "cloakbrowser: still challenged/blocked"
+        return None, "camofox: still challenged/blocked"
     if _host(final) != _host(url):
-        return None, f"cloakbrowser: landed off-mirror on {_host(final)}"
-    _CLOAK["last_url"] = final
+        return None, f"camofox: landed off-mirror on {_host(final)}"
+    _CAMOFOX["last_url"] = final
     return html_text, None
 
 
@@ -404,24 +400,38 @@ def _solved_url(url: str, info: dict):
 
 
 def _solve_cf(url: str, timeout: int = None, proxy: str = None, flaresolverr: str = None):
-    """Retry a Cloudflare-walled mirror. First, for a source with a `cloakbrowser` config in
-    vncorp.json, the OPTIONAL CloakBrowser search-box step; then the repo's existing escalation
-    (the same order pivot_extract --solve-cf uses): FlareSolverr when configured (--flaresolverr /
-    $FLARESOLVERR_URL), else a Chromium render with cf_challenge=True. -> (text|None, cf_retry).
+    """Retry a Cloudflare-walled mirror on Camofox first: for a source with a `camofox` config in
+    vncorp.json the search-box/record step (a direct render of its search URL would get the
+    decoy), else a generic Camofox render with cf_challenge=True; then FlareSolverr as the
+    fallback when configured (--flaresolverr / $FLARESOLVERR_URL). -> (text|None, cf_retry).
     The solved page is re-checked on its BODY (a render reports no status, and
     detect_cloudflare_challenge only reads body markers on a 403/429/503)."""
     retry = {"attempted": False, "ok": False, "reason": None}
     reasons = []
-    cfg = _cloak_cfg(url)
+    cfg = _camofox_cfg(url)
     if cfg:
-        c_html, why = _cloak_fetch(url, cfg, proxy)
-        if why != "cloakbrowser: not installed":
-            retry.update(attempted=True, via="cloakbrowser")
+        c_html, why = _camofox_fetch(url, cfg, proxy)
+        if why != "camofox: not installed":
+            retry.update(attempted=True, via="camofox")
         if c_html:
-            retry.update(ok=True, final_url=_CLOAK.get("last_url") or url)
+            retry.update(ok=True, final_url=_CAMOFOX.get("last_url") or url,
+                         renderer=wp_camofox.renderer_tag())
             return c_html, retry
         reasons.append(why)
-    _cloak_close(keep_error=True)   # render_cf runs its own sync Playwright: one loop at a time
+    elif _render_dom:
+        try:
+            final, r_html, _, renderer = _render_dom(url, timeout=max(int(timeout or 0), 45),
+                                                     ua=UA, proxy=proxy, cf_challenge=True)
+            retry.update(attempted=True, via="render_cf", renderer=renderer)
+            if r_html and not _cf_challenge(403, {}, r_html) and _host(final or url) == _host(url):
+                retry.update(ok=True, final_url=final or url)
+                return r_html, retry
+            reasons.append("render: still challenged/blocked (try a residential --proxy)")
+        except Exception as e:  # noqa: BLE001 — no browser engine / still challenged / proxy failure
+            retry.update(attempted=True, via="render_cf")
+            reasons.append(f"render: {e}")
+    else:
+        reasons.append("render path unavailable")
     fs = flaresolverr or os.environ.get("FLARESOLVERR_URL")
     if fs and _flaresolverr_get:
         retry.update(attempted=True, via="flaresolverr")
@@ -433,19 +443,6 @@ def _solve_cf(url: str, timeout: int = None, proxy: str = None, flaresolverr: st
                        "flaresolverr: still challenged")
     else:
         reasons.append("flaresolverr not configured")
-    if _render_dom:
-        try:
-            final, r_html, _, renderer, _ = _render_dom(url, timeout=max(int(timeout or 0), 45),
-                                                         ua=UA, proxy=proxy, cf_challenge=True)
-            retry.update(attempted=True, via="render_cf", renderer=renderer)
-            if r_html and not _cf_challenge(403, {}, r_html) and _host(final or url) == _host(url):
-                retry.update(ok=True, final_url=final or url)
-                return r_html, retry
-            reasons.append("render: still challenged/blocked (try a residential --proxy)")
-        except Exception as e:  # noqa: BLE001 — no browser engine / proxy failure: report, never raise
-            reasons.append(f"render unavailable: {e}")
-    else:
-        reasons.append("render path unavailable")
     retry["reason"] = "; ".join(reasons)
     return None, retry
 
@@ -540,12 +537,12 @@ def parse_page_fields(html_text: str, page: dict, source_label: str, source_url:
 
 def lookup(query: str, timeout: int = None, proxy: str = None, solve_cf: bool = False,
            flaresolverr: str = None) -> dict:
-    """Forward lookup (see `_lookup`); the run's CloakBrowser session, if one was opened, is
-    always closed here."""
+    """Forward lookup (see `_lookup`); the run's Camofox tab, if one was opened, is always closed
+    here."""
     try:
         return _lookup(query, timeout, proxy, solve_cf, flaresolverr)
     finally:
-        _cloak_close()
+        _camofox_close()
 
 
 def _lookup(query: str, timeout: int = None, proxy: str = None, solve_cf: bool = False,
@@ -784,12 +781,12 @@ _BASIS_RANK = {"record_phone_exact": 5, "listing_phone_exact": 4, "rep_name_exac
 def reverse_lookup(mode: str, query: str, corroborate: dict = None, verify: int = None,
                    timeout: int = None, proxy: str = None, solve_cf: bool = False,
                    flaresolverr: str = None) -> dict:
-    """Reverse lookup (see `_reverse_lookup`); closes the run's CloakBrowser session."""
+    """Reverse lookup (see `_reverse_lookup`); closes the run's Camofox tab."""
     try:
         return _reverse_lookup(mode, query, corroborate, verify, timeout, proxy, solve_cf,
                                flaresolverr)
     finally:
-        _cloak_close()
+        _camofox_close()
 
 
 def _reverse_lookup(mode: str, query: str, corroborate: dict = None, verify: int = None,
@@ -943,8 +940,9 @@ def main():
                     help="max record pages fetched to verify reverse rows (default: reference)")
     ap.add_argument("--proxy", default=None)
     ap.add_argument("--solve-cf", action="store_true",
-                    help="on a Cloudflare wall, retry the mirror via FlareSolverr (--flaresolverr / "
-                         "$FLARESOLVERR_URL) else a Chromium render — slow, opt-in like pivot_extract")
+                    help="on a Cloudflare wall, retry the mirror on Camofox (search-box step or "
+                         "render), then FlareSolverr (--flaresolverr / $FLARESOLVERR_URL) — slow, "
+                         "opt-in like pivot_extract")
     ap.add_argument("--flaresolverr", default=None, metavar="URL",
                     help="FlareSolverr endpoint used by --solve-cf. Env: FLARESOLVERR_URL")
     ap.add_argument("--json", action="store_true", help="compact JSON (default: pretty-printed)")

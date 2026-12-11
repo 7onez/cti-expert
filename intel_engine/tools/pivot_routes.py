@@ -237,8 +237,9 @@ def _ghunt_ready():
 
 
 def _opencorporates_configured():
-    """OpenCorporates FREE WEBSITE mode can sign in: cloakbrowser importable AND (saved session
-    file OR OPENCORPORATES_EMAIL + _PASSWORD). Offline — no browser is launched. The premium
+    """OpenCorporates FREE WEBSITE mode can sign in: Camofox available AND (saved session
+    file OR OPENCORPORATES_EMAIL + _PASSWORD). No tab is opened — only the local Camofox
+    server's health is read. The premium
     API token is deliberately NOT a gate: the route never spends it."""
     import wp_corp as WC
     return WC.oc_web_configured()
@@ -1033,7 +1034,7 @@ def _run_corp(route, query, *, case="", free_only=False):
     import wp_corp as WC
     if route == "corp.opencorporates":
         if not WC.oc_web_configured():
-            return {"skipped": "OpenCorporates website mode not configured (cloakbrowser + "
+            return {"skipped": "OpenCorporates website mode not configured (Camofox + "
                                "`wp_corp.py opencorporates-login`)"}
         providers = ["opencorporates"]
     else:

@@ -527,13 +527,13 @@ Every `pivot_extract` call now, by default:
   harness deepening + `--fanout`** with no orchestrator change. **Validin is quota-governed and
   runs even under `--free-only`** (it is free); the metered engines (FOFA/Censys/SecurityTrails/
   DNSLytics/Hunter.how) are held back under `--free-only` and opt in via `intel.py loop --full`;
-- **detects Cloudflare** (`meta.cloudflare`) and auto-retries the bypass — a real browser via `--render` (uses `WebPivot/.venv`), or FlareSolverr if `HARNESS_FLARESOLVERR=http://host:8191/v1` is set.
+- **detects Cloudflare** (`meta.cloudflare`) and auto-retries the bypass with `--solve-cf` — a Camofox render with the longer challenge wait, then FlareSolverr if `HARNESS_FLARESOLVERR=http://host:8191/v1` is set.
 
 The judgment phase also has a **`reverse_whois`** tool that returns only high-value pivots: it refuses privacy/registrar terms and flags a bulk registrant (`> max_domains` = reseller = noise) instead of dumping it.
 
 Every run prints/saves the standard **Domain Summary table** (`tools/domain_table.py`) — Domain · Status · Registered · Expires · Registrar · Nameservers · Registrant · IP·ASN · Attribution · Context — for the domains collected this run, above the assessment.
 
-New env knobs: `HARNESS_FLARESOLVERR` (CF solver URL) · `HARNESS_RENDER_PY` (Playwright/Chromium python for screenshots and the CF retry, default `WebPivot/.venv`; plain DOM renders use Moli and need no Playwright) · `CTI_BROWSER` (`auto`|`moli`|`chromium`, see `WebPivot/tools/wp_browser.py`).
+New env knobs: `HARNESS_FLARESOLVERR` (CF solver URL, the fallback after Camofox) · `CAMOFOX_URL` / `CAMOFOX_API_KEY` / `CAMOFOX_BIN` (the Camofox server every render, screenshot and CF retry uses; loopback by default and auto-started, see `WebPivot/tools/wp_camofox.py`).
 
 ## One typed tool surface for both front-ends (`mcp_server.py` + `.mcp.json`)
 The SDK driver already gets clean, typed MCP tools (built-ins stripped, no shell-flailing). The

@@ -173,7 +173,7 @@ uv run "$SKILL_DIR/scripts/webpivot/wayback_harvest.py" target.example --urlscan
 
 **Other routes to the same content** (when you want a different collector):
 - **Bash + `curl`** — curl ignores robots.txt: `curl -sL -A "Mozilla/5.0" "https://web.archive.org/web/{ts}id_/{url}"`.
-- **The in-app / agent browser** — reaches `web.archive.org` normally (verified); good for JS-rendered captures and screenshot evidence. See [`techniques/agent-browser.md`](../techniques/agent-browser.md).
+- **The Camofox browser** — reaches `web.archive.org` normally; good for JS-rendered captures and screenshot evidence. See [`techniques/camofox-browser.md`](../techniques/camofox-browser.md).
 - **CDX / availability APIs directly** — `web.archive.org/cdx/search/cdx?...` and `archive.org/wayback/available?url=...&timestamp=...` (note: `available` can miss digest-distinct same-second captures that CDX lists — prefer CDX for completeness).
 
 ---

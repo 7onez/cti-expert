@@ -150,7 +150,7 @@ handbooks; `case_clusters` before any same-operator claim.
 | Context: surrounding page, uploader, comments | ¶155(f) | crawl pages (`--crawl`), screenshot `label`, `actions` (click-through gates) | manual |
 | Collection data: collector, machine IP, virtual identity, UTC time | ¶155(g) | `captured_at` UTC; `collector` (+ `collector_source`), `persona`, `egress_ip` (+ `egress_proxy`, `egress_note`) in both manifests; screenshot `proxy` true/false | `egress_ip` is null (with the reason in `egress_note`) unless the analyst passes `--egress-ip` from `proxy.py test` or the proxy endpoint is a public IP literal — never looked up over the network |
 | Hash | ¶155(h) | per-file sha256 plus bundle `capture_sha256`; PNG sha256 | — |
-| Tool and version | ¶143(c), Annex IV | `capture_version` (`wp_capture/2`); screenshot `tool_version` (`wp_screenshot/2`), `browser`, `browser_version`, `playwright_version` | — |
+| Tool and version | ¶143(c), Annex IV | `capture_version` (`wp_capture/2`); screenshot `tool_version` (`wp_screenshot/2`), `browser` (`camofox`), `browser_version` (the Camofox server version), `engine` (`camoufox`, a Firefox build) | — |
 | Clock source | ¶155(g) | `clock_sync` in both manifests: `state` (`synced` / `not_synced` / `unknown`), `source`, `checked_at`, read at collection start from the local time daemon (`timedatectl show -p NTPSynchronized`; commands in `WebPivot/references/custody.json`) | `unknown` where no local status is readable; no network time service is ever queried |
 
 ---
@@ -295,7 +295,7 @@ R1–R6 are implemented as options of the existing `capture_evidence` / `capture
 | # | Gap against R01 | Status |
 |---|-----------------|--------|
 | R1 | manifests lacked collector, egress IP and persona (¶155(g)) | **done:** `collector`, `collector_source`, `persona`, `egress_ip`, `egress_proxy`, `egress_note` in both manifests; `--collector` / `--persona` / `--egress-ip` (env `CTI_COLLECTOR`, `CTI_PERSONA`, `CTI_EGRESS_IP`). Proxy credentials are never written |
-| R2 | screenshot manifest had no tool version | **done:** `tool_version`, `browser`, `browser_version`, `playwright_version` |
+| R2 | screenshot manifest had no tool version | **done:** `tool_version`, `browser`, `browser_version`, `engine` |
 | R3 | clock source not recorded (¶155(g)) | **done:** `clock_sync` {`state`, `source`, `checked_at`} from the local time daemon at collection start; `unknown` otherwise; never a network call |
 | R4 | no custody / transfer log (¶167) | **done:** append-only, hash-chained `cases/<case>/evidence/custody.jsonl` (`utc`, `action`, `actor`, `item`, `sha256`, `note`, `prev`); manual entries via `wp_capture.py --custody ACTION` |
 | R5 | originals writable; no separate working store (¶168–169) | **done:** verify seals an intact capture dir (or PNG) read-only; `--working-copy` / `working_copy=true` copies to `evidence/work/` and logs it |

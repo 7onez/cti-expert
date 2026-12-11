@@ -23,12 +23,15 @@ WHAT IT WILL NOT DO
 
 EXECUTION
 ---------
-Registration + login are driven with Playwright (a real browser — a raw POST trips anti-bot and
-misses JS validation). Playwright is an OPTIONAL dependency; without it, `engage()` returns a manual
-runbook (the fields to fill from the persona, the actions, what to capture) so the analyst can do it
-by hand. Every step is screenshotted and the authenticated DOM saved under cases/<case>/engage/, and
-one line per engagement is appended to cases/<case>/engage/interactions.jsonl (an audit + evidence
-record). What the account reveals is treated as sensitive case material (see engagement_policy.data_handling).
+Registration + login are driven in Camofox (wp_camofox — a real Camoufox/Firefox browser; a raw
+POST trips anti-bot and misses JS validation), in its own persistent `engage` profile, through the
+resolved research egress (the explicit proxy, else the process's pool proxy; a SOCKS proxy is
+refused, never sent direct). Without Camofox, `engage()` returns a manual runbook (the fields to
+fill from the persona, the actions, what to capture) so the analyst can do it by hand. Every step
+is screenshotted and the authenticated DOM saved under cases/<case>/engage/, the members-area API
+JSON responses Camofox recorded go to api_log.json, and one line per engagement is appended to
+cases/<case>/engage/interactions.jsonl (an audit + evidence record). What the account reveals is
+treated as sensitive case material (see engagement_policy.data_handling).
 """
 from __future__ import annotations
 
@@ -37,17 +40,19 @@ import datetime
 import json
 import os
 import sys
+import time
+from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from en_refs import load_ref, ref_path  # noqa: E402
-# Chromium availability + the shared proxy translation live beside the collectors. Engage ships
-# standalone, so a missing engine degrades to the old inline launch rather than failing import.
+# The browser engine lives beside the collectors. Engage ships standalone, so a missing engine
+# module degrades to the manual runbook rather than failing import.
 try:
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
         os.path.abspath(__file__)))), "WebPivot", "tools"))
-    import wp_browser  # noqa: E402
+    import wp_camofox  # noqa: E402
 except Exception:  # noqa: BLE001
-    wp_browser = None
+    wp_camofox = None
 
 _FALLBACK_POLICY = {
     "require_explicit_confirmation": True, "synthetic_identity_only": True,
@@ -85,7 +90,7 @@ def preflight(url: str, persona: dict = None, proxy: str = None) -> dict:
             "to the report later. You cannot un-register."),
         "risks": list(POLICY.get("risks") or []),
         "try_first": list(POLICY.get("try_first") or []),
-        "egress": ("via proxy: " + proxy) if proxy else (
+        "egress": ("via proxy: " + _egress_label(proxy)) if proxy else (
             "DIRECT — this would originate from the analyst's own network. Strongly discouraged; "
             "pass --proxy <research VPS/VPN>, or override with --allow-direct-egress if you accept it."),
         "identity": (_persona_line(persona) if persona else
@@ -101,6 +106,23 @@ def preflight(url: str, persona: dict = None, proxy: str = None) -> dict:
     }
 
 
+def _egress_label(proxy):
+    """A proxy for display — scheme://host:port; credentials are never echoed."""
+    if not proxy:
+        return None
+    u = urlsplit(proxy if "://" in proxy else "http://" + proxy)
+    try:
+        port = u.port
+    except ValueError:
+        port = None
+    return f"{u.scheme}://{u.hostname or '?'}" + (f":{port}" if port else "")
+
+
+def _resolved_egress(proxy):
+    """The proxy the browser actually uses: the explicit one, else the process's (pool) proxy env."""
+    return (wp_camofox.resolve_proxy(proxy) if wp_camofox else proxy) or None
+
+
 def _persona_line(p):
     if not isinstance(p, dict):
         return "invalid persona"
@@ -114,7 +136,7 @@ def _is_synthetic(persona: dict) -> bool:
 
 def _plan_from_detection(detection: dict, persona: dict) -> dict:
     """Map the detected register form's fields to persona values — the fill plan (also the manual
-    runbook when Playwright is absent). Never invents a value it does not have."""
+    runbook when Camofox is unavailable). Never invents a value it does not have."""
     surface = (detection or {}).get("auth_surface", {})
     regs = surface.get("register") or []
     if not regs:
@@ -162,8 +184,8 @@ def engage(url: str, persona: dict, detection: dict = None, *, confirm: bool = F
     """Register (and optionally log in) with the SYNTHETIC persona. Refuses unless confirm=True.
 
     Returns preflight() when unconfirmed. When confirmed: refuses a non-synthetic persona; refuses
-    direct egress unless allowed; stops at any CAPTCHA/OTP blocker; drives Playwright if present,
-    else returns a manual runbook. Records every step under the case."""
+    direct egress unless allowed; stops at any CAPTCHA/OTP blocker; drives Camofox when it is
+    available, else returns a manual runbook. Records every step under the case."""
     if not confirm:
         return preflight(url, persona, proxy)
     if POLICY.get("synthetic_identity_only", True) and not _is_synthetic(persona):
@@ -195,19 +217,18 @@ def engage(url: str, persona: dict, detection: dict = None, *, confirm: bool = F
                             "en_inbox fetches the link; SMS/authenticator OTP the tool never bypasses."),
                 "blockers": blockers, "plan": plan}
 
-    # Engagement drives a real Chromium (Playwright); fall back to a manual runbook without it.
-    # Moli is never used here: the flow clicks, fills and screenshots, and the captures are evidence.
-    have_pw = bool(wp_browser and wp_browser.chromium_available())
-
-    if not have_pw:
+    # Engagement drives Camofox; without it the analyst gets a fill-by-hand runbook. `egress` is the
+    # proxy the browser would use — never reported as direct while a pool proxy is in use.
+    egress = _resolved_egress(proxy)
+    if not (wp_camofox and wp_camofox.available()):
         _record(case, url, {"event": "manual_runbook", "persona": persona.get("username")})
+        why = (wp_camofox.missing_note("an automated engagement") if wp_camofox
+               else "the Camofox engine module (WebPivot/tools/wp_camofox.py) is not importable")
         return {
             "mode": "manual-runbook",
-            "note": ("Chromium (Playwright) not installed — returning a fill-by-hand runbook instead "
-                     "of driving the browser. Rerun the installer with --headless to automate. Do "
+            "note": (why + " — returning a fill-by-hand runbook instead of driving the browser. Do "
                      "the signup from research egress; capture the members area."),
-            "egress": ((wp_browser.resolve_proxy(proxy) if wp_browser else None) or proxy
-                       or "DIRECT (accepted)"),
+            "egress": _egress_label(egress) or "DIRECT (accepted)",
             "plan": plan,
             "steps": [
                 "1. Register with the persona values above (from research egress).",
@@ -222,11 +243,29 @@ def engage(url: str, persona: dict, detection: dict = None, *, confirm: bool = F
                         "the credential-harvester upload path"],
         }
 
-    return _drive_playwright(url, persona, plan, detection, proxy, case, do_login,
-                             await_confirm, target_domain)
+    return _drive_camofox(url, persona, plan, detection, egress, case, do_login,
+                          await_confirm, target_domain)
 
 
-def _login(page, detection, persona):
+def _settle(tab, timeout=15):
+    """Wait for network idle + hydration; a page whose network never idles is still usable."""
+    try:
+        tab.wait(timeout=timeout)
+    except wp_camofox.CamofoxError:
+        pass
+
+
+def _submit(tab):
+    """Click the form's submit control and let the result load. False when there is none."""
+    try:
+        tab.click("button[type=submit], input[type=submit]")
+    except wp_camofox.CamofoxError:
+        return False
+    _settle(tab)
+    return True
+
+
+def _login(tab, detection, persona):
     """Fill and submit the detected login form with the persona's identifier + password."""
     surface = (detection or {}).get("auth_surface", {})
     logins = surface.get("login") or []
@@ -239,129 +278,109 @@ def _login(page, detection, persona):
         try:
             sel = f"[name='{f.get('name')}']" if f.get("name") else f"#{f.get('id')}"
             if f.get("type") == "password" or "pass" in hay:
-                page.fill(sel, persona.get("password", ""), timeout=4000)
+                tab.type(sel, persona.get("password", ""))
             elif any(t in hay for t in ("email", "user", "login", "account", "phone")) or f.get("type") in ("email", "tel"):
-                page.fill(sel, ident, timeout=4000)
-        except Exception:
+                tab.type(sel, ident)
+        except wp_camofox.CamofoxError:
             pass
-    try:
-        page.click("button[type=submit], input[type=submit]", timeout=5000)
-        page.wait_for_load_state("networkidle", timeout=15000)
-        return True
-    except Exception:
-        return False
+    return _submit(tab)
 
 
-def _dismiss_dialogs(page):
+def _dismiss_dialogs(tab):
     """Click the first close/skip/later/understood control inside the top-most modal, so an
     interstitial overlay (cookie notice, 'link Telegram' nag, payment splash) stops intercepting
     clicks on the form/panel beneath it. Never touches a submit/confirm control, never a CAPTCHA.
     Returns the label it clicked, or None. Observed necessary on a live VN fraud panel where both
     registration and the deposit walk stalled on an aria-modal overlay."""
     try:
-        import json as _json
-        labels = _json.dumps(MODAL_DISMISS)
-        return page.evaluate(
-            "(labels)=>{const L=JSON.parse(labels);"
+        return tab.evaluate(
+            "(()=>{const L=" + json.dumps(MODAL_DISMISS) + ";"
             "const ds=[...document.querySelectorAll('[role=dialog],[aria-modal=\"true\"]')];"
             "const d=ds[ds.length-1]; if(!d) return null;"
             "const btns=[...d.querySelectorAll('button,a,[role=button]')];"
             "for(const t of L){const b=btns.find(e=>((e.innerText||e.getAttribute('aria-label')||'').trim()===t));"
             "if(b){b.click();return t;}}"
-            "return null;}", labels)
-    except Exception:
+            "return null;})()")
+    except wp_camofox.CamofoxError:
         return None
 
 
-def _drive_playwright(url, persona, plan, detection, proxy, case, do_login,
-                      await_confirm=False, target_domain=None):
-    """Register + login in a real browser, screenshotting each step. Best-effort field filling from
-    the plan; never auto-solves anything. Captures API responses (SPA money lives in XHR, not the
-    DOM) and dismisses interstitial modals. Returns what it captured + evidence paths."""
-    from playwright.sync_api import sync_playwright
+def _is_api_json(u, it):
+    """A members-area API response worth keeping: JSON from an /api/ path, not framework chunks."""
+    return "/api/" in u and "_next" not in u and "json" in (it.get("mimeType") or "")
+
+
+def _drive_camofox(url, persona, plan, detection, egress, case, do_login,
+                   await_confirm=False, target_domain=None):
+    """Register + login in Camofox through `egress`, screenshotting each step. Best-effort field
+    filling from the plan; never auto-solves anything. Keeps the API JSON responses Camofox
+    recorded (SPA money lives in XHR, not the DOM) and dismisses interstitial modals. Returns what
+    it captured + evidence paths."""
     root = os.environ.get("INTEL_ROOT") or os.getcwd()
     ev = os.path.join(root, "cases", case or "_scratch", "engage",
                       "session_" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
     os.makedirs(ev, exist_ok=True)
     shots, captured = [], {}
-    launch = (wp_browser.chromium_launch_kwargs(proxy) if wp_browser
-              else {"headless": True, **({"proxy": {"server": proxy}} if proxy else {})})
-    api_bodies = []
 
-    def _on_resp(r):
-        u = r.url.split("?")[0]
-        if "/api/" in u and "_next" not in u:
+    with wp_camofox.open_tab(egress, purpose="engage", url=url, capture=True) as tab:
+        reg_url = (plan or {}).get("form_action") or url
+        _settle(tab)
+        time.sleep(1.2)
+        _dismiss_dialogs(tab)  # clear any interstitial overlay before touching the form
+        shots.append(_shot(tab, ev, "01_landing"))
+        # fill the registration form best-effort by field name
+        for fill in (plan or {}).get("fills", []):
+            fld, v = fill.get("field"), fill.get("value")
+            if not fld:
+                continue
+            sel = f"[name='{fld}']"
             try:
-                if "json" in (r.headers.get("content-type") or ""):
-                    api_bodies.append({"m": r.request.method, "s": r.status, "u": u, "b": r.text()[:4000]})
-            except Exception:
-                pass
+                if fill.get("action", "").startswith("check"):
+                    if not tab.evaluate(f"!!(document.querySelector({json.dumps(sel)})||{{}}).checked"):
+                        tab.click(sel)
+                elif v and not v.startswith("("):
+                    tab.type(sel, v)
+            except wp_camofox.CamofoxError:
+                pass  # a field we couldn't locate is logged by absence, not fabricated
+        shots.append(_shot(tab, ev, "02_filled"))
+        _record(case, url, {"event": "register_attempt", "persona": persona.get("username"),
+                            "action": reg_url})
+        # Auto-submit only when a clear submit control exists.
+        _submit(tab)
+        time.sleep(1.0)
+        _dismiss_dialogs(tab)  # a post-signup 'link Telegram'/notice modal blocks the panel
+        shots.append(_shot(tab, ev, "03_after_register"))
 
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(**launch)
-        page = browser.new_context().new_page()
-        page.on("response", _on_resp)
-        try:
-            reg_url = (plan or {}).get("form_action") or url
-            page.goto(url, wait_until="domcontentloaded", timeout=30000)
-            page.wait_for_timeout(1200)
-            _dismiss_dialogs(page)  # clear any interstitial overlay before touching the form
-            shots.append(_shot(page, ev, "01_landing"))
-            # fill the registration form best-effort by field name
-            for fill in (plan or {}).get("fills", []):
-                fld, v = fill.get("field"), fill.get("value")
-                if not fld:
-                    continue
-                try:
-                    if fill.get("action", "").startswith("check"):
-                        page.check(f"[name='{fld}']", timeout=3000)
-                    elif v and not v.startswith("("):
-                        page.fill(f"[name='{fld}']", v, timeout=3000)
-                except Exception:
-                    pass  # a field we couldn't locate is logged by absence, not fabricated
-            shots.append(_shot(page, ev, "02_filled"))
-            _record(case, url, {"event": "register_attempt", "persona": persona.get("username"),
-                                "action": reg_url})
-            # NOTE: the actual submit click is left to a labelled selector so the analyst can see
-            # exactly what was filled first; auto-submit only when a clear submit control exists.
+        # KYC / email confirmation — fetch the link from the puppet inbox and open it here,
+        # so the click originates from the research egress (never from en_inbox).
+        if await_confirm and persona.get("email") and not str(persona["email"]).endswith(".invalid"):
             try:
-                page.click("button[type=submit], input[type=submit]", timeout=5000)
-                page.wait_for_load_state("networkidle", timeout=15000)
-            except Exception:
-                pass
-            page.wait_for_timeout(1000)
-            _dismiss_dialogs(page)  # a post-signup 'link Telegram'/notice modal blocks the panel
-            shots.append(_shot(page, ev, "03_after_register"))
+                import en_inbox
+                conf = en_inbox.wait_confirm(persona["email"], target_domain or _dom(url))
+                captured["confirmation"] = {k: conf.get(k) for k in
+                                            ("confirmed_email_found", "confirm_link", "subject")}
+                if conf.get("confirm_link"):
+                    tab.goto(conf["confirm_link"], timeout=30)
+                    _settle(tab)
+                    shots.append(_shot(tab, ev, "04_after_confirm"))
+                    _record(case, url, {"event": "email_confirmed", "subject": conf.get("subject")})
+            except Exception as exc:  # noqa: BLE001
+                captured["confirmation_error"] = str(exc)
 
-            # KYC / email confirmation — fetch the link from the puppet inbox and click it here,
-            # so the click originates from the research egress (never from en_inbox).
-            if await_confirm and persona.get("email") and not str(persona["email"]).endswith(".invalid"):
-                try:
-                    import en_inbox
-                    conf = en_inbox.wait_confirm(persona["email"], target_domain or _dom(url))
-                    captured["confirmation"] = {k: conf.get(k) for k in
-                                                ("confirmed_email_found", "confirm_link", "subject")}
-                    if conf.get("confirm_link"):
-                        page.goto(conf["confirm_link"], wait_until="domcontentloaded", timeout=30000)
-                        shots.append(_shot(page, ev, "04_after_confirm"))
-                        _record(case, url, {"event": "email_confirmed", "subject": conf.get("subject")})
-                except Exception as exc:  # noqa: BLE001
-                    captured["confirmation_error"] = str(exc)
+        # log in, then capture the AUTHENTICATED members area
+        if do_login:
+            if _login(tab, detection, persona):
+                shots.append(_shot(tab, ev, "05_after_login"))
+                _record(case, url, {"event": "login_attempt", "persona": persona.get("username")})
 
-            # log in, then capture the AUTHENTICATED members area
-            if do_login:
-                if _login(page, detection, persona):
-                    shots.append(_shot(page, ev, "05_after_login"))
-                    _record(case, url, {"event": "login_attempt", "persona": persona.get("username")})
-
-            dom_path = os.path.join(ev, "authenticated_dom.html")
-            content = page.content()
-            with open(dom_path, "w", encoding="utf-8") as fh:
-                fh.write(content)
-            captured["authenticated_dom"] = dom_path
-            captured["final_url"] = page.url
-        finally:
-            browser.close()
+        dom_path = os.path.join(ev, "authenticated_dom.html")
+        content = tab.content()
+        with open(dom_path, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        captured["authenticated_dom"] = dom_path
+        captured["final_url"] = tab.url or url
+        api_bodies = [{"m": r.get("method"), "s": r.get("status"), "u": r.get("url"),
+                       "b": (r.get("body") or "")[:4000]} for r in tab.responses(_is_api_json)]
 
     # persist the captured API responses — on an API-driven SPA this is where the money is
     if api_bodies:
@@ -385,11 +404,11 @@ def _drive_playwright(url, persona, plan, detection, proxy, case, do_login,
 
     _record(case, url, {"event": "session_captured", "evidence_dir": ev, "shots": len([s for s in shots if s])})
     return {
-        "mode": "playwright",
+        "mode": "camofox",
         "note": ("Registered + attempted login with the synthetic persona, then harvested the "
                  "members area. Verify the account state by eye — a fresh no-deposit view may be a "
                  "decoy, and a thin panel is not proof the operation is thin."),
-        "egress": proxy or "DIRECT (accepted)",
+        "egress": _egress_label(egress) or "DIRECT (accepted)",
         "evidence_dir": ev, "screenshots": [s for s in shots if s], "captured": captured,
         "mission": mission,
         "next": ("feed the mission pivots — deposit wallets, bank/payee accounts, the credential-"
@@ -403,11 +422,13 @@ def _dom(url):
     return (urlparse(url).netloc or "").split(":")[0]
 
 
-def _shot(page, ev, name):
+def _shot(tab, ev, name):
     p = os.path.join(ev, name + ".png")
     try:
-        page.screenshot(path=p, full_page=True)
-    except Exception:
+        data = tab.screenshot(full_page=True)
+        with open(p, "wb") as fh:
+            fh.write(data)
+    except (wp_camofox.CamofoxError, OSError):
         return None
     return p
 

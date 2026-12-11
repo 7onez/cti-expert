@@ -1,0 +1,38 @@
+{
+  "_comment": "Camofox (github.com/redf0x1/camofox-browser) — the ONE browser engine: a local REST server wrapping Camoufox, a Firefox fork that spoofs its fingerprint inside the C++ engine (no JavaScript patches), which is what clears Cloudflare managed challenges that headless Chromium does not. wp_camofox.py drives it for every render, screenshot, Cloudflare escalation, engagement flow and walled-registry session. Overrides the inline _CAMOFOX_FALLBACK in wp_camofox.py; a missing/bad file degrades to that fallback with a warning.",
+  "package": {
+    "_comment": "The pinned npm release. The installers (scripts/install.sh, scripts/install.ps1) read THIS group and run `npm install -g <name>@<version>` with its install script allowed (the script downloads and validates the Camoufox engine). Move the pin only after re-running the Cloudflare and proxy-egress smoke (scripts/smoke-test.sh) against the new build.",
+    "name": "camofox-browser",
+    "version": "2.5.0"
+  },
+  "server": {
+    "_comment": "`url` is the server the engine talks to when CAMOFOX_URL is unset. A loopback URL is started on demand with `camofox server start --background` (the daemon exits on its own after 30 idle minutes); any other URL must already be running. `start_timeout_seconds` bounds that start (the first start also launches the engine). `health_timeout_seconds` bounds each liveness probe. `key_file` holds the API key the engine generates for a server it starts itself (0600, outside the repo) when CAMOFOX_API_KEY is unset; the key turns on bearer auth and the response-body capture engage reads.",
+    "url": "http://127.0.0.1:9377",
+    "start_timeout_seconds": 120,
+    "health_timeout_seconds": 3,
+    "key_file": "~/.camofox/cti-expert.key"
+  },
+  "session": {
+    "_comment": "Camofox keeps one persistent Firefox profile per userId (cookies, storage, the Cloudflare clearance cookie). `user_prefix` + a purpose name gives each caller its own profile (render, screenshot, engage, vncorp, opencorporates); the sessionKey adds a digest of the egress proxy, because one session identity is bound to one proxy. `busy_retries` / `busy_wait_seconds` absorb the server's per-user concurrency limit (HTTP 429) when parallel collectors render at once. `pool_failover_tries`: a session on the PROCESS proxy (the cti_proxy pool) moves to the next pool exit when an exit is dead, up to this many exits in all (each dead exit costs Camoufox's ~30 s exit-IP check); an explicit --proxy is never swapped.",
+    "user_prefix": "cti-",
+    "pool_failover_tries": 3,
+    "busy_retries": 6,
+    "busy_wait_seconds": 5
+  },
+  "render": {
+    "_comment": "`min_html_bytes`: a shorter document is an error page or empty shell and is raised, never returned as content. `eval_chunk_chars`: the server caps one evaluate result at 1 MiB, so the DOM is read in slices of this size. `network_wait`: wait for network idle + framework hydration after the load event.",
+    "min_html_bytes": 200,
+    "eval_chunk_chars": 400000,
+    "network_wait": true
+  },
+  "cloudflare": {
+    "_comment": "Camoufox clears a managed challenge by running it, and the page then reloads itself. A rendered DOM that is still the interstitial is re-read every `poll_seconds` for up to `wait_seconds` (a plain render) or `escalation_wait_seconds` (the --solve-cf retry) before it is reported as challenged.",
+    "wait_seconds": 20,
+    "escalation_wait_seconds": 45,
+    "poll_seconds": 2
+  },
+  "proxy": {
+    "_comment": "Camofox takes a per-session proxy as host/port/username/password, and the server always dials it as `http://host:port` — a plain-text HTTP proxy (CONNECT for https origins). `supported_schemes` are the proxy URL schemes that survive that hand-over unchanged: `http` only. An `https://` proxy URL means TLS to the proxy; handing it over would silently downgrade it and send the proxy credentials in plain text, so it is REFUSED, as is a SOCKS proxy (not expressible per session) — never rendered direct.",
+    "supported_schemes": ["http"]
+  }
+}

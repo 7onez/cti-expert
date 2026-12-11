@@ -37,7 +37,7 @@ import wp_http  # noqa: E402 — the one transport
 import wp_respcache  # noqa: E402 — cross-case reuse of the few answers that are safe to reuse
 
 def _floor_to(t):
-    """Raise a per-call timeout to CALL_TIMEOUT (the ceiling). Used on the requests/Playwright paths
+    """Raise a per-call timeout to CALL_TIMEOUT (the ceiling). Used on the requests/FlareSolverr paths
     that bypass the process-wide urllib.request.urlopen floor installed in wp_common."""
     return CALL_TIMEOUT if not isinstance(t, (int, float)) else max(int(t), CALL_TIMEOUT)
 
@@ -422,68 +422,26 @@ class RenderChallenged(RuntimeError):
 
 def render_dom(url: str, timeout: int = 30, ua: str = DEFAULT_UA, proxy: str = None,
                screenshot_path: str = None, cf_challenge: bool = False):
-    """Return (final_url, post-JS html, cookies, renderer, response).
+    """Return (final_url, post-JS html, cookies, renderer) from a Camofox render.
 
-    `response` is {status, headers, redirect_chain} when the engine already has them (Moli) and
-    None for Chromium, whose page.content() does not — the caller then does one plain fetch.
-    A screenshot or `cf_challenge=True` always renders on Chromium. Raises on no usable engine,
-    a proxy/HTTP failure, an empty document, or a Moli DOM that is a Cloudflare interstitial.
+    The browser does not report the document's status and headers, so the caller does one plain
+    fetch for them. `ua` is not sent — Camoufox keeps its own Firefox
+    fingerprint, and an Android-Chrome string on a Firefox engine is the inconsistency anti-bot
+    checks score. `cf_challenge=True` (the --solve-cf retry) waits longer for a Cloudflare
+    challenge to clear; `screenshot_path` saves a full-page PNG of the rendered page. Raises on no
+    engine, a refused/dead proxy, a navigation error, an empty document, or a DOM that is still a
+    Cloudflare interstitial (RenderChallenged).
     """
-    import wp_browser
-    engine, why = wp_browser.select_dom_engine(proxy, cf_challenge=cf_challenge,
-                                               screenshot=bool(screenshot_path))
-    if engine is None:
-        raise RuntimeError(f"render: {why}")
-    if engine == "moli":
-        import wp_moli
-        d = wp_moli.fetch_dom(url, timeout=timeout, ua=ua, proxy=wp_browser.resolve_proxy(proxy))
-        # Moli cannot clear a managed challenge, so a Moli DOM that IS the interstitial is not the
-        # page: raise it as a challenge so the caller escalates (raw fetch → Chromium → archive).
-        hdrs = {(h.get("name") or "").lower(): h.get("value", "")
-                for h in d["headers"] if isinstance(h, dict) and h.get("name")}
-        label = detect_cloudflare_challenge(d["status"] or 200, hdrs, d["html"])
-        if label:
-            raise RenderChallenged(label, d["renderer"])
-        return (d["final_url"], d["html"], d["cookies"], d["renderer"],
-                {"status": d["status"], "headers": hdrs, "redirect_chain": d["redirect_chain"]})
-    return (*_render_chromium(url, timeout=timeout, ua=ua, proxy=proxy,
-                              screenshot_path=screenshot_path), None)
-
-
-def _render_chromium(url: str, timeout: int = 30, ua: str = DEFAULT_UA, proxy: str = None,
-                     screenshot_path: str = None):
-    """Playwright/Chromium render; `screenshot_path` saves a full-page PNG of the rendered page —
-    an evidentiary capture of what the target actually served (phishing-kit evidence)."""
-    import wp_browser
-    timeout = _floor_to(timeout)   # Playwright ms path bypasses the urllib floor
-    from playwright.sync_api import sync_playwright  # optional
-    with sync_playwright() as p:
-        launch_kwargs = wp_browser.chromium_launch_kwargs(proxy)
-        pcfg = launch_kwargs.get("proxy")
-        browser = p.chromium.launch(**launch_kwargs)
-        try:
-            ctx = browser.new_context(user_agent=ua)
-            page = ctx.new_page()
-            resp = page.goto(url, timeout=timeout * 1000, wait_until="networkidle")
-            status = resp.status if resp else None
-            html = page.content()
-            final_url = page.url
-            cookies = ctx.cookies()
-            if status == 407:
-                raise RuntimeError(f"render: proxy rejected credentials (407) via "
-                                   f"{pcfg['server'] if pcfg else 'env proxy'}")
-            if not html or len(html) < 200:
-                raise RuntimeError(f"render: HTTP {status}, {len(html or '')} bytes")
-            if screenshot_path:
-                try:
-                    os.makedirs(os.path.dirname(screenshot_path) or ".", exist_ok=True)
-                    page.screenshot(path=screenshot_path, full_page=True)
-                except Exception as e:
-                    print(f"[!] screenshot failed: {e}", file=sys.stderr)
-            renderer = wp_browser.chromium_renderer_tag(browser)
-        finally:
-            browser.close()
-    return final_url, html, cookies, renderer
+    import wp_camofox
+    try:
+        d = wp_camofox.fetch_dom(url, timeout=timeout, proxy=proxy, cf_challenge=cf_challenge,
+                                 screenshot_path=screenshot_path)
+    except wp_camofox.CamofoxError as e:
+        raise RuntimeError(str(e) if str(e).startswith("render") else f"render: {e}") from None
+    label = detect_cloudflare_challenge(403, {}, d["html"])
+    if label:
+        raise RenderChallenged(label, d["renderer"])
+    return d["final_url"], d["html"], d["cookies"], d["renderer"]
 
 
 # ---------------------------------------------------------- passive fallback

@@ -1758,7 +1758,7 @@
         "by_person": {"type": "string", "description": "Full name (>=2 words, accented best): reverse to companies where this person is legal representative."},
         "corroborate": {"type": "string", "description": "Second datum for the homonym gate: address=..,province=..,dob=..,phone=.. (commas inside an address are fine)."},
         "verify": {"type": "integer", "description": "Max record pages fetched to verify reverse rows (default 10)."},
-        "solve_cf": {"type": "boolean", "description": "Retry Cloudflare-walled mirrors via FlareSolverr or a Chromium render (slow; opt-in)."},
+        "solve_cf": {"type": "boolean", "description": "Retry Cloudflare-walled mirrors via a Camofox browser session, then FlareSolverr as the fallback (slow; opt-in)."},
         "flaresolverr": {"type": "string", "description": "FlareSolverr endpoint for solve_cf (default $FLARESOLVERR_URL)."},
         "proxy": {"type": "string", "description": "Egress proxy URL for the mirrors (a residential proxy helps past Cloudflare)."}
       },
