@@ -3,10 +3,12 @@
 
 abuse.ch (Auth-Key header, required since 2024), Hudson Rock Cavalier v3
 (`api-key` header on api.hudsonrock.com), ZoneCruncher/ZETAlytics
-(`token` query param on zonecruncher.com/api/v2), and the Spamhaus Intelligence API
-(username/password -> 24 h bearer token, cached on disk so a run never logs in per query —
-Spamhaus penalises that). Keyless callers get NOT CONSULTED and make no request. A present key
-is attached on every call.
+(`token` query param on zonecruncher.com/api/v2), the Spamhaus Web Query Service (DNS blocklists
+via HTTPS: `Authorization: Bearer <QUERY-KEY>` on apibl.spamhaus.net — listed RIGHT NOW on
+ZEN/AUTHBL/DBL/ZRD) and the Spamhaus Intelligence API (username/password -> 24 h bearer token,
+cached on disk so a run never logs in per query — Spamhaus penalises that; listing history and
+reputation tags). Keyless callers get NOT CONSULTED and make no request. A present key is attached
+on every call.
 
 Stealer passwords and session cookies are stripped before anything is returned.
 The token/key is scrubbed out of error strings — urllib puts it in the URL.
@@ -454,10 +456,126 @@ def spamhaus_lookup(ind, kind, timeout=20):
     return {"status": "n/a for this indicator type"}
 
 
+# ── Spamhaus Web Query Service (DNS blocklists via HTTPS) ───────────────────
+# Reference DATA: references/spamhaus_wqs.json (zones, return codes, classes). The fallback is the
+# conservative minimum: the documented endpoint and zones, and NO code table — an unknown code is
+# then resolved through the info API and reported as unclassified (a note), never scored.
+_WQS_FALLBACK = {
+    "api": {"base_url": "https://apibl.spamhaus.net/lookup/v1", "info_path": "/info/",
+            "timeout_seconds": 15},
+    "zones": {"ip": ["ZEN", "AUTHBL"], "domain_host": ["DBL"], "domain_apex": ["DBL", "ZRD"]},
+    "codes": {},
+    "fresh_range": {"first": 3002, "last": 3024, "dataset": "ZRD"},
+    "abusech_derived": [],
+}
+_WQS_INFO = {}                       # return code -> info API answer, for the life of the process
+
+
+def _wqs_refs():
+    try:
+        from wp_refs import load_ref  # noqa: E402 — WebPivot loader, path set above
+        return load_ref(os.path.join(HERE, "references", "spamhaus_wqs.json"), _WQS_FALLBACK)
+    except Exception:  # noqa: BLE001 — loader missing: the conservative minimum, loudly
+        print("[!] spamhaus_wqs.json not loaded — using the embedded minimum", file=sys.stderr)
+        return dict(_WQS_FALLBACK)
+
+
+WQS = _wqs_refs()
+WQS_ABUSECH_DERIVED = {int(c) for c in WQS.get("abusech_derived") or []}
+
+
+def spamhaus_wqs_key():
+    return secret("SPAMHAUS_QUERY_KEY", "SPAMHAUS_DQS_KEY")
+
+
+def wqs_classify(code, key=None, timeout=15):
+    """Return code -> {code, dataset, class, meaning} from the reference table; a ZRD code from the
+    fresh range; else ONE info API call (cached) and class `unknown` (a note, never scored)."""
+    c = int(code)
+    row = (WQS.get("codes") or {}).get(str(c))
+    if isinstance(row, dict):
+        return {"code": c, "dataset": row.get("dataset"), "class": row.get("class") or "unknown",
+                "meaning": row.get("meaning")}
+    fr = WQS.get("fresh_range") or {}
+    if int(fr.get("first") or 0) <= c <= int(fr.get("last") or -1):
+        return {"code": c, "dataset": fr.get("dataset") or "ZRD", "class": "fresh",
+                "meaning": f"first observed less than {c - 3000} hours ago", "hours": c - 3000}
+    if c not in _WQS_INFO and key:
+        api = WQS["api"]
+        data, err = _get(api["base_url"].rstrip("/") + api.get("info_path", "/info/") + str(c),
+                         {"Authorization": "Bearer " + key}, timeout, key)
+        _WQS_INFO[c] = data if isinstance(data, dict) and not err else {}
+    info = _WQS_INFO.get(c) or {}
+    return {"code": c, "dataset": info.get("dataset"), "class": "unknown",
+            "meaning": (info.get("explanation") or "").strip() or None}
+
+
+def _wqs_query(zone, q, key, timeout):
+    """(codes list, None) — [] when not listed — or (None, error)."""
+    api = WQS["api"]
+    url = "%s/%s/%s" % (api["base_url"].rstrip("/"), zone, urllib.parse.quote(q, safe=":"))
+    r = wp_http.request(url, headers={"Authorization": "Bearer " + key, "Accept": "application/json"},
+                        timeout=timeout, max_body=20000, bounded=True)
+    if r.status is None:
+        _ledger("spamhaus_wqs", zone.lower(), q, ok=False)
+        return None, _scrub(r.error, key)
+    if r.status == 404:
+        _ledger("spamhaus_wqs", zone.lower(), q, results=0)
+        return [], None
+    if r.status != 200:
+        _ledger("spamhaus_wqs", zone.lower(), q, ok=False)
+        why = {401: "key refused (SPAMHAUS_QUERY_KEY wrong or expired)", 403: "key not entitled",
+               429: "Spamhaus rate limit — retry later"}.get(r.status, "")
+        return None, "HTTP %s%s" % (r.status, (": " + why) if why else "")
+    try:
+        codes = [int(x) for x in (json.loads(r.body.decode("utf-8", "replace")) or {}).get("resp") or []]
+    except (ValueError, TypeError, AttributeError):
+        _ledger("spamhaus_wqs", zone.lower(), q, ok=False)
+        return None, "response was not the documented JSON"
+    _ledger("spamhaus_wqs", zone.lower(), q, results=len(codes))
+    return codes, None
+
+
+def spamhaus_wqs_lookup(ind, kind, apex=None, timeout=None):
+    """Is the IP / domain listed on a Spamhaus blocklist RIGHT NOW? IP -> ZEN (SBL, CSS, XBL, DROP,
+    PBL) + AUTHBL. Domain -> DBL on the host and on `apex` (its registrable domain), ZRD on the apex.
+    One call per (zone, name), each ledgered. A subscription, not per-query credits, so it is not
+    held under --free-only. Returns {status, kind, listings:[{zone, query, code, dataset, class,
+    meaning}], errors?} — `unavailable` only when every call failed."""
+    key = spamhaus_wqs_key()
+    if not key:
+        return {"status": "NOT CONSULTED — no SPAMHAUS_QUERY_KEY set"}
+    timeout = timeout or int((WQS.get("api") or {}).get("timeout_seconds") or 15)
+    q = (ind or "").strip().lower().rstrip(".")
+    zones = WQS.get("zones") or {}
+    if kind == "ip":
+        plan = [(z, q) for z in zones.get("ip") or []]
+    elif kind == "domain":
+        a = (apex or q).strip().lower().rstrip(".")
+        plan = [(z, q) for z in zones.get("domain_host") or [] if q != a]
+        plan += [(z, a) for z in zones.get("domain_apex") or []]
+    else:
+        return {"status": "n/a for this indicator type"}
+    listings, errors = [], {}
+    for zone, name in plan:
+        codes, err = _wqs_query(zone, name, key, timeout)
+        if err:
+            errors[f"{zone}:{name}"] = err
+            continue
+        for c in codes:
+            listings.append({"zone": zone, "query": name, **wqs_classify(c, key, timeout)})
+    if errors and len(errors) == len(plan):
+        return {"status": "unavailable", "kind": kind, "error": "; ".join(sorted(set(errors.values())))}
+    out = {"status": "ok", "kind": kind, "query": q, "listings": listings}
+    if errors:
+        out["errors"] = errors
+    return out
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser(description="Send a configured key to its vendor. No key → NOT CONSULTED.")
-    ap.add_argument("vendor", choices=["abusech", "hudsonrock", "zonecruncher", "spamhaus"])
+    ap.add_argument("vendor", choices=["abusech", "hudsonrock", "zonecruncher", "spamhaus", "spamhaus-wqs"])
     ap.add_argument("selector")
     ap.add_argument("--kind", default="", help="abusech/spamhaus: url|domain|ip|hash; "
                                                "hudsonrock: email|domain|username (default: guess)")
@@ -466,9 +584,10 @@ def main():
     if a.vendor == "abusech":
         kind = a.kind or ("url" if "://" in a.selector else "hash" if len(a.selector) in (32, 40, 64) else "domain")
         out = abusech_lookup(a.selector, kind)
-    elif a.vendor == "spamhaus":
-        kind = a.kind or ("ip" if a.selector.replace(".", "").isdigit() else "domain")
-        out = spamhaus_lookup(a.selector, kind)
+    elif a.vendor in ("spamhaus", "spamhaus-wqs"):
+        kind = a.kind or ("ip" if a.selector.replace(".", "").isdigit() or ":" in a.selector else "domain")
+        out = (spamhaus_lookup(a.selector, kind) if a.vendor == "spamhaus"
+               else spamhaus_wqs_lookup(a.selector, kind))
     elif a.vendor == "hudsonrock":
         out = hudsonrock_lookup(a.selector, kind=a.kind)
     else:

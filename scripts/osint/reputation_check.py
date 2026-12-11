@@ -12,11 +12,16 @@ Ransomware.live all answer without a key; abuse.ch (URLhaus/ThreatFox) and Phish
 that need a key are queried only when it is set and are otherwise reported as NOT CONSULTED — an
 unqueried feed is never silently counted as a clean result.
 
-Spamhaus Intelligence API is the FALLBACK: queried only when the primary feeds above did not
+Spamhaus Web Query Service (DNS blocklists via HTTPS, SPAMHAUS_QUERY_KEY) is a PRIMARY feed: is the
+IP listed RIGHT NOW on ZEN (SBL, CSS, XBL, DROP, PBL) or AUTHBL, is the host / registrable domain on
+DBL, did ZRD first see the domain within the last day. An abuse listing is one scored signal; a
+hijacked-legitimate DBL listing is scored with a victim note; PBL (policy) and ZRD (newness) are
+notes. Spamhaus Intelligence API is the FALLBACK: queried only when the primary feeds above did not
 already corroborate a MALICIOUS verdict (no answer, nothing adverse, or a single uncorroborated
 feed), so its monthly query quota is spent where it can change the verdict. IP -> XBL/CSS/BCL
 listing (active = signal, expired history = note); domain -> current DBL listing or an adverse
-reputation tag (signal), compromised-legitimate flag (note).
+reputation tag (signal), compromised-legitimate flag (note). Both are Spamhaus: together they are
+never more than ONE independent signal.
 
 Absence of record is reported as absence of record. Nothing here proves an indicator is benign.
 
@@ -329,6 +334,45 @@ def verdict(res, mode):
                 "ChongLuaDao host-matched ransomware/ClickFix row — a victim or lure fact, not an operator verdict")
     elif str(cld.get("status") or "").startswith("NOT CONSULTED"):
         unavailable.append("chongluadao")
+    wqs_scored = False
+    wqs_dbl = set()          # names the blocklist query already found on DBL (scored or note-only)
+    w = res["sources"].get("spamhaus_wqs", {})
+    if w.get("status") == "ok":
+        consulted += 1
+        rows = w.get("listings") or []
+        bad = [x for x in rows if x.get("class") in ("adverse", "abused")]
+        wqs_dbl = {str(x.get("query") or "").lower().rstrip(".") for x in bad if x.get("zone") == "DBL"}
+        if bad:
+            what = sorted({f"{x.get('dataset')} ({x.get('meaning')})" for x in bad})
+            if ({x.get("code") for x in bad} <= keyed_feeds.WQS_ABUSECH_DERIVED and ab.get("listed")):
+                res.setdefault("notes", []).append(
+                    "Spamhaus lists it (" + "; ".join(what) + ") — corroborates abuse.ch but is partly "
+                    "derived from it, not counted as a second independent feed")
+            else:
+                signals.append("Spamhaus (listed now): " + "; ".join(what))
+                wqs_scored = True
+        if any(x.get("class") == "abused" for x in rows):
+            res.setdefault("notes", []).append(
+                "Spamhaus DBL lists this as a LEGITIMATE domain abused by a third party — the owner "
+                "is a victim, not the operator")
+        for x in rows:
+            if x.get("class") == "policy":
+                res.setdefault("notes", []).append(
+                    f"Spamhaus {x.get('dataset')}: {x.get('meaning')} — a mail policy listing, not abuse; not scored")
+            elif x.get("class") == "fresh":
+                res.setdefault("notes", []).append(
+                    f"Spamhaus ZRD: {x.get('query')} {x.get('meaning')} — newly observed, not an abuse "
+                    "listing; weigh it with the domain's own artifacts")
+            elif x.get("class") == "unknown":
+                res.setdefault("notes", []).append(
+                    f"Spamhaus {x.get('zone')} returned unclassified code {x.get('code')}"
+                    + (f" ({x.get('meaning')})" if x.get("meaning") else "") + " — not scored")
+        if w.get("errors"):
+            res.setdefault("notes", []).append(
+                "Spamhaus blocklist lookup partly failed: " + "; ".join(f"{k} {v}" for k, v in w["errors"].items()))
+    elif str(w.get("status") or "").startswith(("NOT CONSULTED", "unavailable")):
+        unavailable.append("spamhaus_wqs")
+    n_before_sia = len(signals)
     sh = res["sources"].get("spamhaus", {})
     if sh.get("status") == "ok":
         consulted += 1
@@ -344,7 +388,15 @@ def verdict(res, mode):
             bad_tags = sorted(_SPAMHAUS_ADVERSE_TAGS & tags)
             override = sorted(_SPAMHAUS_OVERRIDE_TAGS & tags)
             score = sh.get("score")
-            if sh.get("listed"):
+            dup = sh.get("listed") and str(sh.get("domain") or "").lower().rstrip(".") in wqs_dbl
+            if dup:
+                # the SAME DBL listing the blocklist query already read (and scored or, when
+                # abuse.ch-derived, deliberately left a note) — never a second signal. Its
+                # reputation tags are a different dataset and are still read below.
+                res.setdefault("notes", []).append(
+                    f"Spamhaus Intelligence API reports the same DBL listing for {sh.get('domain')} "
+                    "the blocklist query returned — not counted again")
+            if sh.get("listed") and not dup:
                 signals.append("Spamhaus DBL: domain currently listed")
             elif override:
                 # sinkhole = defender-controlled; neverlist = protected. Their abuse tags describe
@@ -375,6 +427,12 @@ def verdict(res, mode):
                     f"({', '.join(victim) or 'abused'}) — the owner is not the operator")
     elif str(sh.get("status") or "").startswith(("NOT CONSULTED", "unavailable")):
         unavailable.append("spamhaus")
+    if wqs_scored and len(signals) > n_before_sia:
+        # the Intelligence API is the SAME vendor as the blocklist hit: agreement, not a second feed
+        res.setdefault("notes", []).extend(
+            f"{s_} — same vendor as the blocklist listing, not counted as a second feed"
+            for s_ in signals[n_before_sia:])
+        del signals[n_before_sia:]
 
     if consulted == 0:
         return {"verdict": "UNKNOWN", "confidence": "none",
@@ -416,6 +474,11 @@ def main():
     if a.mode == "scam":
         res["sources"]["ransomware_live"] = ransomware_live(ind, kind)
     res["sources"]["chongluadao"] = chongluadao(ind, kind)
+    if kind in ("ip", "domain", "url"):
+        host = ind if kind == "ip" else ind.split("://", 1)[-1].split("/")[0].split(":")[0]
+        as_ip = kind == "ip" or bool(IPV4.match(host))          # a URL on a bare IPv4 host
+        res["sources"]["spamhaus_wqs"] = keyed_feeds.spamhaus_wqs_lookup(
+            host, "ip" if as_ip else "domain", apex=None if as_ip else _apex(host))
     res.update(verdict(res, a.mode))
     # Spamhaus is the fallback: spend a SIA query only when the primary feeds did not already
     # corroborate the indicator as malicious.

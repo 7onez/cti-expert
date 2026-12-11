@@ -23,6 +23,7 @@
       "intelx": "metered",
       "osintindustries": "metered",
       "filmot": "quota",
+      "spamhaus_wqs": "quota",
       "urlscan": "quota",
       "censys": "quota",
       "shodan": "quota",

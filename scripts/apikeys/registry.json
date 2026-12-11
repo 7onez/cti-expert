@@ -287,6 +287,21 @@
       }
     },
     {
+      "id": "spamhaus_wqs",
+      "name": "Spamhaus Web Query Service (DNS blocklists via HTTPS)",
+      "env": "SPAMHAUS_QUERY_KEY",
+      "aliases": ["SPAMHAUS_DQS_KEY"],
+      "category": "breach",
+      "tier": "paid",
+      "url": "https://portal.spamhaus.com/auth/account-setup?ps=https_product",
+      "unlocks": "/threat-check + /scam-check PRIMARY Spamhaus feed: is the IP listed RIGHT NOW on ZEN (SBL, CSS, XBL/CBL, DROP, PBL) or AUTHBL, is the host / registrable domain on DBL (spam, phishing, malware, botnet C&C, hijacked-legitimate), did ZRD first see the domain in the last 24 h. An abuse listing is one scored signal; PBL and ZRD are notes. 2 calls per IP, up to 3 per domain; a subscription, not per-query credits",
+      "test": {
+        "url": "https://apibl.spamhaus.net/lookup/v1/dbl/test",
+        "bearer": true,
+        "expect_status": 200
+      }
+    },
+    {
       "id": "spamhaus",
       "name": "Spamhaus Intelligence API (SIA)",
       "env": "SPAMHAUS_USERNAME",
@@ -299,7 +314,7 @@
       "category": "breach",
       "tier": "free",
       "url": "https://www.spamhaus.com/data-access/intelligence-api-developer-license/",
-      "unlocks": "/threat-check + /scam-check FALLBACK (queried only when the primary feeds did not corroborate MALICIOUS): IP -> XBL/CSS/BCL listing history (active listing = signal), domain -> reputation score/tags + current DBL listing. Free Developer License (6 months, 5,000 queries/month, no payment) -> runs under --free-only; the vendor's 429 is the only limit. When the licence lapses the login fails (401/403) and the source reports `unavailable` — never a clean result. Username+password login -> 24 h bearer token cached in .spamhaus-token.json; 1 query per IP, 2 per domain"
+      "unlocks": "/threat-check + /scam-check FALLBACK (queried only when the primary feeds, the Web Query Service blocklists included, did not corroborate MALICIOUS; never a second independent signal alongside a blocklist listing): IP -> XBL/CSS/BCL listing history (active listing = signal), domain -> reputation score/tags + current DBL listing. Free Developer License (6 months, 5,000 queries/month, no payment) -> runs under --free-only; the vendor's 429 is the only limit. When the licence lapses the login fails (401/403) and the source reports `unavailable` — never a clean result. Username+password login -> 24 h bearer token cached in .spamhaus-token.json; 1 query per IP, 2 per domain"
     },
     {
       "id": "chongluadao",
