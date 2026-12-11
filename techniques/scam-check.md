@@ -130,8 +130,15 @@ echo | openssl s_client -connect [DOMAIN]:443 -servername [DOMAIN] 2>/dev/null |
 
 Free DNS-based blocklist services — query via `dig`:
 
+With `SPAMHAUS_QUERY_KEY` set, `/threat-check` / `/scam-check` already query the Spamhaus
+blocklists over HTTPS (ZEN + AUTHBL for an IP, DBL on the host and its registrable domain, ZRD for
+newness) — the keyed path works where public-resolver DNS queries are refused. By hand:
+
 ```bash
-# Spamhaus DBL (Domain Block List)
+# Spamhaus DBL via HTTPS (keyed): 200 {"resp":[2004]} = phishing, 404 = not listed
+curl -s -H "Authorization: Bearer $SPAMHAUS_QUERY_KEY" https://apibl.spamhaus.net/lookup/v1/DBL/[DOMAIN]
+
+# Spamhaus DBL (Domain Block List) via DNS — blocked when asked through a public resolver
 dig [DOMAIN].dbl.spamhaus.org +short
 
 # SURBL

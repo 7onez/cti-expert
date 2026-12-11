@@ -384,7 +384,7 @@ BLURB = {
     "wayback-harvest": "full-IOC harvest across a domain's whole Wayback history (time sample)",
     "wayback-exhaust": "download EVERY distinct capture across parallel exits, resumably (hours)",
     "hash-id": "identify a hash's algorithm BEFORE lookup (MD5 vs NTLM = submit vs never)",
-    "threat-check": "reputation for ip/domain/url/hash across keyless feeds (OTX, urlscan); Spamhaus SIA fallback",
+    "threat-check": "reputation for ip/domain/url/hash across keyless feeds (OTX, urlscan); Spamhaus blocklists via HTTPS (keyed); Spamhaus SIA fallback",
     "scam-check": "the fraud reading of the same feeds, plus ransomware victim records",
     "vuln-check": "CVE lookup via CIRCL + NVD, both keyless; flags scorer disagreement",
     "msftrecon": "M365/Entra tenant id, federation and namespace — keyless and passive",

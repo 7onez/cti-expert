@@ -1,0 +1,47 @@
+{
+  "_comment": "Spamhaus DNS Blocklists via HTTPS — the Web Query Service (docs.spamhaus.com/datasets/docs/source/70-access-methods/web-query-service/). Reference DATA for scripts/osint/keyed_feeds.py spamhaus_wqs_lookup and reputation_check.py (RULE 3). Answers whether an IP or domain is listed RIGHT NOW. GET <base_url>/<ZONE>/<query> with `Authorization: Bearer <QUERY-KEY>` (SPAMHAUS_QUERY_KEY, the DQS key from the Spamhaus portal): 200 {resp:[codes]} = listed, 404 = not listed, 401/403 = key refused, 429 = the vendor's rate limit. The return codes are embedded below, as Spamhaus asks; the info API is called only for a code missing here.",
+  "api": {
+    "_comment": "`info_path` is appended to base_url with the return code (GET …/info/<code>). `timeout_seconds` bounds one call.",
+    "base_url": "https://apibl.spamhaus.net/lookup/v1",
+    "info_path": "/info/",
+    "timeout_seconds": 15
+  },
+  "zones": {
+    "_comment": "Which blocklists one lookup queries, per indicator kind. ip: ZEN (SBL, CSS, XBL/CBL, DROP, PBL in one call) + AUTHBL (authentication brute-forcing). domain: DBL on the host AND its registrable domain (each name is listed on its own), ZRD (newly observed domains) on the registrable domain only.",
+    "ip": ["ZEN", "AUTHBL"],
+    "domain_host": ["DBL"],
+    "domain_apex": ["DBL", "ZRD"]
+  },
+  "codes": {
+    "_comment": "Return code → {dataset, class, meaning}. Classes decide how reputation_check scores a listing: `adverse` = the indicator itself is used for abuse (one scored Spamhaus signal, however many codes); `abused` = a legitimate domain hijacked for abuse (scored, plus a note that the owner is a victim, never the operator — SKILL RULE 5); `policy` = PBL, end-user address space that should not send mail directly (a note, never abuse); `fresh` = ZRD, first observed within the last day (a note: newness is context for judging the domain, not a listing for abuse).",
+    "entries": {
+      "1002": {"dataset": "SBL", "class": "adverse", "meaning": "under the control of, used by, or made available for use by spammers and abusers"},
+      "1003": {"dataset": "CSS", "class": "adverse", "meaning": "sending low-reputation email (snowshoe spam, compromised hosts)"},
+      "1004": {"dataset": "XBL", "class": "adverse", "meaning": "exploited system: open proxy, trojan or other malware infection (CBL)"},
+      "1009": {"dataset": "DROP", "class": "adverse", "meaning": "netblock hijacked or leased by professional spam or cyber-crime operations"},
+      "1010": {"dataset": "PBL", "class": "policy", "meaning": "ISP-declared range that should not send unauthenticated mail directly"},
+      "1011": {"dataset": "PBL", "class": "policy", "meaning": "Spamhaus-assessed dynamic/residential range that should not send mail directly"},
+      "1020": {"dataset": "AUTHBL", "class": "adverse", "meaning": "authentication brute-forcing, or using stolen credentials"},
+      "2002": {"dataset": "DBL", "class": "adverse", "meaning": "domain used for spam"},
+      "2003": {"dataset": "DBL", "class": "adverse", "meaning": "spam domain used as a redirector / URL shortener"},
+      "2004": {"dataset": "DBL", "class": "adverse", "meaning": "phishing domain"},
+      "2005": {"dataset": "DBL", "class": "adverse", "meaning": "malware domain"},
+      "2006": {"dataset": "DBL", "class": "adverse", "meaning": "botnet command-and-control domain"},
+      "2102": {"dataset": "DBL", "class": "abused", "meaning": "legitimate domain abused for spam"},
+      "2103": {"dataset": "DBL", "class": "abused", "meaning": "abused redirector / URL shortener used for spam"},
+      "2104": {"dataset": "DBL", "class": "abused", "meaning": "legitimate domain abused for phishing"},
+      "2105": {"dataset": "DBL", "class": "abused", "meaning": "legitimate domain abused for malware"},
+      "2106": {"dataset": "DBL", "class": "abused", "meaning": "legitimate domain abused for botnet command-and-control"}
+    }
+  },
+  "fresh_range": {
+    "_comment": "ZRD codes 3002–3024: the domain was first observed less than (code − 3000) hours ago (3002 = 0–2 h, 3010 = 9–10 h). Class `fresh`.",
+    "first": 3002,
+    "last": 3024,
+    "dataset": "ZRD"
+  },
+  "abusech_derived": {
+    "_comment": "Codes Spamhaus builds partly FROM abuse.ch data (the malware / C&C dimension). When abuse.ch already listed the indicator, a Spamhaus listing made only of these corroborates it but is NOT a second independent feed → a note, never a second signal (same rule as the Intelligence API tags in spamhaus_tags.json).",
+    "values": [2005, 2006, 2105, 2106]
+  }
+}
