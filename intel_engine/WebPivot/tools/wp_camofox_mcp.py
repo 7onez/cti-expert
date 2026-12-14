@@ -266,9 +266,48 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
-def _is_our_server(pid: int) -> bool:
-    """Guard against a recycled pid: on Linux the cmdline must be this prefix's server.js."""
-    if not _pid_alive(pid):
+def _birth(pid: int) -> str | None:
+    """A token for when process `pid` was created, or None when it cannot be read. pid + birth
+    identifies one process; a recycled pid has a different birth."""
+    if pid <= 0:
+        return None
+    if IS_WINDOWS:
+        import ctypes
+        k32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        h = k32.OpenProcess(0x1000, False, pid)        # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return None
+        created, exited, kern, user = (ctypes.c_ulonglong() for _ in range(4))
+        try:
+            ok = k32.GetProcessTimes(h, ctypes.byref(created), ctypes.byref(exited),
+                                     ctypes.byref(kern), ctypes.byref(user))
+            return f"win:{created.value}" if ok and created.value else None
+        finally:
+            k32.CloseHandle(h)
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as fh:
+            fields = fh.read().rsplit(")", 1)[1].split()
+        return f"proc:{fields[19]}"                    # field 22, starttime (fields here start at 3)
+    except (OSError, IndexError):
+        pass
+    if os.path.isdir("/proc/self"):
+        return None                                    # procfs present but this pid is gone
+    try:                                               # macOS / BSD
+        r = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
+                           timeout=10, env={**os.environ, "LC_ALL": "C"})
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    out = r.stdout.strip()
+    return f"ps:{out}" if r.returncode == 0 and out else None
+
+
+def _owned(st: dict) -> bool:
+    """True only when the recorded server is provably this launcher's: the pid is alive, its birth
+    matches the one recorded at start, and (where readable) its command line is this prefix's
+    server.js. Anything unprovable — no birth recorded or readable — is NOT ours (fail closed)."""
+    pid = int(st.get("pid") or 0)
+    want = st.get("birth")
+    if not want or not _pid_alive(pid) or _birth(pid) != want:
         return False
     cmdline = f"/proc/{pid}/cmdline"
     if os.path.exists(cmdline):
@@ -334,22 +373,27 @@ def stop() -> bool:
 
 
 def _stop_locked() -> bool:
+    """Signal the recorded server only after proving it is ours (`_owned`), re-proven before every
+    signal. Unprovable ownership leaves the process alone and drops the stale record."""
     st = _read_state()
     pid = int(st.get("pid") or 0)
-    if not pid or not _is_our_server(pid):
+    if not pid or not _owned(st):
         _write_state(None)
         return False
     if IS_WINDOWS:
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=60)
     else:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(pid, signal.SIGTERM)
-        deadline = time.time() + float(CFG.get("stop_timeout_seconds") or 50)
-        while time.time() < deadline and _pid_alive(pid):
-            time.sleep(0.5)
-        if _pid_alive(pid):
+        def _signal_group(sig) -> None:
+            # start_new_session made the server its own group leader; a group led by anything else
+            # is not ours to signal.
             with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(pid, signal.SIGKILL)
+                if _owned(st) and os.getpgid(pid) == pid:
+                    os.killpg(pid, sig)
+        _signal_group(signal.SIGTERM)
+        deadline = time.time() + float(CFG.get("stop_timeout_seconds") or 50)
+        while time.time() < deadline and _owned(st):
+            time.sleep(0.5)
+        _signal_group(signal.SIGKILL)
     _write_state(None)
     return True
 
@@ -370,9 +414,9 @@ def _start_locked() -> dict:
     st = _read_state()
     h = health()
     if h:
-        if st.get("digest") == want and _is_our_server(int(st.get("pid") or 0)):
+        if st.get("digest") == want and _owned(st):
             return h
-        if not st or not _is_our_server(int(st.get("pid") or 0)):
+        if not _owned(st):
             raise CamofoxError(f"{url()} is answered by a server this launcher did not start — its "
                                "proxy and telemetry settings are unknown; stop it or change interactive_mcp.url")
         _stop_locked()                # ours, but on another proxy/version: restart
@@ -392,7 +436,14 @@ def _start_locked() -> dict:
         raise CamofoxError(f"MCP browser server start failed: {e}") from None
     finally:
         log.close()
-    _write_state({"pid": proc.pid, "digest": want, "version": PINNED_VERSION, "started": int(time.time())})
+    birth = _birth(proc.pid)
+    if not birth:                     # ownership could never be proven later: do not leave it running
+        proc.kill()
+        proc.wait(timeout=30)
+        raise CamofoxError("cannot read the server process's start time on this platform — refusing to "
+                           "run a server this launcher could not later prove it owns")
+    _write_state({"pid": proc.pid, "birth": birth, "digest": want, "version": PINNED_VERSION,
+                  "started": int(time.time())})
     deadline = time.time() + float(CFG.get("start_timeout_seconds") or 90)
     while time.time() < deadline:
         h = health()
@@ -422,13 +473,14 @@ def _spawn_reaper() -> None:
 
 def reap() -> int:
     grace = float(CFG.get("idle_grace_seconds") or 120)
-    server = int(_read_state().get("pid") or 0)
+    first = _read_state()
+    server = (int(first.get("pid") or 0), first.get("birth"))
     idle_since = None
     while True:
         time.sleep(min(15.0, grace))
         with _lock():
             st = _read_state()
-            if int(st.get("pid") or 0) != server or not _is_our_server(server):
+            if (int(st.get("pid") or 0), st.get("birth")) != server or not _owned(st):
                 return 0                  # stopped or replaced: a newer reaper owns the new server
             if _live_sessions():
                 idle_since = None
@@ -446,9 +498,16 @@ def _sessions_dir() -> str:
 
 
 def _live_sessions() -> list[int]:
+    """Session pids whose birth still matches the one written into their marker."""
     out = []
     for name in os.listdir(_sessions_dir()):
-        if name.isdigit() and _pid_alive(int(name)):
+        path = os.path.join(_sessions_dir(), name)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                birth = fh.read().strip()
+        except OSError:
+            birth = ""
+        if name.isdigit() and birth and _pid_alive(int(name)) and _birth(int(name)) == birth:
             out.append(int(name))
         else:
             with contextlib.suppress(OSError):
@@ -466,7 +525,8 @@ def serve() -> int:
         print(f"camofox-browser MCP: {e}", file=sys.stderr)
         return 1
     marker = os.path.join(_sessions_dir(), str(os.getpid()))
-    open(marker, "w").close()
+    with open(marker, "w", encoding="utf-8") as fh:
+        fh.write(_birth(os.getpid()) or "")
     key = access_key()
     env = {k: v for k, v in os.environ.items() if k not in _STRIP_KEYS and not k.startswith(_STRIP_PREFIXES)}
     env.update(CAMOFOX_BASE_URL=url(), CAMOFOX_PORT=str(_port()), CAMOFOX_ACCESS_KEY=key, CAMOFOX_API_KEY=key,
@@ -497,7 +557,7 @@ def status() -> dict:
     st = _read_state()
     return {"url": url(), "package": f"{PKG_NAME}@{PINNED_VERSION}", "prefix": prefix(),
             "installed": installed_version(), "running": bool(h),
-            "owned": bool(st) and _is_our_server(int(st.get("pid") or 0)),
+            "owned": bool(st) and _owned(st),
             "sessions": len(_live_sessions()) if os.path.isdir(prefix()) else 0,
             "telemetry": "off", "mcp_server_name": CFG.get("mcp_server_name") or "camofox-browser"}
 

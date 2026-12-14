@@ -179,7 +179,11 @@ The pin lives in `camofox.json` → `interactive_mcp`. `wp_camofox_mcp.py` enfor
 - **Lifecycle.** Each MCP session starts the server if it is not running. When the last session
   exits, the server stops. If a client is killed before it can clean up, a watcher started with
   the server stops it 2 minutes after the last session is gone. The browser itself closes after
-  5 idle minutes.
+  5 idle minutes. Before it sends any signal, the launcher checks that the recorded process is the
+  server it started: the pid must match, the process start time must match the one recorded at
+  launch, and on Linux the command line must be this install's `server.js`. If any of these checks
+  fails, or ownership can't be proven at all, it leaves the process running, so a reused pid is
+  never killed.
 - **Version pins.** A registry install does not read the upstream release's lockfile. The
   launcher therefore carries the release's own `playwright-core` pin (`interactive_mcp.overrides`).
   A newer Playwright speaks a protocol that the bundled Camoufox build rejects, and then every tab
