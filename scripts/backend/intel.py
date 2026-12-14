@@ -500,7 +500,8 @@ def _print_list():
     for op in DISPATCH:
         print(f"  {op:<{width}}  {BLURB.get(op, '')}")
     print(f"\n  {'cases':<{width}}  list/locate cases in the engine store ($INTEL_HOME/cases)")
-    print(f"  {'mcp':<{width}}  print/--write the .mcp.json that enables Tier 1 (the server)")
+    print(f"  {'mcp':<{width}}  print/--write the .mcp.json that enables Tier 1 (the server); "
+          "--camofox also registers the jo-inc camofox-browser MCP browser")
     print(f"  {'list':<{width}}  this map")
     print("\nUnknown flags pass straight through to the engine script.")
     return 0
@@ -548,10 +549,11 @@ def _merge_codex_toml_table(path, table_name, table_text):
     return new_content
 
 
-def _mcp_host_claude(server, method, exe, rest):
-    """Unchanged pre-existing behaviour: the project-local `.mcp.json` (Claude Code)."""
+def _mcp_host_claude(server, method, exe, rest, extra):
+    """The project-local `.mcp.json` (Claude Code): `intel`, plus any `extra` servers."""
     import json
-    block = {"mcpServers": {"intel": {"command": server, "args": []}}}
+    block = {"mcpServers": {"intel": {"command": server, "args": []},
+                            **{n: {"command": e["command"], "args": e["args"]} for n, e in extra.items()}}}
     payload = json.dumps(block, indent=2)
     if "--write" in rest:
         dest = os.path.join(os.getcwd(), ".mcp.json")
@@ -569,33 +571,45 @@ def _mcp_host_claude(server, method, exe, rest):
     return 0
 
 
-def _mcp_host_codex(server, exe, rest):
-    """Codex CLI: merge a `[mcp_servers.intel]` table into $CODEX_HOME/config.toml (default
-    ~/.codex/config.toml), never touching any other table."""
-    table = ("[mcp_servers.intel]\n"
-             f'command = "{server}"\n'
-             "tool_timeout_sec = 1800\n"
-             "startup_timeout_sec = 60\n"
-             'default_tools_approval_mode = "approve"\n')
+def _mcp_host_codex(server, exe, rest, extra):
+    """Codex CLI: merge a `[mcp_servers.intel]` table (and one per `extra` server) into
+    $CODEX_HOME/config.toml (default ~/.codex/config.toml), never touching any other table."""
+    import json
+    tables = {"mcp_servers.intel": ("[mcp_servers.intel]\n"
+                                    f'command = "{server}"\n'
+                                    "tool_timeout_sec = 1800\n"
+                                    "startup_timeout_sec = 60\n"
+                                    'default_tools_approval_mode = "approve"\n')}
+    for name, e in extra.items():
+        # JSON string/array syntax is valid TOML for these values (basic strings, same escapes).
+        tables[f"mcp_servers.{name}"] = (f"[mcp_servers.{name}]\n"
+                                         f"command = {json.dumps(e['command'])}\n"
+                                         f"args = {json.dumps(e['args'])}\n"
+                                         f"tool_timeout_sec = {e['tool_timeout_sec']}\n"
+                                         f"startup_timeout_sec = {e['startup_timeout_sec']}\n")
     if "--write" in rest:
         codex_home = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
         dest = os.path.join(codex_home, "config.toml")
-        _merge_codex_toml_table(dest, "mcp_servers.intel", table)
+        for name, table in tables.items():
+            _merge_codex_toml_table(dest, name, table)
+        names = ", ".join(f"`{n.split('.', 1)[1]}`" for n in tables)
         print(f"wrote {dest}  (previous content backed up to {dest}.bak if it existed)\n"
-              "  → restart Codex so it picks up the `intel` server.")
+              f"  → restart Codex so it picks up {names}.")
         return 0
     print(f"Codex MCP server: {server}  [{exe}]")
     print("\nAdd this table to $CODEX_HOME/config.toml (default ~/.codex/config.toml), or run "
           "`intel.py mcp --host codex --write`:\n")
-    print(table)
+    print("\n".join(tables.values()))
     return 0
 
 
-def _mcp_host_omp(server, exe, rest):
-    """omp: merge {"intel": …} into .omp/mcp.json's `mcpServers`, preserving every other
-    registered server in that file."""
+def _mcp_host_omp(server, exe, rest, extra):
+    """omp: merge {"intel": …} (and any `extra` servers) into .omp/mcp.json's `mcpServers`,
+    preserving every other registered server in that file."""
     import json
-    entry = {"intel": {"command": server, "timeout": 1800000}}
+    entry = {"intel": {"command": server, "timeout": 1800000},
+             **{n: {"command": e["command"], "args": e["args"], "timeout": e["tool_timeout_sec"] * 1000}
+                for n, e in extra.items()}}
     if "--write" in rest:
         dest = os.path.join(os.getcwd(), ".omp", "mcp.json")
         doc = {}
@@ -615,8 +629,8 @@ def _mcp_host_omp(server, exe, rest):
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, "w", encoding="utf-8") as f:
             f.write(json.dumps(doc, indent=2) + "\n")
-        print(f"wrote {dest}  (merged with {len(servers) - 1} existing server(s))\n"
-              "  → restart omp so it picks up the `intel` server.")
+        print(f"wrote {dest}  (merged with {len(servers) - len(entry)} existing server(s))\n"
+              f"  → restart omp so it picks up {', '.join(f'`{n}`' for n in entry)}.")
         return 0
     print(f"omp MCP server: {server}  [{exe}]")
     print("\nAdd this to .omp/mcp.json in the project (merge with mcpServers), or run "
@@ -644,6 +658,16 @@ def _cmd_mcp(rest):
         if i + 1 < len(rest):
             host = rest[i + 1]
         rest = rest[:i] + rest[i + 2:]
+    extra = {}
+    if "--camofox" in rest:
+        rest = [a for a in rest if a != "--camofox"]
+        launcher = os.path.join(root, "WebPivot", "tools", "wp_camofox_mcp.py")
+        if not os.path.isfile(launcher):
+            print(f"intel.py mcp: Camofox MCP launcher missing at {launcher}", file=sys.stderr)
+            return 4
+        # The launcher is stdlib-only; the server start (and a first browser launch) can take a minute.
+        extra["camofox-browser"] = {"command": PY, "args": [launcher, "serve"],
+                                    "tool_timeout_sec": 300, "startup_timeout_sec": 120}
     hosts = ("claude", "codex", "omp") if host == "all" else (host,)
     unknown = [h for h in hosts if h not in ("claude", "codex", "omp")]
     if unknown:
@@ -656,11 +680,14 @@ def _cmd_mcp(rest):
         if len(hosts) > 1:
             print(f"--- host: {h} ---")
         if h == "claude":
-            rc = _mcp_host_claude(server, method, exe, rest) or rc
+            rc = _mcp_host_claude(server, method, exe, rest, extra) or rc
         elif h == "codex":
-            rc = _mcp_host_codex(server, exe, rest) or rc
+            rc = _mcp_host_codex(server, exe, rest, extra) or rc
         else:
-            rc = _mcp_host_omp(server, exe, rest) or rc
+            rc = _mcp_host_omp(server, exe, rest, extra) or rc
+    if extra:
+        print("\n  camofox-browser: the jo-inc MCP browser (not the engine). Install it once with "
+              "`python3 intel_engine/WebPivot/tools/wp_camofox_mcp.py install` (or install.sh --camofox-mcp).")
     print("\n  tip: `intel.py harness doctor [--backend claude|codex|omp|openai|deepseek|kimi|local]` "
           "confirms which LLM backend a `harness` run on this host would actually use (probes auth) "
           "before you rely on the registration above — HARNESS_BACKEND pins it if auto-detection "

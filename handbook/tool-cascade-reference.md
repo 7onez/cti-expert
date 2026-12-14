@@ -27,6 +27,7 @@ Quick reference for all CLI tools used by Free OSINT Expert modules. Covers inst
 | **cloudscraper** | `pip3 install cloudscraper` | Python | Anti-bot bypass (USPhoneBook) |
 | **whoisdomain** | `pip3 install whoisdomain` | Python | Universal WHOIS (IANA auto-detect) |
 | **Camofox** | `npm install -g --allow-scripts=camofox-browser camofox-browser@<pin>` (pin: `intel_engine/WebPivot/references/camofox.json`; default install) | Node.js | Browser: JS rendering, Cloudflare challenges, screenshots |
+| **Camofox MCP** (jo-inc upstream, optional) | `bash scripts/install.sh --camofox-mcp` → `@askjo/camofox-browser@<pin>` under `~/.camofox-jo` (pin: `camofox.json` → `interactive_mcp`) | Node.js | Interactive agent browser over MCP (`intel.py mcp --camofox`); not the engine |
 | **AgentFlow** | `pip3 install agentflow-py` | Python | Orchestration (parallel enrichment) |
 
 > Last updated: 2026-04-16. Always verify install commands against upstream repos.

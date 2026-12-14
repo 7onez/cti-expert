@@ -1,6 +1,6 @@
 <#
 CTI Expert - all-in-one PowerShell tool installer
-Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 [-Go] [-Telegram] [-GHunt] [-All] [-KeepVenv] [-Help]
+Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 [-Go] [-Telegram] [-GHunt] [-CamofoxMcp] [-All] [-KeepVenv] [-Help]
   (default) Everything below except the opt-in groups, including Camofox - the one browser
             engine (npm camofox-browser, pinned in intel_engine\WebPivot\references\
             camofox.json; its install script downloads the Camoufox Firefox engine) behind
@@ -10,7 +10,10 @@ Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 [-Go] [-Te
   -Telegram  Install the Telegram stack into the skill venv (telethon, opentele2,
              qrcode[pil], python-socks[asyncio]) - research account only
   -GHunt     Install GHunt as an isolated CLI (uv tool / pipx)
-  -All       -Go + -Telegram + -GHunt
+  -CamofoxMcp  Install the jo-inc camofox-browser MCP browser (npm @askjo/camofox-browser,
+             pinned in camofox.json `interactive_mcp`) under %USERPROFILE%\.camofox-jo, isolated
+             from the engine; register it with `intel.py mcp --camofox --write`
+  -All       -Go + -Telegram + -GHunt + -CamofoxMcp
   -KeepVenv  Never rebuild an existing skill venv that is below Python 3.12 (same as
              $env:CTI_KEEP_VENV=1); the install continues on it with a warning
   -Help      Show this help and exit without installing
@@ -39,6 +42,7 @@ param(
     [switch]$Go,
     [switch]$Telegram,
     [switch]$GHunt,
+    [switch]$CamofoxMcp,
     [switch]$All,
     [switch]$KeepVenv,
     [switch]$Help
@@ -65,6 +69,7 @@ if ($All) {
     $Go = $true
     $Telegram = $true
     $GHunt = $true
+    $CamofoxMcp = $true
 }
 
 $SkillDir = (Resolve-Path (Join-Path $PSScriptRoot ".."))
@@ -708,7 +713,8 @@ Write-Host "Installer: uv-first (pip/pipx/venv fallback)"
 if ($Go) { Write-Host "Mode:      +go" }
 if ($Telegram) { Write-Host "Mode:      +telegram" }
 if ($GHunt) { Write-Host "Mode:      +ghunt" }
-if ($All) { Write-Host "Mode:      +all (go + telegram + ghunt)" }
+if ($CamofoxMcp) { Write-Host "Mode:      +camofox-mcp" }
+if ($All) { Write-Host "Mode:      +all (go + telegram + ghunt + camofox-mcp)" }
 
 Write-Section "uv (Astral package manager)"
 Install-Uv
@@ -1257,6 +1263,25 @@ else {
         if ($now -ne $pkg.version) { throw "installed, but camofox --version reports '$now' (is the npm global bin on PATH?)" }
         if ($have) { Log-Ok "camofox $have -> $now (npm; a running server keeps the old build until 'camofox server stop')" }
         else { Log-Ok "camofox $now (npm + Camoufox engine)" }
+    } | Out-Null
+}
+
+# Camofox MCP browser (optional; jo-inc upstream, NOT the engine). Opt-in with -CamofoxMcp / -All.
+# wp_camofox_mcp.py installs the pinned upstream package under its own prefix with its own
+# Camoufox build, so the engine's camofox install above is untouched.
+Write-Section "Camofox MCP browser (jo-inc camofox-browser)"
+if (-not $CamofoxMcp) {
+    Write-Host "  --  Camofox MCP browser not requested (add -CamofoxMcp or -All)" -ForegroundColor Yellow
+}
+elseif (!(Test-Command "npm")) {
+    Log-Fail "camofox-mcp" "needs npm from Node.js >= 22 (see the node step above)"
+}
+else {
+    Invoke-Step "camofox-mcp" {
+        $out = & $VenvPython (Join-Path $SkillDir "intel_engine\WebPivot\tools\wp_camofox_mcp.py") install 2>&1
+        if ($LASTEXITCODE -ne 0) { throw (($out | Select-Object -Last 1) -as [string]) }
+        Log-Ok (($out | Select-Object -Last 1) -as [string])
+        Write-Host "    Register it: python scripts\backend\intel.py mcp --camofox --host <claude|codex|omp|all> --write"
     } | Out-Null
 }
 

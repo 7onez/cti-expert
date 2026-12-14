@@ -111,6 +111,7 @@ uv run scripts/backend/intel.py frontier CASE-0001 | convergence CASE-0001 | rec
 uv run scripts/backend/intel.py house-report CASE-0001 [--md-only --no-screenshots --mask-personas]
 python3 scripts/backend/intel.py mcp --write      # regenerates the local, gitignored .mcp.json (Claude Code)
 python3 scripts/backend/intel.py mcp --host codex|omp|all --write   # Codex: [mcp_servers.intel] in $CODEX_HOME/config.toml · OMP: .omp/mcp.json
+python3 scripts/backend/intel.py mcp --camofox --host all --write   # + the opt-in jo-inc `camofox-browser` MCP browser (wp_camofox_mcp.py; install.sh --camofox-mcp)
 python3 scripts/backend/intel.py harness doctor [--backend X]      # which LLM backend a harness run would use (probes auth)
 
 # Report pipeline (see §Runtime for the ask-first / always-save contract)

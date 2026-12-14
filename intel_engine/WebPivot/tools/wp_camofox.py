@@ -72,6 +72,7 @@ _CAMOFOX_FALLBACK = {
     "render": {"min_html_bytes": 200, "eval_chunk_chars": 400000, "network_wait": True},
     "cloudflare": {"wait_seconds": 20, "escalation_wait_seconds": 45, "poll_seconds": 2},
     "proxy": {"supported_schemes": []},
+    "interactive_mcp": {},
 }
 _REF = load_ref(ref_path(__file__, "camofox.json"), _CAMOFOX_FALLBACK)
 PACKAGE = _REF["package"]
@@ -185,7 +186,7 @@ def _call(method: str, path: str, *, body: dict | None = None, query: dict | Non
                                                        timeout=timeout)
     full = (u.path.rstrip("/") + path) + (("?" + urlencode(query)) if query else "")
     hdrs = {"Accept": "application/json", **(headers or {})}
-    k = api_key()
+    k = None if "Authorization" in hdrs else api_key()
     if k:
         hdrs["Authorization"] = f"Bearer {k}"
     data = None
