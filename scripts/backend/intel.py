@@ -507,7 +507,7 @@ def _print_list():
     return 0
 
 
-def _merge_codex_toml_table(path, table_name, table_text):
+def _merge_codex_toml_table(path, table_name, table_text, backup=True):
     """Replace ONLY `[table_name]` in a TOML file (a line-based edit — stdlib ships no TOML
     WRITER) and leave every other table byte-for-byte untouched. Creates the file/parent dir if
     absent; keeps a `.bak` of the previous content when the file already existed. Does not
@@ -541,7 +541,7 @@ def _merge_codex_toml_table(path, table_name, table_text):
     else:
         new_content = "".join(lines[:start]) + table_text + "".join(lines[end:])
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    if existed:
+    if existed and backup:
         with open(path + ".bak", "w", encoding="utf-8") as f:
             f.write(existing)
     with open(path, "w", encoding="utf-8") as f:
@@ -590,8 +590,9 @@ def _mcp_host_codex(server, exe, rest, extra):
     if "--write" in rest:
         codex_home = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
         dest = os.path.join(codex_home, "config.toml")
-        for name, table in tables.items():
-            _merge_codex_toml_table(dest, name, table)
+        # One backup per run: the file as it was BEFORE this run, not after the first table.
+        for i, (name, table) in enumerate(tables.items()):
+            _merge_codex_toml_table(dest, name, table, backup=i == 0)
         names = ", ".join(f"`{n.split('.', 1)[1]}`" for n in tables)
         print(f"wrote {dest}  (previous content backed up to {dest}.bak if it existed)\n"
               f"  → restart Codex so it picks up {names}.")
