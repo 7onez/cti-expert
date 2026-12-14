@@ -34,5 +34,20 @@
   "proxy": {
     "_comment": "Camofox takes a per-session proxy as host/port/username/password, and the server always dials it as `http://host:port` — a plain-text HTTP proxy (CONNECT for https origins). `supported_schemes` are the proxy URL schemes that survive that hand-over unchanged: `http` only. An `https://` proxy URL means TLS to the proxy; handing it over would silently downgrade it and send the proxy credentials in plain text, so it is REFUSED, as is a SOCKS proxy (not expressible per session) — never rendered direct.",
     "supported_schemes": ["http"]
+  },
+  "interactive_mcp": {
+    "_comment": "The OPTIONAL analyst-facing MCP browser: upstream jo-inc/camofox-browser (npm `package`), registered as the `camofox-browser` MCP server by `intel.py mcp --camofox` and run by wp_camofox_mcp.py. It is NOT the engine: wp_camofox.py keeps the redf0x1 fork above. Both packages ship a `camofox-browser` bin and pin different Camoufox builds in the same per-user cache, so this one is installed under `prefix` (npm --prefix, never -g) and every process it starts gets HOME/USERPROFILE, the cache dirs and TMPDIR inside `prefix` — it can never replace the engine's browser binary, profiles or temp files. `url` must be loopback; the server binds 127.0.0.1 and requires a generated access key (`key_file`, 0600). Crash telemetry (on by default upstream, it reports to a third-party relay) is forced off. Its proxy is server-wide (PROXY_* env), taken from the process proxy env at start; a proxy outside proxy.supported_schemes refuses the start, never runs direct; a changed proxy restarts the server. `browser_idle_timeout_ms`: the browser closes after this idle time; the server itself is stopped when the last MCP session using it exits. `allow_scripts`: npm >= 12 runs only these packages' install scripts (the upstream postinstall downloads its Camoufox build; nothing else in the tree has one). `overrides`: transitive pins from the upstream release's own package-lock.json, which a registry install does not read — a newer playwright-core speaks a Juggler protocol the bundled Camoufox build rejects (Browser.setDownloadOptions), so every tab fails; re-read them from the release lockfile whenever the version moves. `idle_grace_seconds`: a reaper started with the server stops it once no MCP session has been alive this long, so a session killed without cleanup never leaves it running.",
+    "package": {"name": "@askjo/camofox-browser", "version": "1.19.0"},
+    "allow_scripts": ["@askjo/camofox-browser"],
+    "overrides": {"playwright-core": "1.62.1"},
+    "idle_grace_seconds": 120,
+    "prefix": "~/.camofox-jo",
+    "url": "http://127.0.0.1:9379",
+    "key_file": "~/.camofox-jo/access.key",
+    "start_timeout_seconds": 90,
+    "stop_timeout_seconds": 50,
+    "install_timeout_seconds": 1800,
+    "browser_idle_timeout_ms": 300000,
+    "mcp_server_name": "camofox-browser"
   }
 }

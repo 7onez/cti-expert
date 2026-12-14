@@ -141,3 +141,46 @@ The CLI is a thin client over the server's REST API (`POST /tabs`, `/tabs/:id/na
 `POST /sessions/:userId/cookies`, …; bearer `CAMOFOX_API_KEY` when the server has one). Python
 code in this repo never calls it directly — it goes through `wp_camofox` (`fetch_dom`,
 `eval_page`, `open_tab`).
+
+---
+
+## 7. Optional MCP browser: upstream jo-inc/camofox-browser
+
+[`jo-inc/camofox-browser`](https://github.com/jo-inc/camofox-browser) (MIT) is the upstream
+project the engine's fork came from. Its stdio MCP adapter gives an agent 12 browser tools
+(`camofox_create_tab`, `camofox_snapshot` with `eN` refs, `camofox_click`, `camofox_type`,
+`camofox_navigate` with search macros, `camofox_screenshot`, `camofox_evaluate`,
+`camofox_import_cookies`, …). The skill runs it as a **separate, opt-in** MCP server for
+interactive browsing. It is **not** the engine: renders, screenshots, `--solve-cf` and engage
+stay on the fork above. Upstream has no per-session proxy and no response capture, which the
+engine relies on.
+
+```bash
+bash scripts/install.sh --camofox-mcp            # or: python3 intel_engine/WebPivot/tools/wp_camofox_mcp.py install
+python3 scripts/backend/intel.py mcp --camofox --host all --write   # registers `camofox-browser` beside `intel`
+python3 intel_engine/WebPivot/tools/wp_camofox_mcp.py status        # installed / running / sessions
+python3 intel_engine/WebPivot/tools/wp_camofox_mcp.py stop          # stop the server by hand
+```
+
+The pin lives in `camofox.json` → `interactive_mcp`. `wp_camofox_mcp.py` enforces the following:
+
+- **Isolated install.** The package goes into `~/.camofox-jo` (npm `--prefix`, never `-g`). The
+  two packages share a `camofox-browser` bin name, so a global install would collide. Every process
+  the launcher starts has its home, cache and temp directories inside that prefix, so upstream's
+  older Camoufox build, profiles and temp sweep never touch the engine's.
+- **Loopback and key.** The server listens only on `127.0.0.1:9379` and requires a generated
+  access key, stored in `~/.camofox-jo/access.key` with mode 0600.
+- **No telemetry.** Upstream reports crashes to a third-party relay by default. The launcher sets
+  `CAMOFOX_CRASH_REPORT_ENABLED=false` and strips any `SENTRY_DSN`.
+- **Egress.** One proxy applies to the whole server. The launcher takes it from the process proxy
+  environment, resolved the same way the engine resolves its proxy. It accepts the same plain
+  `http://` proxies and refuses SOCKS or `https://` at start, so the server never falls back to a
+  direct connection. If the proxy changes, the next session restarts the server.
+- **Lifecycle.** Each MCP session starts the server if it is not running. When the last session
+  exits, the server stops. If a client is killed before it can clean up, a watcher started with
+  the server stops it 2 minutes after the last session is gone. The browser itself closes after
+  5 idle minutes.
+- **Version pins.** A registry install does not read the upstream release's lockfile. The
+  launcher therefore carries the release's own `playwright-core` pin (`interactive_mcp.overrides`).
+  A newer Playwright speaks a protocol that the bundled Camoufox build rejects, and then every tab
+  fails.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CTI Expert — all-in-one tool installer
-# Usage: bash scripts/install.sh [--go] [--telegram] [--ghunt] [--all] [--keep-venv] [--help]
+# Usage: bash scripts/install.sh [--go] [--telegram] [--ghunt] [--camofox-mcp] [--all] [--keep-venv] [--help]
 #   (default)   Everything below except the opt-in groups, including Camofox — the one browser
 #               engine (npm camofox-browser, pinned in intel_engine/WebPivot/references/
 #               camofox.json; its install script downloads the Camoufox Firefox engine) behind
@@ -11,7 +11,10 @@
 #   --telegram  Install the Telegram stack into the skill venv (telethon, opentele2,
 #               qrcode[pil], python-socks[asyncio]) — research account only
 #   --ghunt     Install GHunt as an isolated CLI (uv tool / pipx)
-#   --all       --go + --telegram + --ghunt
+#   --camofox-mcp  Install the jo-inc camofox-browser MCP browser (npm @askjo/camofox-browser,
+#               pinned in camofox.json `interactive_mcp`) under ~/.camofox-jo, isolated from the
+#               engine; register it with `intel.py mcp --camofox --write`
+#   --all       --go + --telegram + --ghunt + --camofox-mcp
 #   --keep-venv Never rebuild an existing skill venv that is below Python 3.12 (same as
 #               CTI_KEEP_VENV=1); the install continues on it with a warning
 #   --help      Show this help and exit without installing
@@ -69,6 +72,7 @@ VENV_PYTHON="$VENV_BIN/python3"
 OPT_GO=false
 OPT_TELEGRAM=false
 OPT_GHUNT=false
+OPT_CAMOFOX_MCP=false
 OPT_ALL=false
 OPT_KEEP_VENV=false
 for arg in "$@"; do
@@ -76,7 +80,8 @@ for arg in "$@"; do
     --go)       OPT_GO=true ;;
     --telegram) OPT_TELEGRAM=true ;;
     --ghunt)    OPT_GHUNT=true ;;
-    --all)      OPT_GO=true; OPT_TELEGRAM=true; OPT_GHUNT=true; OPT_ALL=true ;;
+    --camofox-mcp) OPT_CAMOFOX_MCP=true ;;
+    --all)      OPT_GO=true; OPT_TELEGRAM=true; OPT_GHUNT=true; OPT_CAMOFOX_MCP=true; OPT_ALL=true ;;
     --keep-venv) OPT_KEEP_VENV=true ;;
     -h|--help)  awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "${BASH_SOURCE[0]}"; exit 0 ;;
   esac
@@ -795,7 +800,8 @@ echo "Installer: uv-first (pip/pipx/venv fallback)"
 [[ "$OPT_GO" == true ]]       && echo "Mode:     +go"
 [[ "$OPT_TELEGRAM" == true ]] && echo "Mode:     +telegram"
 [[ "$OPT_GHUNT" == true ]]    && echo "Mode:     +ghunt"
-[[ "$OPT_ALL" == true ]]      && echo "Mode:     +all (go + telegram + ghunt)"
+[[ "$OPT_CAMOFOX_MCP" == true ]] && echo "Mode:     +camofox-mcp"
+[[ "$OPT_ALL" == true ]]      && echo "Mode:     +all (go + telegram + ghunt + camofox-mcp)"
 
 # ── Prerequisites + uv bootstrap ─────────────────────────────
 section "uv (Astral package manager)"
@@ -1448,6 +1454,21 @@ else
   else
     log_fail "camofox" "npm install -g --allow-scripts=$CAMOFOX_PKG $CAMOFOX_PKG@$CAMOFOX_VER failed (network/disk?)"
   fi
+fi
+
+# ── Camofox MCP browser (optional; jo-inc upstream, NOT the engine) ──
+# Opt-in with --camofox-mcp / --all. wp_camofox_mcp.py installs the pinned upstream package under
+# its own prefix with its own Camoufox build, so the engine's camofox install above is untouched.
+section "Camofox MCP browser (jo-inc camofox-browser)"
+if [[ "$OPT_CAMOFOX_MCP" != true ]]; then
+  echo -e "  ${YELLOW}–${NC} Camofox MCP browser not requested (add --camofox-mcp or --all)"
+elif ! has npm; then
+  log_fail "camofox-mcp" "needs npm from Node.js >= 22 (see the node step above)"
+elif CFMCP_OUT="$("$VENV_PYTHON" "$SKILL_DIR/intel_engine/WebPivot/tools/wp_camofox_mcp.py" install 2>&1)"; then
+  log_ok "$CFMCP_OUT"
+  echo "    Register it: python3 scripts/backend/intel.py mcp --camofox --host <claude|codex|omp|all> --write"
+else
+  log_fail "camofox-mcp" "$(echo "$CFMCP_OUT" | tail -1)"
 fi
 
 # ── Telegram stack (optional; `intel.py telegram` research collector) ──
