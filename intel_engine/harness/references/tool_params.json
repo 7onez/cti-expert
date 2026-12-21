@@ -1512,7 +1512,7 @@
       "crypto_balance": {
         "coin": {
           "type": "string",
-          "description": "Force the chain instead of auto-detecting it (btc/eth/ltc/trx/ada/dot/bch/doge/dash/zec/xmr)."
+          "description": "Force the chain instead of auto-detecting it (btc/eth/ltc/trx/ada/dot/xno/bch/doge/dash/zec/xmr)."
         }
       },
       "sensitive_paths": {

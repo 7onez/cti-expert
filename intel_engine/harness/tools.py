@@ -3675,7 +3675,7 @@ async def pivot_suggest(args: dict[str, Any]) -> dict[str, Any]:
     "crypto_balance",
     "On-chain BALANCE and lifetime-flow enrichment for wallet `addresses` (comma- or space-"
     "separated). Auto-detects the chain per address, or force it with `coin` "
-    "(btc/eth/ltc/trx/ada/dot/bch/doge/dash/zec/xmr). Turns a wallet string scraped off a scam page "
+    "(btc/eth/ltc/trx/ada/dot/xno/bch/doge/dash/zec/xmr). Turns a wallet string scraped off a scam page "
     "into evidence of SCALE — total received, transaction count, first/last activity — which is what "
     "separates a live cash-out address from a decorative one copied off another kit. Read-only "
     "public block-explorer queries; it never broadcasts anything.",
