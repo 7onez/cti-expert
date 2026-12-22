@@ -433,6 +433,7 @@ cd Osintgram && python3 main.py <username>
 | **TikTok Timestamp** | https://bellingcat.github.io/tiktok-timestamp/ | No | Extract exact upload timestamp from any TikTok video URL (Bellingcat tool) |
 | **TikTok Scraper** | `npm i -g tiktok-scraper` | No | Scrape user data, hashtags, trending, music. CLI tool |
 | **Tokcount** | https://tokcount.com/ | No | TikTok analytics — follower counts, engagement metrics |
+| **TikTokVDL** | https://tiktokvdl.com/ | No | Browser-based archiving of public TikTok `/video/` MP4 clips and `/photo/` slideshows (no login or extension) |
 
 ### 14.2 Investigation Workflow
 
