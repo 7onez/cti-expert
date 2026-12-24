@@ -10,7 +10,7 @@ unless a --coin hint is given. Every call is a read-only public API; the tool
 never raises — each failure degrades to an ``error``/``supported=False`` result
 so one flaky explorer can't crash the batch. Keyless-first: BTC→blockstream.info,
 LTC→litecoinspace.org, ETH→Blockscout, TRON→Tronscan, ADA→Koios, DOT→Subscan,
-XNO (Nano)→the public rpc.nano.to node.
+XNO (Nano)→the public node.somenano.com node.
 Optional BLOCKCHAIR_API_KEY unlocks full received/sent flows for every chain it
 covers (incl. BCH/DASH/DOGE/ZEC-transparent); SUBSCAN_API_KEY lifts DOT limits.
 
@@ -184,7 +184,7 @@ _TRON = ("TRX", 1e6, "tron")
 _CARDANO = ("ADA", 1e6, "cardano")
 _POLKADOT = ("DOT", 1e10, "polkadot")
 _NANO = ("XNO", 1e30, "nano")  # 1 XNO = 10^30 raw
-NANO_RPC_URL = "https://rpc.nano.to"  # public node, account_info needs no key
+NANO_RPC_URL = "https://node.somenano.com/proxy"  # public node, account_info needs no key
 
 # Keyless Esplora-API explorers (same JSON shape as blockstream.info). Reliable
 # without a key from shared server IPs, unlike Blockchair (HTTP 430 keyless).
@@ -541,7 +541,7 @@ def _check_nano(address, price):
     account, not a failure. Nano has no lifetime received/sent counter, so
     those stay None; ``tx_count`` is the account chain's block count.
     """
-    out = _envelope(address, "XNO", "rpc.nano.to")
+    out = _envelope(address, "XNO", "node.somenano.com")
     # xrb_ is the legacy prefix for the same key and checksum; nodes may refuse it.
     account = "nano_" + address[4:] if address.startswith("xrb_") else address
     status, data, err = _request(NANO_RPC_URL,
