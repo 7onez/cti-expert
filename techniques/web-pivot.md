@@ -279,7 +279,7 @@ to the IBR/CBR branch rules and priority matrix.
 
 Turns a discovered wallet into on-chain intel: current balance, lifetime received/sent, tx
 count, valued at spot (CoinGecko). Keyless-first public explorers (BTC→blockstream,
-LTC→litecoinspace, ETH→Blockscout, TRON→Tronscan, ADA→Koios, DOT→Subscan); `BLOCKCHAIR_API_KEY`
+LTC→litecoinspace, ETH→Blockscout, TRON→Tronscan, ADA→Koios, DOT→Subscan, XNO→node.somenano.com); `BLOCKCHAIR_API_KEY`
 unlocks full flows on more chains.
 
 ```bash

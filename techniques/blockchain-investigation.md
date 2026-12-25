@@ -29,7 +29,7 @@ uv run "$WP/crypto_balance.py" 0xADDR… --coin eth
 ```
 
 Keyless public explorers per chain (BTC→blockstream, LTC→litecoinspace, ETH→Blockscout,
-TRON→Tronscan, ADA→Koios, DOT→Subscan); `BLOCKCHAIR_API_KEY` unlocks full received/sent flows
+TRON→Tronscan, ADA→Koios, DOT→Subscan, XNO→node.somenano.com); `BLOCKCHAIR_API_KEY` unlocks full received/sent flows
 on more chains. Never raises — a flaky explorer degrades to `supported:false` with an `error`.
 Balance + first/last activity is a fast triage signal for a scam/ransom address before deeper
 clustering below. See also [`techniques/web-pivot.md`](web-pivot.md) §9.
@@ -101,6 +101,7 @@ Multi-chain visual investigation tool with entity labels and transaction graph m
 | Polygon | Polygonscan | https://polygonscan.com/ |
 | Avalanche | Snowtrace | https://snowtrace.io/ |
 | Tron | Tronscan | https://tronscan.org/ |
+| Nano (XNO) | Nanexplorer | https://nanexplorer.com/nano |
 | Multi-chain | Blockchair | https://blockchair.com/ |
 | Multi-chain EVM | Breadcrumbs | https://www.breadcrumbs.app/ |
 
@@ -114,6 +115,7 @@ Step 1: Identify blockchain from address format
   └─ ETH/EVM: starts with 0x, 42 hex characters total
   └─ SOL: base58 encoded, 32–44 characters
   └─ XRP: starts with r, ~34 alphanumeric characters
+  └─ XNO (Nano): nano_ + 60 characters (65 total); older xrb_ form is 64
   └─ If unsure: paste into Blockchair — it auto-detects chain
 
 Step 2: Scam database check (Chainabuse)
