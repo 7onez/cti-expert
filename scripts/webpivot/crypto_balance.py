@@ -533,19 +533,35 @@ def _check_polkadot(address, price):
     return out
 
 
+def _nano_xno(raw):
+    """Raw (10^30 per XNO) string -> XNO float rounded to 6 places; None on junk.
+
+    int / int is one correctly rounded division; float(raw) / 1e30 rounds twice.
+    """
+    try:
+        return round(int(str(raw)) / 10 ** 30, 6)
+    except (TypeError, ValueError):
+        return None
+
+
 def _check_nano(address, price):
     """Nano (XNO) via a public node's ``account_info`` RPC (keyless).
 
-    The balance is in raw (10^30 per XNO). A valid address the network has not
-    seen yet answers ``{"error": "Account not found"}``: that is an empty
-    account, not a failure. Nano has no lifetime received/sent counter, so
-    those stay None; ``tx_count`` is the account chain's block count.
+    The balance is in raw (10^30 per XNO). Funds sent to an account stay
+    *receivable* until its owner signs a receive block, so they are reported
+    separately (``receivable``), like Esplora's mempool funds for Bitcoin. A
+    valid address the network has not opened yet answers ``{"error": "Account
+    not found"}``: its balance is 0, but it can still hold receivable funds, so
+    ``account_balance`` is asked for those. Nano has no lifetime received/sent
+    counter, so those stay None; ``tx_count`` is the account chain's block count.
     """
     out = _envelope(address, "XNO", "node.somenano.com")
+    out["receivable"] = None
     # xrb_ is the legacy prefix for the same key and checksum; nodes may refuse it.
     account = "nano_" + address[4:] if address.startswith("xrb_") else address
     status, data, err = _request(NANO_RPC_URL,
-                                 json_body={"action": "account_info", "account": account})
+                                 json_body={"action": "account_info", "account": account,
+                                            "receivable": "true"})
     if err:
         out["error"] = err
         return out
@@ -557,12 +573,16 @@ def _check_nano(address, price):
         return out
     if data.get("error") == "Account not found":
         out["balance"], out["tx_count"] = 0.0, 0
+        status, bal_data, err = _request(NANO_RPC_URL,
+                                         json_body={"action": "account_balance", "account": account})
+        if not err and status == 200 and isinstance(bal_data, dict) and not bal_data.get("error"):
+            out["receivable"] = _nano_xno(bal_data.get("receivable", bal_data.get("pending")))
     elif data.get("error"):
         out["error"] = str(data["error"])[:200]
         return out
     else:
-        bal = _to_float(data.get("balance"))
-        out["balance"] = round(bal / _NANO[1], 6) if bal is not None else None
+        out["balance"] = _nano_xno(data.get("balance"))
+        out["receivable"] = _nano_xno(data.get("receivable", data.get("pending")))
         try:
             out["tx_count"] = int(data.get("block_count"))
         except (TypeError, ValueError):
