@@ -27,7 +27,8 @@ due diligence, and defensive security research.
   authorized-pentest scope, not this one).
 - No deanonymizing or harassing individuals; infrastructure/operator clustering
   is the goal, not doxxing.
-- No bypassing paywalls, logins, CAPTCHAs, or rate limits to reach content.
+- No bypassing paywalls, logins, CAPTCHAs, or rate limits to reach content. (Engage, a separate
+  skill, may clear a sign-up CAPTCHA on a suspected scam site after the analyst confirms.)
 
 ## Reporting
 

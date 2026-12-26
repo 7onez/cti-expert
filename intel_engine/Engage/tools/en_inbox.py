@@ -64,6 +64,13 @@ _POOL_PATH = os.environ.get("ENGAGE_INBOX_POOL") or os.path.join(
     os.environ.get("INTEL_ROOT") or os.getcwd(), "knowledge", "engage_inboxes.json")
 
 _URL_RE = re.compile(r"https?://[^\s\"'<>)\]]+", re.I)
+_CODE_RE = re.compile(r"(?<![\w.])(\d{3}[- ]\d{3}|\d{4,8})(?![\w])")
+
+
+def find_code(text: str) -> str:
+    """The one-time code in a message, digits only; '' when there is none."""
+    m = _CODE_RE.search(text or "")
+    return re.sub(r"\D", "", m.group(1)) if m else ""
 
 
 # --- pool management ----------------------------------------------------------------------------
@@ -102,6 +109,12 @@ def claim(address: str = None) -> dict:
                     "note": "marked in_use; release() when the case closes and burn the account"}
     return {"error": ("no free puppet inbox" + (f" matching {address}" if address else "") +
                       " — add one to the pool or release a used one")}
+
+
+def owns(address: str) -> bool:
+    """Whether `address` is one of the analyst's pool inboxes (so its mail can be read here)."""
+    pool, _err = _load_pool()
+    return any(box.get("email") == address for box in pool or [])
 
 
 def release(address: str) -> dict:
@@ -223,9 +236,10 @@ def wait_confirm(address: str, target_domain: str = "", timeout_s: int = None,
                 if not relevant:
                     continue
                 link = _pick_link(body, target_domain)
-                if link:
+                code = find_code(subject) or find_code(re.sub(r"<[^>]+>", " ", body))
+                if link or code:
                     M.logout()
-                    return {"confirmed_email_found": True, "confirm_link": link,
+                    return {"confirmed_email_found": True, "confirm_link": link, "code": code,
                             "from": _decode(msg.get("From")), "subject": _decode(msg.get("Subject")),
                             "note": ("link NOT opened here — hand it to en_engage so the click "
                                      "originates from the research egress, then log in")}

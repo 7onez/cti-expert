@@ -4,7 +4,7 @@
 WHY, GIVEN THE TOOLS ALREADY GATE THEMSELVES
 --------------------------------------------
 `submit()` in bp_anyrun refuses without `confirm=True`; the Engage tools refuse a non-synthetic
-persona and stop at a CAPTCHA. Those gates are real, and this hook does not replace them.
+persona and an unconfirmed run. Those gates are real, and this hook does not replace them.
 
 It exists because those gates live in *vendored* code. `intel_engine/` is a one-way copy of an
 upstream repo, and re-syncing it is a three-way merge over ~150 files where a deliberate local
