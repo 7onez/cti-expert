@@ -133,8 +133,8 @@ def global_args(have, version):
 
 # Conservative minimum: no commands at all, so a broken data file runs nothing (and says so).
 _REA_FALLBACK = {
-    "install": {"pinned_version": "7.0.0", "env": "REA_BIN",
-                "install_hint": "npm install --global rea-agents@7.0.0"},
+    "install": {"pinned_version": "7.2.0", "env": "REA_BIN",
+                "install_hint": "npm install --global rea-agents@7.2.0"},
     "global_args": [],
     "commands": {},
     "limits": {"max_literals": 5000, "max_citations": 50, "max_facts_per_label": 10,
@@ -186,7 +186,7 @@ def resolve_bin():
 
 def _rea_env(binary):
     """REA is a `#!/usr/bin/env node` script: put its own bin dir first on PATH so the node it was
-    installed with (nvm / npm-global; REA 7.0.0 needs Node ^22.23.4 || ^24.22.1 || >=26.12.1)
+    installed with (nvm / npm-global; REA 7.2.0 needs Node ^22.23.4 || ^24.22.1 || >=26.12.1)
     runs it, not an older system node."""
     return {**os.environ,
             "PATH": os.path.dirname(os.path.abspath(binary)) + os.pathsep + os.environ.get("PATH", "")}

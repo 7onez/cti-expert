@@ -126,7 +126,7 @@ project name) and **where in an Electron bundle a literal lives**. [REA](https:/
 result in.
 
 ```bash
-npm install --global rea-agents@7.0.0          # by hand, pinned — the skill never installs/updates it
+npm install --global rea-agents@7.2.0          # by hand, pinned — the skill never installs/updates it
 export REA_BIN="$(npm prefix -g)/bin/rea"      # when `rea` is not on PATH (nvm installs)
 python3 "$BP/tools/analyze_artifact.py" ./Terminal.exe --keep "$CASE/bin" --leads   # REA included
 python3 "$BP/tools/analyze_artifact.py" ./Terminal.exe --no-rea --leads              # without it
@@ -139,7 +139,7 @@ or a URL ending in a `binary_indicators.json → binary_extensions` extension �
 `analyze_artifact` tool all run REA; `--no-rea` / `rea=false` opts out. The analyzer subprocess
 runs under the shared `CTI_CALL_TIMEOUT` ceiling so a long REA parse does not kill the base
 analysis. REA resolves from `REA_BIN` (env, then `.env`) and falls back to `rea` on PATH; it is
-run with its own bin dir first on PATH, so the Node it was installed with (REA 7.0.0 needs
+run with its own bin dir first on PATH, so the Node it was installed with (REA 7.2.0 needs
 `^22.23.4 || ^24.22.1 || >=26.12.1`) executes it even
 when the system `node` is older. npm's install scripts may stay blocked: they only serve frida
 (dynamic instrumentation, never run here); every static command works without them. A missing or

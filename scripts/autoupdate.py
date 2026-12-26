@@ -12,7 +12,7 @@ A run re-executes the platform installer (scripts/install.sh, scripts/install.ps
 which is idempotent and upgrades in place: runtimes (uv, the Python venv, Node LTS, Go), Python
 requirements, uv/pipx tools, npm CLIs (Camofox at its pinned version), Go tools, release binaries
 and the public-suffix list. It passes the opt-in groups this machine already uses (--go /
---telegram / --ghunt, detected from what is installed), so an update never removes one. Then the
+--telegram / --ghunt / --camofox-mcp, detected from what is installed), so an update never removes one. Then the
 readiness smoke (scripts/smoke-test.sh, where present) proves the skill still works. The outcome
 — installer failures, smoke failures, the log path — is recorded for the next session to report.
 
@@ -48,7 +48,7 @@ from cti_refs import load_ref  # noqa: E402
 
 _FALLBACK = {
     "schedule": {"enabled": True, "interval_hours": 24, "retry_hours": 6, "max_run_hours": 3},
-    "opt_in_markers": {"go": [], "telegram": [], "ghunt": []},
+    "opt_in_markers": {"go": [], "telegram": [], "ghunt": [], "camofox-mcp": []},
     "logs": {"keep": 5, "failure_lines": 8},
 }
 _REF = load_ref("autoupdate.json", _FALLBACK)
@@ -213,13 +213,28 @@ def opt_in_groups() -> list:
             pass
     if any(shutil.which(c) for c in MARKERS.get("ghunt") or []):
         groups.append("ghunt")
+    if _camofox_mcp_installed():
+        groups.append("camofox-mcp")
     return groups
+
+
+def _camofox_mcp_installed() -> bool:
+    """The optional jo-inc MCP browser is installed under `interactive_mcp.prefix` (camofox.json)."""
+    ref = os.path.join(SKILL, "intel_engine", "WebPivot", "references", "camofox.json")
+    try:
+        with open(ref, encoding="utf-8") as fh:
+            cfg = (json.load(fh) or {}).get("interactive_mcp") or {}
+        prefix = os.path.expanduser(str(cfg.get("prefix") or "~/.camofox-jo"))
+        name = str((cfg.get("package") or {}).get("name") or "@askjo/camofox-browser")
+    except (OSError, ValueError):
+        prefix, name = os.path.expanduser("~/.camofox-jo"), "@askjo/camofox-browser"
+    return os.path.isfile(os.path.join(prefix, "pkg", "node_modules", *name.split("/"), "package.json"))
 
 
 def installer_command(groups: list) -> list:
     if os.name == "nt":
         ps = shutil.which("pwsh") or shutil.which("powershell") or "powershell"
-        flags = {"go": "-Go", "telegram": "-Telegram", "ghunt": "-GHunt"}
+        flags = {"go": "-Go", "telegram": "-Telegram", "ghunt": "-GHunt", "camofox-mcp": "-CamofoxMcp"}
         return [ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
                 os.path.join(HERE, "install.ps1"), *[flags[g] for g in groups]]
     cmd = ["bash", os.path.join(HERE, "install.sh"), *[f"--{g}" for g in groups]]

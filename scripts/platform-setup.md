@@ -189,7 +189,7 @@ libraries with `uv pip`, and install CLI tools with `uv tool` — falling back t
 
   `--keep-venv` / `CTI_KEEP_VENV=1` (`-KeepVenv` in PowerShell) skips the upgrade. Without a uv
   that supports relocatable venvs, the installer keeps the old Python and warns.
-- **Node.js** at or above `^22.23.4 || ^24.22.1 || >=26.12.1` (REA 7.0.0's engines range; Camofox
+- **Node.js** at or above `^22.23.4 || ^24.22.1 || >=26.12.1` (REA 7.2.0's engines range; Camofox
   needs ≥ 22, Pele ≥ 20, Archify ≥ 18). A Node that meets it is left alone; otherwise the latest
   LTS is downloaded from nodejs.org, verified against its `SHASUMS256.txt`, and unpacked into
   `/usr/local` (root) or `~/.local` (Windows: winget `OpenJS.NodeJS.LTS`, else the verified zip
@@ -215,7 +215,7 @@ path Codex, omp and other agents take) and the MCP server. When the last run is 
 caller carries on:
 
 1. re-runs this installer (`install.sh`, or `install.ps1` on Windows) with the opt-in groups the
-   machine already has (`--go` / `--telegram` / `--ghunt`, detected from what is installed), so
+   machine already has (`--go` / `--telegram` / `--ghunt` / `--camofox-mcp`, detected from what is installed), so
    runtimes, Python requirements, uv/pipx/npm CLIs (Camofox at its pin), Go tools, release
    binaries and the public-suffix list are brought up to date;
 2. runs `scripts/smoke-test.sh` (where present) to prove the skill still works.
@@ -281,12 +281,12 @@ The **Kind** column says which uv command to use: `CLI` → `uv tool`, `lib` →
 | Camofox (browser engine; pin in `intel_engine/WebPivot/references/camofox.json`) | `camofox` | `npm i -g --allow-scripts=camofox-browser camofox-browser@<pin>` | `npm i -g --allow-scripts=camofox-browser camofox-browser@<pin>` | `npm i -g --allow-scripts=camofox-browser camofox-browser@<pin>` |
 | ffmpeg | `ffmpeg` | `winget install Gyan.FFmpeg` | `brew install ffmpeg` | `sudo apt install -y ffmpeg` |
 | imagemagick | `convert` (`magick` on v7) | `winget install ImageMagick.ImageMagick` | `brew install imagemagick` | `sudo apt install -y imagemagick` |
-| Node.js (floor `^22.23.4 \|\| ^24.22.1 \|\| >=26.12.1`, set by REA 7.0.0) | `node` | `winget install OpenJS.NodeJS.LTS` (else the nodejs.org zip, SHASUMS256-verified) | `brew install node` | installer: latest LTS from nodejs.org (SHASUMS256-verified) into `/usr/local` (root) or `~/.local`; distro `nodejs` is too old on Ubuntu 24.04 / Debian 13 |
+| Node.js (floor `^22.23.4 \|\| ^24.22.1 \|\| >=26.12.1`, set by REA 7.2.0) | `node` | `winget install OpenJS.NodeJS.LTS` (else the nodejs.org zip, SHASUMS256-verified) | `brew install node` | installer: latest LTS from nodejs.org (SHASUMS256-verified) into `/usr/local` (root) or `~/.local`; distro `nodejs` is too old on Ubuntu 24.04 / Debian 13 |
 | rmbg-cli (optional) | `rmbg` | `npm i -g rmbg-cli@latest` | `npm i -g rmbg-cli@latest` | `npm i -g rmbg-cli@latest` (no install scripts needed) |
 | tesseract + OCR langs (fallback) | `tesseract` | `winget install UB-Mannheim.TesseractOCR` (bundles langs) | `brew install tesseract tesseract-lang` | `sudo apt install -y tesseract-ocr tesseract-ocr-vie tesseract-ocr-chi-sim` |
 | Whisper local ASR (optional) | `whisper-ctranslate2` | `uv tool install whisper-ctranslate2` | `uv tool install whisper-ctranslate2` | `uv tool install whisper-ctranslate2` |
 
-> **npm install scripts.** npm 12 blocks every package install script that is not on its `allow-scripts` list (npm 11.x knows the setting but still runs them). The installers pass `--allow-scripts=` for exactly the package that needs it — `camofox-browser`, whose install script downloads and validates the Camoufox engine — and only when the local npm knows the flag; nothing else is allowed. rmbg-cli works without its dependencies' scripts (onnxruntime-node's fetches only the optional CUDA provider; sharp's is a check). REA (`npm install --global rea-agents@7.0.0`) also works without them: the script npm blocks is frida's, used only for dynamic instrumentation, which the skill never runs.
+> **npm install scripts.** npm 12 blocks every package install script that is not on its `allow-scripts` list (npm 11.x knows the setting but still runs them). The installers pass `--allow-scripts=` for exactly the package that needs it — `camofox-browser`, whose install script downloads and validates the Camoufox engine — and only when the local npm knows the flag; nothing else is allowed. rmbg-cli works without its dependencies' scripts (onnxruntime-node's fetches only the optional CUDA provider; sharp's is a check). REA (`npm install --global rea-agents@7.2.0`) also works without them: the script npm blocks is frida's, used only for dynamic instrumentation, which the skill never runs.
 
 > **LibreOffice (soffice)** renders the **DOCX-style report PDF** — `generate-cti-docx-hybrid.py … --pdf` builds the DOCX (cover/TOC/charts injected post-pandoc via python-docx) then converts it with soffice, so the PDF matches the DOCX exactly. It is **not** an HTML-to-PDF print. The generator's `ensure_soffice()` auto-installs it on demand (apt uses `--no-install-recommends` → Writer + core only, ~10x smaller than the full suite); the bundled installers provision it too.
 

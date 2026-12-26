@@ -216,7 +216,7 @@ There is no formatter, linter, or lockfile in the repo; `audit.sh` is the only g
   `intel_engine/*/requirements.txt`, PEP 723 headers. No `pyproject`, no lockfile, no Node manifest
   except vendored `scripts/vendor/archify`.
 - Optional, feature-scoped tooling — never make baseline: pandoc ≥ 3.0 + xelatex (IntelReport PDF/DOCX),
-  Graphviz `dot` (graphs/cloud figure), Node.js ^22.23.4 / ^24.22.1 / ≥ 26.12.1 (REA 7.0.0's range,
+  Graphviz `dot` (graphs/cloud figure), Node.js ^22.23.4 / ^24.22.1 / ≥ 26.12.1 (REA 7.2.0's range,
   the strictest consumer; the installer adds the latest LTS, checksum-verified) for Archify (blueprint;
   `CTI_ARCHIFY=0` skips), REA and Pele (or Bun; the pinned Mermaid renderer behind IntelGraph figures — `references/pele.json`,
   fetched into the gitignored `IntelGraph/vendor/pele/`; PNG/PDF via `rsvg-convert` → headless
