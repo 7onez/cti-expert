@@ -2,12 +2,12 @@
   "_comment": "REA (morluto/rea, npm rea-agents) — the OPTIONAL deep-static layer behind tools/bp_rea.py. REA is never installed or updated by this skill: the analyst installs the pinned version by hand (npm install --global rea-agents@<pinned>) and points REA_BIN at it when the binary is not on PATH (nvm installs usually are not). Only STATIC commands that read the file without executing it or touching the network ever run; bp_rea.py holds a hard ceiling of such commands in code, and any command listed here that is not under that ceiling is refused with a warning. Everything REA yields stays a fact or a cited lead: embedded hosts flow into app_backend_host (fact-only, tools/kb/references/rungs.json binary_fact_only_trackers), build identities into the rea_* fact labels listed there.",
 
   "install": {
-    "_comment": "pinned_version is what the adapter was verified against (static commands exercised on synthetic ELF / PE / Mach-O / .NET / Flutter APK / asar samples, 2026-12-06); a different installed version still runs but the result and the banner say so (output shapes may drift). env names the variable that overrides PATH lookup. integrity = the npm registry dist.integrity of the pinned tarball (https://registry.npmjs.org/rea-agents/7.0.0), for an analyst who wants to check the install by hand. REA 7.0.0 needs Node ^22.23.4 || ^24.22.1 || >=26.12.1 (package.json engines). Its npm install scripts may stay blocked: they only serve frida (dynamic instrumentation, never run from here); every static command works without them.",
-    "pinned_version": "7.0.0",
+    "_comment": "pinned_version is what the adapter was verified against (static commands exercised on synthetic ELF / PE / Mach-O / .NET / Flutter APK / asar samples, 2026-12-26: same adapter output as 7.0.0, truncated files still error runs, no network connection); a different installed version still runs but the result and the banner say so (output shapes may drift). env names the variable that overrides PATH lookup. integrity = the npm registry dist.integrity of the pinned tarball (https://registry.npmjs.org/rea-agents/7.2.0), for an analyst who wants to check the install by hand. REA 7.2.0 needs Node ^22.23.4 || ^24.22.1 || >=26.12.1 (package.json engines). Its npm install scripts may stay blocked: they only serve frida (dynamic instrumentation, never run from here); every static command works without them.",
+    "pinned_version": "7.2.0",
     "env": "REA_BIN",
-    "install_hint": "npm install --global rea-agents@7.0.0",
-    "integrity": "sha512-aIQx6EVG94lYF0B6CR9LZY0Su+rfhekljIgEdCrAvB/YwIeL9heJYgDDXvKn/2XIbuggNLAs512JmWmAodGMng==",
-    "verified": "2026-12-06"
+    "install_hint": "npm install --global rea-agents@7.2.0",
+    "integrity": "sha512-cI5q3PhNHIhvpKtY3tqkIDcdfo79S2gcM3xtzzkkz1YYqEyfk7uvu20niLCqvMqyS4Eel03cEfxzg3xj8Ku4pg==",
+    "verified": "2026-12-26"
   },
 
   "global_args": {

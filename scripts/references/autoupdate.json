@@ -8,10 +8,11 @@
     "max_run_hours": 3
   },
   "opt_in_markers": {
-    "_comment": "How a run decides which opt-in installer groups this machine already uses, so an update never drops one: `go` when any of these binaries is on PATH or in the Go bin dir; `telegram` when the skill venv imports any of these modules; `ghunt` when any of these commands is on PATH. Groups never installed are not added.",
+    "_comment": "How a run decides which opt-in installer groups this machine already uses, so an update never drops one: `go` when any of these binaries is on PATH or in the Go bin dir; `telegram` when the skill venv imports any of these modules; `ghunt` when any of these commands is on PATH; `camofox-mcp` when the @askjo/camofox-browser package is installed under the `interactive_mcp.prefix` in intel_engine/WebPivot/references/camofox.json (no marker list needed). Groups never installed are not added.",
     "go": ["phoneinfoga", "subfinder", "httpx", "katana", "gau", "gitleaks", "trufflehog", "amass"],
     "telegram": ["telethon"],
-    "ghunt": ["ghunt"]
+    "ghunt": ["ghunt"],
+    "camofox-mcp": []
   },
   "logs": {
     "_comment": "Each run writes one log under <data root>/MEMORY/autoupdate/; only the newest `keep` are kept. `failure_lines` caps how many installer ✘ / smoke FAIL lines the session notice quotes.",

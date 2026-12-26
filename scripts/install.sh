@@ -629,7 +629,7 @@ persist_path() {
 }
 
 # ── Node.js ───────────────────────────────────────────────────
-# The floor is set by the strictest Node consumer: rea-agents 7.0.0 (the optional REA layer,
+# The floor is set by the strictest Node consumer: rea-agents 7.2.0 (the optional REA layer,
 # intel_engine/BinaryPivot/references/rea.json) declares engines
 # "^22.23.4 || ^24.22.1 || >=26.12.1"; Camofox needs >=22, Pele >=20, Archify >=18.
 # One entry per accepted major line; the last entry also admits every later major.
