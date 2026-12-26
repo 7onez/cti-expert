@@ -64,11 +64,11 @@ Transparent ransomware group claim tracker. Monitors leak sites for new victim p
 - **Best for:** Confirming whether a target organization appears as a ransomware victim
 
 #### DDoSecrets (Distributed Denial of Secrets)
-**URL:** https://ddosecrets.com/
+**URL:** https://ddosecrets.org/ (the old `.com` address was taken by a domain squatter; do not use it)
 
 Repository of leaked datasets published by hacktivist groups. Hosts publicly released data from breaches, government leaks, and corporate exposures.
 
-- **Usage:** Browse Special:AllPages or search for organization/country
+- **Usage:** Browse all articles (`/all_articles/a-z`) or search for organization/country
 - **Clearnet:** Yes
 - **Best for:** Hacktivist leak discovery; documents published after exfiltration
 
@@ -106,7 +106,7 @@ Step 1: Clearnet intelligence — no Tor needed
   └─ ransomwatch: check if target appears as ransomware victim
        https://ransomwatch.telemetry.ltd/
   └─ DDoSecrets: check for hacktivist leak datasets involving target
-       https://ddosecrets.com/wiki/Special:AllPages
+       https://ddosecrets.org/all_articles/a-z
   └─ DarknetLive: identify relevant marketplaces/forums by category
        https://darknetlive.com/onions/
 
