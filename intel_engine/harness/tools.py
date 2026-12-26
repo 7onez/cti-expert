@@ -3238,13 +3238,15 @@ async def make_persona(args: dict[str, Any]) -> dict[str, Any]:
     "like a sandbox submission. WITHOUT confirm=true it returns only the preflight BRIEFING and "
     "does nothing; the harness ALSO requires env INTEL_ENGAGE_CONFIRM=1 (approval_required), which "
     "an agent loop cannot set for itself. It refuses a non-synthetic persona (use make_persona), "
-    "refuses direct egress unless allow_direct_egress=true, STOPS at any CAPTCHA/OTP blocker "
-    "(never solves or evades one), and drives the Camofox browser when it is available, else "
-    "returns a fill-by-hand runbook. Most fraud funnels do NOT verify identity — a made-up "
-    "username+password registers and logs straight in; when a funnel gates on email confirmation, "
-    "mint the persona --from-pool (a real puppet inbox) and pass await_confirm=true so en_inbox "
-    "fetches the confirm link and the browser clicks it before login (hard KYC — government ID / "
-    "selfie — is a STOP the tool never fabricates). Once logged in it runs the MISSION harvest over "
+    "refuses direct egress unless allow_direct_egress=true, and drives the Camofox browser when it "
+    "is available, else returns a fill-by-hand runbook. Once confirmed it gets through the sign-up "
+    "by itself: a CAPTCHA the browser can pass, a checkbox or a text image is cleared; a required "
+    "e-mail or phone comes from the puppet inbox, else a temporary inbox or PUBLIC number, and the "
+    "code or link is read and entered. When that fails it returns status=needs_input: show `ask` to "
+    "the analyst, then call again with the args in continue_with (email / phone, or resume=true with "
+    "otp / captcha_text). NEVER invent that value. Automation is refused on mainstream, bank and "
+    "government hosts; government ID, selfie and authenticator apps are a STOP. "
+    "Once logged in it runs the MISSION harvest over "
     "the members area: the operator's crypto WALLET and BANK/payee details, the SERVICE FLOW, and "
     "the credential-harvester UPLOAD PATH. Persona, screenshots, authenticated DOM, harvest and one "
     "audit line per engagement are written under cases/<case>/engage/. Try the no-account routes "
@@ -3260,19 +3262,21 @@ async def engage_account(args: dict[str, Any]) -> dict[str, Any]:
     target = str(args["url"])
     cmd = [PY, os.path.join(_ENGAGE, "en_engage.py"), target]
     for flag, key in (("--persona", "persona"), ("--detection", "detection"),
-                      ("--case", "case"), ("--proxy", "proxy"), ("--target-domain", "target_domain")):
+                      ("--case", "case"), ("--proxy", "proxy"), ("--target-domain", "target_domain"),
+                      ("--email", "email"), ("--phone", "phone"), ("--otp", "otp"),
+                      ("--captcha-text", "captcha_text")):
         if args.get(key):
-            cmd += [flag, str(args[key])]
+            cmd += [flag + "=" + str(args[key])]
     if args.get("allow_direct_egress"):
         cmd += ["--allow-direct-egress"]
-    if args.get("await_confirm"):
-        cmd += ["--await-confirm"]
-    if args.get("no_login"):
-        cmd += ["--no-login"]
+    for flag, key in (("--await-confirm", "await_confirm"), ("--no-login", "no_login"), ("--resume", "resume"),
+                      ("--no-solve-captcha", "no_solve_captcha"), ("--no-auto-identity", "no_auto_identity")):
+        if _flag(args, key):
+            cmd += [flag]
     # confirm is honoured ONLY if the analyst also set the env second-lock; en_engage re-checks it.
     if _flag(args, "confirm") and os.environ.get("INTEL_ENGAGE_CONFIRM") == "1":
         cmd += ["--confirm-engagement"]
-    r = _run(cmd, timeout=240)
+    r = _run(cmd, timeout=900)          # two sign-ups, each waiting for a mail or an SMS
     v = _load_json_str(r.stdout or "")
     if v is None:
         return _err(f"engage_account failed for {_host(target)}: {(r.stderr or '')[-400:]}")
@@ -3870,17 +3874,95 @@ async def hash_id(args: dict[str, Any]) -> dict[str, Any]:
     "compromised-legitimate domain are notes. Set `mode` to 'scam' to add ransomware victim records for the fraud reading. Two "
     "behaviours matter: a feed with no key is reported as NOT CONSULTED rather than silently "
     "counted as clean, and OTX's own whitelist is respected so popular infrastructure is not "
-    "flagged for merely appearing in pulses. 'NO ADVERSE RECORD' is never a clean bill — fresh "
+    "flagged for merely appearing in pulses. Feodo Tracker (recent botnet C2 IPs, abuse.ch) and "
+    "OpenPhish (opt-in) are matched locally; an IP also gets a Tor relay NOTE for `date`, never "
+    "scored. 'NO ADVERSE RECORD' is never a clean bill — fresh "
     "scam infrastructure is absent from every reputation feed for weeks, so judge new domains on "
     "their own artifacts instead.",
-    {"indicator": str},  # mode:'threat'|'scam'
+    {"indicator": str},  # mode:'threat'|'scam', date:str optional -> args.get()
     annotations=READONLY,
 )
 async def threat_check(args: dict[str, Any]) -> dict[str, Any]:
     cmd = [PY, _os_("reputation_check.py"), str(args.get("indicator") or "")]
     if str(args.get("mode") or "") == "scam":
         cmd += ["--mode", "scam"]
+    if args.get("date"):
+        cmd += ["--date", str(args["date"])]
     r = _run(cmd)
+    return {"content": [{"type": "text", "text": r.stdout or r.stderr}], "is_error": r.returncode != 0}
+
+
+@tool(
+    "tor_history",
+    "Was `ip` (IPv4/IPv6) a Tor relay on `date` (YYYY-MM-DD, default the newest date the archive "
+    "accepts)? ExoneraTor gives the dated yes/no; Onionoo adds current nickname, flags and exit "
+    "policy but keeps only recently seen relays, so its silence is never a no. was_relay is "
+    "yes/no/unknown and any non-answer is unknown. A relay's address holder is a volunteer, not "
+    "the operator: context only, never a reputation signal or an owner link.",
+    {"ip": str},  # date:str optional -> args.get()
+    annotations=READONLY,
+)
+async def tor_history(args: dict[str, Any]) -> dict[str, Any]:
+    cmd = [PY, _os_("tor_history.py"), str(args.get("ip") or "")]
+    if args.get("date"):
+        cmd += ["--date", str(args["date"])]
+    r = _run(cmd)
+    return {"content": [{"type": "text", "text": r.stdout or r.stderr}], "is_error": r.returncode != 0}
+
+
+@tool(
+    "free_feeds",
+    "Look `indicator` (URL, host or IP) up in abuse.ch Feodo Tracker and OpenPhish from a locally "
+    "downloaded copy, so nothing about it is sent anywhere. OpenPhish stays off unless the analyst "
+    "set CTI_OPENPHISH_OPT_IN=1: its terms allow personal or independent research only. A stale "
+    "copy states its age; no copy means unavailable, never clean. threat_check already reads both.",
+    {"indicator": str},
+    annotations=READONLY,
+)
+async def free_feeds(args: dict[str, Any]) -> dict[str, Any]:
+    r = _run([PY, _os_("free_feeds.py"), str(args.get("indicator") or "")])
+    return {"content": [{"type": "text", "text": r.stdout or r.stderr}], "is_error": r.returncode != 0}
+
+
+@tool(
+    "breach_names",
+    "Breach names, dates and exposed data classes for `email` from XposedOrNot (keyless); never "
+    "passwords or records. not_found means none on record in this source; an outage or a rate "
+    "limit is unavailable. It DISCLOSES the address to a third party: run it only when the analyst "
+    "asks, and not on a victim's address without need. Facts only, never a link between cases.",
+    {"email": str},
+    annotations=READONLY,
+)
+async def breach_names(args: dict[str, Any]) -> dict[str, Any]:
+    r = _run([PY, _os_("breach_names.py"), str(args.get("email") or "")])
+    return {"content": [{"type": "text", "text": r.stdout or r.stderr}], "is_error": r.returncode != 0}
+
+
+@tool(
+    "c2pa_check",
+    "Read the C2PA / Content Credentials of a local image or video `path` with exiftool (nothing is "
+    "uploaded): present/absent/unreadable, the generator, edits, any AI-generation declaration, and "
+    "the signer and time as CLAIMED. The signature is validated only when c2patool is installed, "
+    "and the output says so. Absent proves nothing, because platforms strip it on upload.",
+    {"path": str},
+    annotations=READONLY,
+)
+async def c2pa_check(args: dict[str, Any]) -> dict[str, Any]:
+    r = _run([PY, os.path.join("..", "scripts", "c2pa_check.py"), str(args.get("path") or "")])
+    return {"content": [{"type": "text", "text": r.stdout or r.stderr}], "is_error": r.returncode != 0}
+
+
+@tool(
+    "egress_report",
+    "What a case's runs exposed of the investigator: requests proxied versus direct, DNS lookups "
+    "that left through the local resolver, target hosts separate from vendor hosts, tools that "
+    "bypassed the proxy, and a grade that any direct contact with a target caps at 'exposed'. It "
+    "states what the ledger cannot see. Reads the case only; no URL path or credential is in it.",
+    {"case": str},
+    annotations=READONLY,
+)
+async def egress_report(args: dict[str, Any]) -> dict[str, Any]:
+    r = _run([PY, os.path.join("WebPivot", "tools", "wp_egress.py"), str(args.get("case") or ""), "--json"])
     return {"content": [{"type": "text", "text": r.stdout or r.stderr}], "is_error": r.returncode != 0}
 
 
@@ -4615,7 +4697,7 @@ COLLECT_SERVER = create_sdk_mcp_server(
                       detect_login, make_persona, engage_account, harvest_authenticated,
                       engage_report,
                       cert_pivot, crypto_balance, wayback_fetch, wayback_harvest, wayback_exhaust,
-                      threat_check, msft_recon, username_enum,
+                      threat_check, tor_history, free_feeds, breach_names, msft_recon, username_enum,
                       subdomain_enum, github_harvest, github_osint, traffic_rank, sharelink_resolve,
                       meta_transparency,
                       cn_recon, vn_corp, sellers_lookup, cti, quarry, deep_profile, wifi_ssid, cld,
@@ -4630,7 +4712,7 @@ ANALYZE_SERVER = create_sdk_mcp_server(
                       render_diagram, case_timeline, render_report, victim_profile,
                       collection_gaps, origin_history,
                       rank_relations, pivot_suggest, sensitive_paths, email_hygiene,
-                      hash_id, vuln_check, phone_osint, masked_hint_match, exposure_score,
+                      hash_id, c2pa_check, egress_report, vuln_check, phone_osint, masked_hint_match, exposure_score,
                       dork_builder, kb_crossref, case_drift, signature_scan,
                       misp_export, misp_search, misp_push, misp_publish,
                       evidence_import])
@@ -4656,7 +4738,8 @@ COLLECT_TOOLS = ["mcp__collect__pivot_extract", "mcp__collect__doc_metadata",
                  "mcp__collect__engage_account", "mcp__collect__harvest_authenticated",
                  "mcp__collect__engage_report",
                  "mcp__collect__cert_pivot", "mcp__collect__crypto_balance",
-                 "mcp__collect__threat_check", "mcp__collect__msft_recon",
+                 "mcp__collect__threat_check", "mcp__collect__tor_history",
+                 "mcp__collect__free_feeds", "mcp__collect__breach_names", "mcp__collect__msft_recon",
                  "mcp__collect__username_enum", "mcp__collect__subdomain_enum",
                  "mcp__collect__github_harvest",
                  "mcp__collect__github_osint", "mcp__collect__traffic_rank",
@@ -4688,7 +4771,8 @@ ANALYZE_TOOLS = ["mcp__analyze__kb_cluster", "mcp__analyze__kb_entity",
                  "mcp__analyze__collection_gaps", "mcp__analyze__origin_history",
                  "mcp__analyze__misp_export", "mcp__analyze__misp_search",
                  "mcp__analyze__rank_relations", "mcp__analyze__pivot_suggest",
-                 "mcp__analyze__hash_id", "mcp__analyze__vuln_check",
+                 "mcp__analyze__hash_id", "mcp__analyze__c2pa_check", "mcp__analyze__egress_report",
+                 "mcp__analyze__vuln_check",
                  "mcp__analyze__phone_osint", "mcp__analyze__masked_hint_match",
                  "mcp__analyze__exposure_score",
                  "mcp__analyze__dork_builder", "mcp__analyze__kb_crossref",

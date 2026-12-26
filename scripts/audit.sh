@@ -427,7 +427,9 @@ for t in tests/test_collect_core.py tests/test_indicator_classification.py tests
          tests/test_evidence_images_manifest.py tests/test_house_report_ledger_links.py \
          tests/test_cti_passive_no_live.py tests/test_soft404_baseline.py tests/test_dmarc_misplaced.py \
          tests/test_rotating_cloud_lb.py tests/test_cert_manual_reissue.py tests/test_report_quality_rails.py \
-         tests/test_report_brief.py; do
+         tests/test_report_brief.py \
+         tests/test_tor_history.py tests/test_free_feeds.py tests/test_breach_names.py tests/test_c2pa_check.py \
+         tests/test_netguard.py tests/test_dns_egress.py tests/test_egress_report.py; do
   if python3 "$t" >/tmp/audit_t 2>&1; then note "PASS $t"; else cat /tmp/audit_t; bad "$t"; fi
   # EXIT CONTRACT: a §6 file is only a gate if a failure makes it exit nonzero. A file written in the
   # run_eval tuple-`check()` style that never calls check()/exits reports PASS while testing nothing.
@@ -502,6 +504,7 @@ if [ "$has_engine_tests" = 0 ]; then
 else
 for t in intel_engine/tests/test_dashboard.py intel_engine/tests/test_diagram.py \
          intel_engine/tests/test_docmeta.py intel_engine/tests/test_engage.py \
+         intel_engine/tests/test_engage_signup.py \
          intel_engine/tests/test_exhaustion.py intel_engine/tests/test_impersonation.py \
          intel_engine/tests/test_indicator_classification.py intel_engine/tests/test_liveness.py \
          intel_engine/tests/test_misconfig.py intel_engine/tests/test_misp.py \

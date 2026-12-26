@@ -88,6 +88,13 @@ Open-source scanner for analyzing `.onion` services for security misconfiguratio
 - **Torch** — One of the oldest Tor search engines; large index but low result quality. Onion-only access.
 - **Hunchly Dark Web Tracker** — Commercial tool for automated dark web page capture and monitoring. Useful for long-term tracking campaigns (reference for capabilities comparison).
 
+### Was this IP a Tor relay?
+
+`scripts/osint/tor_history.py <ip> --date YYYY-MM-DD` (IPv4 or IPv6, keyless) asks ExoneraTor
+for the dated answer and Onionoo for current relay details. `was_relay` is yes, no or unknown;
+only ExoneraTor can say no. A relay's address holder is a volunteer, and an exit relay's traffic
+came from Tor users: never treat the address as the operator's.
+
 ---
 
 ## 3. Investigation Workflow
