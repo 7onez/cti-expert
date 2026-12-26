@@ -9,7 +9,8 @@ auto-detected from each address's format (Quarry's CRYPTO_PATTERNS precedence)
 unless a --coin hint is given. Every call is a read-only public API; the tool
 never raises — each failure degrades to an ``error``/``supported=False`` result
 so one flaky explorer can't crash the batch. Keyless-first: BTC→blockstream.info,
-LTC→litecoinspace.org, ETH→Blockscout, TRON→Tronscan, ADA→Koios, DOT→Subscan.
+LTC→litecoinspace.org, ETH→Blockscout, TRON→Tronscan, ADA→Koios, DOT→Subscan,
+XNO (Nano)→the public node.somenano.com node.
 Optional BLOCKCHAIR_API_KEY unlocks full received/sent flows for every chain it
 covers (incl. BCH/DASH/DOGE/ZEC-transparent); SUBSCAN_API_KEY lifts DOT limits.
 
@@ -141,6 +142,8 @@ CRYPTO_PATTERNS = {
     'tron': re.compile(r'\bT[a-km-zA-HJ-NP-Z1-9]{33}\b'),
     'cardano': re.compile(r'\baddr1[a-z0-9]{58,}\b', re.IGNORECASE),
     'polkadot': re.compile(r'\b1[a-km-zA-HJ-NP-Z1-9]{47}\b'),
+    # Nano: nano_/xrb_ + 60 chars of Nano's own base32 (no 0, 2, l, v).
+    'nano': re.compile(r'\b(?:nano|xrb)_[13][13-9a-km-uw-z]{59}\b'),
 }
 
 
@@ -180,6 +183,8 @@ _BLOCKCHAIR = {
 _TRON = ("TRX", 1e6, "tron")
 _CARDANO = ("ADA", 1e6, "cardano")
 _POLKADOT = ("DOT", 1e10, "polkadot")
+_NANO = ("XNO", 1e30, "nano")  # 1 XNO = 10^30 raw
+NANO_RPC_URL = "https://node.somenano.com/proxy"  # public node, account_info needs no key
 
 # Keyless Esplora-API explorers (same JSON shape as blockstream.info). Reliable
 # without a key from shared server IPs, unlike Blockchair (HTTP 430 keyless).
@@ -214,6 +219,7 @@ _COIN_HINTS = {
     "ada": "cardano", "cardano": "cardano",
     "dot": "polkadot", "polkadot": "polkadot",
     "xmr": "monero", "monero": "monero",
+    "xno": "nano", "nano": "nano",
 }
 
 _KNOWN_SUBTYPES = set(CRYPTO_PATTERNS) | {"tron", "cardano", "polkadot"} | set(_UNSUPPORTED)
@@ -225,14 +231,15 @@ def coingecko_id_for(subtype):
     """Return the CoinGecko price id for a subtype, or None."""
     if subtype in _BLOCKCHAIR:
         return _BLOCKCHAIR[subtype][3]
-    return {"tron": _TRON[2], "cardano": _CARDANO[2], "polkadot": _POLKADOT[2]}.get(subtype)
+    return {"tron": _TRON[2], "cardano": _CARDANO[2], "polkadot": _POLKADOT[2],
+            "nano": _NANO[2]}.get(subtype)
 
 
 def symbol_for(subtype):
     """Ticker symbol (the ``coin`` output field) for a subtype, or None."""
     if subtype in _BLOCKCHAIR:
         return _BLOCKCHAIR[subtype][1]
-    return {"tron": "TRX", "cardano": "ADA", "polkadot": "DOT",
+    return {"tron": "TRX", "cardano": "ADA", "polkadot": "DOT", "nano": "XNO",
             "monero": "XMR", "zcash_z": "ZEC"}.get(subtype)
 
 
@@ -526,6 +533,65 @@ def _check_polkadot(address, price):
     return out
 
 
+def _nano_xno(raw):
+    """Raw (10^30 per XNO) string -> XNO float rounded to 6 places; None on junk.
+
+    int / int is one correctly rounded division; float(raw) / 1e30 rounds twice.
+    """
+    try:
+        return round(int(str(raw)) / 10 ** 30, 6)
+    except (TypeError, ValueError):
+        return None
+
+
+def _check_nano(address, price):
+    """Nano (XNO) via a public node's ``account_info`` RPC (keyless).
+
+    The balance is in raw (10^30 per XNO). Funds sent to an account stay
+    *receivable* until its owner signs a receive block, so they are reported
+    separately (``receivable``), like Esplora's mempool funds for Bitcoin. A
+    valid address the network has not opened yet answers ``{"error": "Account
+    not found"}``: its balance is 0, but it can still hold receivable funds, so
+    ``account_balance`` is asked for those. Nano has no lifetime received/sent
+    counter, so those stay None; ``tx_count`` is the account chain's block count.
+    """
+    out = _envelope(address, "XNO", "node.somenano.com")
+    out["receivable"] = None
+    # xrb_ is the legacy prefix for the same key and checksum; nodes may refuse it.
+    account = "nano_" + address[4:] if address.startswith("xrb_") else address
+    status, data, err = _request(NANO_RPC_URL,
+                                 json_body={"action": "account_info", "account": account,
+                                            "receivable": "true"})
+    if err:
+        out["error"] = err
+        return out
+    if status == 429:
+        out["error"] = "rate_limited"
+        return out
+    if status != 200 or not isinstance(data, dict):
+        out["error"] = f"http_{status}"
+        return out
+    if data.get("error") == "Account not found":
+        out["balance"], out["tx_count"] = 0.0, 0
+        status, bal_data, err = _request(NANO_RPC_URL,
+                                         json_body={"action": "account_balance", "account": account})
+        if not err and status == 200 and isinstance(bal_data, dict) and not bal_data.get("error"):
+            out["receivable"] = _nano_xno(bal_data.get("receivable", bal_data.get("pending")))
+    elif data.get("error"):
+        out["error"] = str(data["error"])[:200]
+        return out
+    else:
+        out["balance"] = _nano_xno(data.get("balance"))
+        out["receivable"] = _nano_xno(data.get("receivable", data.get("pending")))
+        try:
+            out["tx_count"] = int(data.get("block_count"))
+        except (TypeError, ValueError):
+            out["tx_count"] = None
+    out["spot_price_usd"] = price
+    out["currency_value_usd"] = _usd(out["balance"], price)
+    return out
+
+
 def check_wallet(address, subtype, price_usd=None):
     """Look up balance + lifetime flow + USD value for one wallet address.
 
@@ -569,6 +635,8 @@ def check_wallet(address, subtype, price_usd=None):
         return _check_cardano(address, price_usd)
     if subtype == "polkadot":
         return _check_polkadot(address, price_usd)
+    if subtype == "nano":
+        return _check_nano(address, price_usd)
     if subtype in _BLOCKCHAIR_ONLY:
         # Reached only when BLOCKCHAIR_API_KEY is unset (or the keyed call errored).
         out = _envelope(address, _BLOCKCHAIR[subtype][1], "blockchair")
@@ -838,7 +906,7 @@ def main():
         description="On-chain balance/flow enrichment for crypto wallet addresses "
                     "(ported from the Quarry OSINT toolkit).")
     ap.add_argument("addresses", nargs="*", help="one or more wallet addresses")
-    ap.add_argument("-c", "--coin", help="coin hint (btc/eth/ltc/trx/ada/dot/bch/doge/dash/zec/xmr "
+    ap.add_argument("-c", "--coin", help="coin hint (btc/eth/ltc/trx/ada/dot/xno/bch/doge/dash/zec/xmr "
                                          "or a raw subtype); default: auto-detect per address")
     ap.add_argument("--stdin", action="store_true", help="read addresses (one per line) from stdin")
     ap.add_argument("--pretty", action="store_true", help="pretty-print JSON (indent=2)")
