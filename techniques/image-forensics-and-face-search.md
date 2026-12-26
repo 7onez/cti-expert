@@ -93,6 +93,16 @@ One image URL or local file → sha256 + perceptual aHash/dHash (Pillow if insta
 - **Status per engine:** `ok` / `blocked` (CAPTCHA — not a negative) / `unparsed` (layout change — not a negative) / `error`. A CAPTCHA'd page saved from a browser can be parsed offline with `--parse-html`.
 - **Every hit is `rung: "lead"`** — the same picture on another page proves reuse of the image, not who is in it or who runs the page. Never a KB edge or an operator link; faces need independent corroboration (name + context on the matched page).
 
+### 2.9 Face2social — Social Media Face Search
+**URL:** https://face2social.com/
+
+Matches a face crop against public profile pictures on Instagram, Facebook, TikTok, and X. It indexes social media profile photos only and does not crawl the open web.
+
+- **Usage:** Upload face crop → free results preview with no sign-up; full names and profile links require a paid plan
+- **Strength:** Social-platform-only index can surface accounts that general web face engines miss
+- **Limitation:** No open-web coverage — use FaceCheck.id for blogs, news, and general pages; US-focused index, paid beyond the preview
+- **Caution:** The upload gives the face to a third party. A match is a lead, never an identification
+
 ---
 
 ## 3. Investigation Workflow
