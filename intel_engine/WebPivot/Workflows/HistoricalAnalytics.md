@@ -45,6 +45,6 @@ sites, then scrubs it once flagged. `pivot_extract.py` sees only *now*.
 
 ## Companion tool
 For larger jobs or a GUI, the Bellingcat community tool **wayback-google-analytics**
-(github.com/Lyra-in-a-Bottle/wayback-google-analytics) does the same across many domains
+(github.com/bellingcat/wayback-google-analytics) does the same across many domains
 and exports CSV/JSON. `wayback_ga.py` is the zero-dependency, harness-native version that
 reuses WebPivot's own extractors so results line up with `pivot_extract.py`.
