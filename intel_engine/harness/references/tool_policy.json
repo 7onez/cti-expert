@@ -82,7 +82,7 @@
 
   "redact_args": {
     "_comment": "Argument-name FRAGMENTS whose VALUE is never written to the ledger verbatim (replaced with '<redacted>'). Matched as SUBSTRINGS of the normalised name (lowercased, '_' and '-' removed), at any nesting depth — so 'key' covers apiKey, x_api_key and X-Api-Key, 'token' covers access_token, 'pass' covers password and passwd, 'auth' covers Authorization. Only the declared boolean parameters in redact_bool_switches keep a switch value (passive=true, secrets=true); any other secret-named argument is redacted whatever its value, so password='true' or token='1' never reaches disk. Independently of the name, every string value is scrubbed of URL userinfo (http://user:pass@host -> http://<redacted>@host), of query parameters whose name matches a fragment (?token=…&apikey=…), and of 'Bearer <token>' strings; the host, path and non-secret parameters stay readable. Ledger files live under cases/, which is git-ignored, but a credential pasted into a tool argument should still never be persisted to disk in cleartext. Add a fragment for any argument that could carry a key, token or password — and check it is not a substring of an ordinary argument name.",
-    "values": ["key", "token", "secret", "pass", "pwd", "auth", "cookie", "bearer", "credential", "session", "jwt"]
+    "values": ["key", "token", "secret", "pass", "pwd", "auth", "cookie", "bearer", "credential", "session", "jwt", "otp"]
   },
 
   "redact_bool_switches": {

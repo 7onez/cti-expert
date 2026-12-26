@@ -38,11 +38,11 @@
     "values": ["referral", "referrer", "refcode", "ref_code", "invite", "invitation", "invitecode", "invite_code", "promo", "promocode", "promo_code", "sponsor", "inviter", "recommend", "agent_code", "affiliate", "aff", "yqm", "邀请码", "ma gioi thieu"]
   },
   "otp_tokens": {
-    "_comment": "Tokens that mark a one-time-code / verification field (email OTP, SMS code, 2FA, authenticator). Their presence is an ENGAGEMENT BLOCKER: a synthetic persona cannot complete an OTP without a real inbox/number the analyst controls, and the tool NEVER tries to bypass it.",
+    "_comment": "Tokens that mark a one-time-code / verification field (email OTP, SMS code, 2FA, authenticator). Their presence means the sign-up needs a code. en_engage reads it from the analyst's puppet inbox, else from a temporary inbox or public number (identity_automation), and asks the analyst when neither works. An authenticator app stays with the analyst.",
     "values": ["otp", "one-time", "onetime", "verify", "verification", "code", "2fa", "twofa", "sms", "authcode", "auth_code", "confirm_code", "captcha_code", "pin_code"]
   },
   "captcha_markers": {
-    "_comment": "Strings that, appearing in a <script src>, an element id/class, or an iframe src, reveal an anti-bot / CAPTCHA widget. Their presence is an ENGAGEMENT BLOCKER reported in the plan. The tool NEVER integrates a solving service and NEVER evades these — a UA swap is not a challenge bypass; a human decides whether to solve one by hand.",
+    "_comment": "Strings that, appearing in a <script src>, an element id/class, or an iframe src, reveal an anti-bot / CAPTCHA widget. Their presence is reported in the plan. Inside a CONFIRMED engagement en_captcha tries to clear one (captcha_automation below); no solving service is used, and a picture puzzle goes back to the analyst.",
     "values": ["recaptcha", "g-recaptcha", "gstatic.com/recaptcha", "hcaptcha", "turnstile", "challenges.cloudflare.com", "geetest", "gt_captcha", "arkoselabs", "funcaptcha", "px-captcha", "perimeterx", "datadome", "captcha"]
   },
   "terms_tokens": {
@@ -66,7 +66,6 @@
     "require_explicit_confirmation": true,
     "synthetic_identity_only": true,
     "require_nonattributable_egress": true,
-    "never_auto_solve_captcha": true,
     "never_reuse_real_pii": true,
     "risks": [
       "TIPPING THE OPERATOR — a registration is an outbound POST to the operator's own backend. They see a new account created at a known time from your egress IP, with a browser fingerprint, and can correlate it with the report that lands weeks later. On a small closed funnel a single unexpected signup is noticeable.",
@@ -96,12 +95,88 @@
     ],
     "kyc_and_confirmation": [
       "Most fraud funnels do NOT verify identity — a made-up username + password registers, and you log straight in. Do that and skip the inbox entirely.",
-      "When a funnel DOES gate on email confirmation (or light KYC), the persona must use a REAL mailbox the analyst controls — one of the puppet-inbox pool. en_engage registers, en_inbox waits for the confirmation email and extracts the confirm link, the link is opened, then login proceeds.",
+      "When a funnel gates on an e-mail or SMS code, en_engage uses the analyst's puppet inbox first, then a temporary inbox or public number. It reads the link or code, enters it and logs in. Anyone can read a public number, so treat the account as throwaway.",
+      "If the site rejects the address or number, or no code arrives, one more identity is tried. After that the result is `needs_input`: ask the analyst which e-mail or phone to use and continue with it.",
       "en_inbox only READS a mailbox you own over IMAP — it never sends mail and never touches anyone else's inbox. It confirms the analyst's own account; that is the whole of what it does.",
       "Hard KYC (government ID / selfie / liveness) is a STOP — the tool never fabricates or uploads identity documents. A human decides whether that engagement is in scope at all."
     ]
   },
 
+  "captcha_automation": {
+    "_comment": "en_captcha, used ONLY inside a confirmed engagement on a host automation_scope accepts. On by default (owner decision 2026-12-26); set enabled=false, or pass --no-solve-captcha, to stop at every CAPTCHA. passive_wait_s: time a widget gets to clear by itself; after_click_wait_s: time after ticking its box. providers: frame = the widget's iframe, token = the hidden field it fills, puzzle = the frame that opens a picture challenge (its appearance ends automation), checkbox = Playwright selectors tried in order (`internal:control=enter-frame` steps into the iframe). text_*: an image of letters or a sum is read with local tesseract at each of text_thresholds and typed only when at least text_agree readings give the same answer; text_refreshes = how many new images to ask for.",
+    "enabled": true,
+    "passive_wait_s": 12,
+    "after_click_wait_s": 10,
+    "min_token_chars": 20,
+    "text_refreshes": 3,
+    "text_thresholds": [90, 120, 160, 200],
+    "text_agree": 3,
+    "text_input_tokens": ["captcha", "verifycode", "verify_code", "vcode", "imgcode", "img_code", "checkcode", "securitycode", "security_code", "验证码", "驗證碼", "mã xác nhận", "mã bảo vệ"],
+    "text_image_tokens": ["captcha", "verify", "vcode", "checkcode", "code", "kaptcha", "seccode"],
+    "providers": {
+      "turnstile": {
+        "frame": "iframe[src*='challenges.cloudflare.com'], .cf-turnstile",
+        "token": "[name='cf-turnstile-response']",
+        "puzzle": "",
+        "checkbox": ["iframe[src*='challenges.cloudflare.com'] >> nth=0 >> internal:control=enter-frame >> input[type=checkbox]", ".cf-turnstile >> nth=0"]
+      },
+      "recaptcha": {
+        "frame": "iframe[src*='/recaptcha/'][src*='/anchor']",
+        "token": "[name='g-recaptcha-response']",
+        "puzzle": "iframe[src*='/recaptcha/'][src*='/bframe']",
+        "checkbox": ["iframe[src*='/recaptcha/'][src*='/anchor'] >> nth=0 >> internal:control=enter-frame >> #recaptcha-anchor"]
+      },
+      "hcaptcha": {
+        "frame": "iframe[src*='hcaptcha.com'][src*='frame=checkbox']",
+        "token": "[name='h-captcha-response']",
+        "puzzle": "iframe[src*='hcaptcha.com'][src*='frame=challenge']",
+        "checkbox": ["iframe[src*='hcaptcha.com'][src*='frame=checkbox'] >> nth=0 >> internal:control=enter-frame >> #checkbox"]
+      }
+    }
+  },
+  "identity_automation": {
+    "_comment": "en_tempid + the retry loop in en_engage, used ONLY inside a confirmed engagement on a host automation_scope accepts. On by default (owner decision 2026-12-26); enabled=false or --no-auto-identity turns it off. The analyst's puppet-inbox pool is always tried before a temporary address. max_attempts = sign-ups per run (each one is seen by the operator); max_per_host = sign-ups per case and host before a person must supply the identity. protected_suffixes = hosts where automation never runs (mainstream platforms, banks, government, education, health): the target of an engagement is a suspected scam site, not a service these people use. Verified live 2026-12-26: guerrillamail and maildrop answer; mail.tm offered no domain; tempmail.lol and dropmail need an account. Phone pages are read as served: sms24.me hides messages behind an advert gate and is not used, and both phone sites hide UK messages behind a sign-in, so a UK number is skipped and another country's is offered. country_path = one country's list of numbers; number_re groups = path, digits. dial_codes: country -> dial prefix, trunk digit for the local form, and the labels the providers use; the order is the order tried when the persona's country has no number.",
+    "enabled": true,
+    "max_attempts": 2,
+    "max_per_host": 4,
+    "email_wait_s": 120,
+    "sms_wait_s": 150,
+    "poll_s": 8,
+    "resume_minutes": 25,
+    "protected_suffixes": ["gov", "mil", "edu", "int", "gouv.fr", "go.jp", "go.kr", "go.th", "go.id", "gob.mx", "gob.es", "google.com", "youtube.com", "gmail.com", "microsoft.com", "live.com", "outlook.com", "office.com", "apple.com", "icloud.com", "amazon.com", "facebook.com", "instagram.com", "whatsapp.com", "meta.com", "x.com", "twitter.com", "tiktok.com", "telegram.org", "t.me", "discord.com", "reddit.com", "linkedin.com", "github.com", "gitlab.com", "openai.com", "claude.ai", "anthropic.com", "yahoo.com", "proton.me", "zalo.me", "zalo.vn", "vnexpress.net", "shopee.vn", "shopee.com", "lazada.vn", "lazada.com", "tiki.vn", "grab.com", "paypal.com", "stripe.com", "wise.com", "revolut.com", "visa.com", "mastercard.com", "binance.com", "coinbase.com", "kraken.com", "okx.com", "bybit.com", "vietcombank.com.vn", "techcombank.com", "vietinbank.vn", "bidv.com.vn", "agribank.com.vn", "mbbank.com.vn", "momo.vn", "chase.com", "bankofamerica.com", "wellsfargo.com", "citi.com", "hsbc.com", "barclays.co.uk"],
+    "email_providers": [
+      {"name": "guerrillamail", "kind": "guerrilla", "api": "https://api.guerrillamail.com/ajax.php"},
+      {"name": "maildrop", "kind": "maildrop", "api": "https://api.maildrop.cc/graphql", "domain": "maildrop.cc"}
+    ],
+    "phone_providers": [
+      {"name": "receive-sms-free", "base": "https://receive-sms-free.cc", "country_path": "/Free-{label}-Phone-Number/",
+       "number_re": "href=\"(/Free-[A-Za-z-]+-Phone-Number/(\\d{8,15})/)\"",
+       "message_re": "<li class=\"msg\">(.*?)</li>", "sender_re": "<b>(.*?)</b>", "text_re": "<p[^>]*>(.*?)</p>"},
+      {"name": "receive-sms", "base": "https://receive-sms.cc", "country_path": "/{label}-Phone-Number/",
+       "number_re": "href=\"(/[A-Za-z-]+-Phone-Number/(\\d{8,15}))\"",
+       "message_re": "<div class=\"item\">(.*?<div class=\"con\">.*?</div>)", "sender_re": "<div class=\"form\">From (.*?)</div>", "text_re": "<div class=\"con\">(.*?)</div>"}
+    ],
+    "dial_codes": {
+      "US": {"dial": "1", "labels": ["USA", "US"]},
+      "GB": {"dial": "44", "trunk": "0", "labels": ["UK"]},
+      "VN": {"dial": "84", "trunk": "0", "labels": ["Vietnam"]},
+      "CA": {"dial": "1", "labels": ["Canada"]},
+      "NL": {"dial": "31", "trunk": "0", "labels": ["Netherlands"]},
+      "SE": {"dial": "46", "trunk": "0", "labels": ["Sweden"]},
+      "FI": {"dial": "358", "trunk": "0", "labels": ["Finland"]},
+      "BE": {"dial": "32", "trunk": "0", "labels": ["Belgium"]},
+      "SI": {"dial": "386", "trunk": "0", "labels": ["Slovenia"]}
+    }
+  },
+  "signup_phrases": {
+    "_comment": "What the page says after a submit, matched case-insensitively against text that was NOT there before it. email_rejected / phone_rejected: try another identity, then ask the analyst. captcha_rejected: the CAPTCHA answer was wrong. check_email / check_phone: a link or code is on its way. send_code_labels: the button that sends a code while the form is still open.",
+    "email_rejected": ["disposable email", "temporary email", "email is not allowed", "email not allowed", "email domain", "invalid email", "email is invalid", "email address is not valid", "use a valid email", "email already", "email không hợp lệ", "email đã", "邮箱格式", "邮箱已", "邮箱不"],
+    "phone_rejected": ["invalid phone", "phone number is invalid", "phone is invalid", "invalid mobile", "phone number already", "phone already", "mobile already", "number is not supported", "voip", "virtual number", "số điện thoại không hợp lệ", "số điện thoại đã", "手机号已", "手机号格式", "手机号不"],
+    "captcha_rejected": ["captcha is incorrect", "captcha incorrect", "invalid captcha", "wrong captcha", "captcha error", "captcha failed", "verification code is incorrect", "mã xác nhận không đúng", "验证码错误"],
+    "check_email": ["check your email", "check your inbox", "verification email", "confirm your email", "verify your email", "sent to your email", "kiểm tra email", "xác minh email", "邮件已发送", "查收邮件"],
+    "check_phone": ["sent to your phone", "sms code", "code via sms", "sent you a code", "text message", "mã otp", "tin nhắn", "短信验证码"],
+    "send_code_labels": ["send code", "get code", "send otp", "get otp", "send verification code", "gửi mã", "lấy mã", "nhận mã", "获取验证码", "发送验证码", "發送驗證碼"]
+  },
   "kyc_confirmation": {
     "_comment": "How en_inbox recognises the registration confirmation email in a puppet mailbox and pulls the link out. `link_keywords` are substrings that mark the confirm/verify URL among the links in the email body; `subject_markers` help match the right message; `link_path_hints` are URL path fragments a confirm link commonly carries. `poll_timeout_s`/`poll_interval_s` bound the wait. Matching is corroborated by the TARGET DOMAIN too, so an unrelated newsletter in the same inbox is not mistaken for the confirmation.",
     "link_keywords": ["confirm", "verify", "activate", "activation", "validate", "verification", "confirm-email", "confirm_email", "verifyemail", "email-confirm"],

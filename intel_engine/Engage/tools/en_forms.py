@@ -22,7 +22,7 @@ page's fields, never by trusting the link's URL.
 
 Alongside the forms it surfaces what ENGAGEMENT would need to know: the form's POST `action` (the
 auth endpoint — a pivot, and often the backend/API host the HTML never otherwise names), whether
-a CAPTCHA or an OTP/verification step blocks an automated signup, and whether a referral/invite
+a CAPTCHA or an OTP/verification step stands in the way of a signup, and whether a referral/invite
 code is required (a closed-funnel tell and a clustering pivot).
 
 WHY DETECTION IS SEPARATE FROM ENGAGEMENT
@@ -110,16 +110,78 @@ except Exception:  # noqa: BLE001 — standalone Engage copy
 
 
 # --- fetch (stdlib; requests if present) --------------------------------------------------------
+# Redirect guard: inside the repo WebPivot's wp_netguard (proxy-aware, resolves nothing under a
+# proxy); a standalone Engage copy refuses private / metadata IP literals itself.
+try:
+    import wp_netguard as _netguard  # noqa: E402 — WebPivot/tools is on sys.path (wp_ua above)
+except Exception:  # noqa: BLE001 — standalone Engage copy
+    _netguard = None
+
+
+def _ip_class(host):
+    """Standalone stand-in for wp_netguard.classify_host: IP literals and localhost only."""
+    import ipaddress
+    import re
+    import socket
+    h = (host or "").strip("[]").split("%", 1)[0].lower()
+    if h == "localhost" or h.endswith(".localhost"):
+        return "private"
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        try:
+            ip = ipaddress.IPv4Address(socket.inet_aton(h)) if re.fullmatch(r"[0-9a-fx.]+", h) else None
+        except OSError:
+            ip = None
+    if ip is None:
+        return "public"
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    if ip.is_link_local or str(ip) == "100.100.100.200":
+        return "metadata"
+    return "public" if ip.is_global else "private"
+
+
+def _hop_refusal(origin, target, proxy=None):
+    """Why `target` (reached from `origin`, None for the analyst's URL) may not be fetched."""
+    if _netguard is not None:
+        return _netguard.refusal(origin, target, _netguard.proxy_active(proxy))
+    t = _ip_class(urlparse(target).hostname)
+    if t == "metadata":
+        return "refused: points to a private address (cloud metadata / link-local)"
+    if origin and t == "private" and _ip_class(urlparse(origin).hostname) == "public":
+        return "refused: points to a private address"
+    return None
+
+
 def _fetch(url: str, timeout: int, proxy: str = None):
-    """Return (final_url, status, html_text). GET only. Never raises — returns ('', 0, '') on error."""
+    """Return (final_url, status, html_text). GET only. Never raises — returns ('', 0, '') on error.
+    A redirect into a private / loopback / metadata address is not followed: the 3xx answer is
+    returned (the site answered; it is not dead)."""
     headers = {"Accept": "text/html,application/xhtml+xml"}
     if DEFAULT_UA:
         headers["User-Agent"] = DEFAULT_UA
+    why = _hop_refusal(None, url, proxy)
+    if why:
+        print(f"[en_forms] {why}", file=sys.stderr)
+        return "", 0, ""
     try:
         import requests  # type: ignore
+
+        class _Guarded(requests.Session):
+            def get_redirect_target(self, resp):
+                loc = super().get_redirect_target(resp)
+                if loc:
+                    refused = _hop_refusal(resp.url, urljoin(resp.url, loc), proxy)
+                    if refused:
+                        print(f"[en_forms] {refused} — redirect not followed", file=sys.stderr)
+                        return None
+                return loc
+
         proxies = {"http": proxy, "https": proxy} if proxy else None
-        r = requests.get(url, headers=headers, timeout=timeout, allow_redirects=True,
-                         proxies=proxies, verify=True)
+        with _Guarded() as s:
+            r = s.get(url, headers=headers, timeout=timeout, allow_redirects=True,
+                      proxies=proxies, verify=True)
         return r.url, r.status_code, r.text
     except ImportError:
         pass
@@ -128,14 +190,22 @@ def _fetch(url: str, timeout: int, proxy: str = None):
         return "", 0, ""
     import urllib.request
     import urllib.error
-    handlers = []
+
+    class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+            refused = _hop_refusal(req.full_url, newurl, proxy)
+            if refused:
+                print(f"[en_forms] {refused} — redirect not followed", file=sys.stderr)
+                return None                  # urllib raises HTTPError with the 3xx status
+            return super().redirect_request(req, fp, code, msg, hdrs, newurl)
+
+    handlers = [_GuardedRedirect()]
     if proxy:
         handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
-    opener = urllib.request.build_opener(*handlers) if handlers else None
+    opener = urllib.request.build_opener(*handlers)
     req = urllib.request.Request(url, headers=headers)
     try:
-        with (opener.open(req, timeout=timeout) if opener
-              else urllib.request.urlopen(req, timeout=timeout)) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             raw = resp.read()
             enc = (resp.headers.get("content-encoding") or "").lower()
             if "gzip" in enc:
@@ -525,8 +595,9 @@ def _plan_note(login, register, blockers, spa, primary, auth_hint=False):
     if register:
         parts.append("Registration form found.")
     if blockers:
-        parts.append("Blockers present — a synthetic signup cannot pass these automatically: "
-                     + "; ".join(sorted(set(blockers))) + ". The tool never solves or evades them.")
+        parts.append("Extra steps present: " + "; ".join(sorted(set(blockers)))
+                     + ". A confirmed en_engage run tries them itself (CAPTCHA, temporary e-mail or "
+                     "phone) and asks you for what it cannot get.")
     return " ".join(parts)
 
 
@@ -566,7 +637,7 @@ def _leads(result: dict) -> str:
             if r.get("signals"):
                 lines.append(f"      signals: {', '.join(r['signals'])}")
     if a["captcha"]:
-        lines.append(f"  CAPTCHA: {', '.join(a['captcha'])}  (blocks automated signup)")
+        lines.append(f"  CAPTCHA: {', '.join(a['captcha'])}  (en_engage tries it; a picture puzzle needs you)")
     if not (a["login"] or a["register"]):
         lines.append("  (no auth form in static HTML)")
     if result["pivots"]:
