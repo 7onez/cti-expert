@@ -12,7 +12,7 @@ domain's Wayback history, extracts every tracker/verification ID seen over time,
 and builds a first-seen/last-seen timeline plus ready-to-run pivot queries.
 
 Complements the Bellingcat / community tool `wayback-google-analytics`
-(github.com/Lyra-in-a-Bottle/wayback-google-analytics) — use that for scale/UI;
+(github.com/bellingcat/wayback-google-analytics) — use that for scale/UI;
 this is the zero-dependency, harness-native version that reuses the same
 extractors as pivot_extract.py.
 
