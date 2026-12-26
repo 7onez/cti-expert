@@ -32,6 +32,7 @@ from wp_common import *  # noqa
 from wp_refs import ref_path, load_ref  # noqa — reference DATA lives in references/*.json
 import wp_http  # noqa: E402 — the one transport
 import wp_respcache  # noqa: E402 — cross-case reuse of the few answers that are safe to reuse
+import wp_dns  # noqa: E402 — with a proxy, names go over DoH through it, never the local resolver
 try:
     import api_usage                      # licensed-API credit ledger
 except Exception:
@@ -730,6 +731,14 @@ def resolve_live_dns(host: str, timeout: int = 6) -> dict:
     host = strip_www(host or "").strip()
     if not host:
         return {"host": host, "ips": [], "error": "no host"}
+    if not wp_dns.local_ok(host):
+        a = wp_dns.query(host, "A", timeout=timeout)
+        if a.status == "ok":
+            return {"host": host, "ips": a.values, "method": "doh"}
+        if a.known:
+            return {"host": host, "ips": [], "error": "unresolved", "method": "doh"}
+        # no answer through the proxy: unknown, never "unresolved"
+        return {"host": host, "ips": [], "error": a.detail, "unknown": True, "method": "doh"}
 
     def _via_nslookup():
         exe = shutil.which("nslookup")
@@ -824,8 +833,18 @@ _MAIL_REF = load_ref(ref_path(__file__, "mail_providers.json"), _MAIL_FALLBACK)
 MAIL_PROVIDERS = tuple((name, tuple(sigs)) for name, sigs in _MAIL_REF["mx_providers"].items())
 
 def _mx_records(host: str, timeout: int = 8):
-    """Return [(pref:int, exchange:str), …] sorted by preference, via dig then nslookup."""
+    """Return [(pref:int, exchange:str), …] sorted by preference, via dig then nslookup.
+    Under a proxy: DoH through it; raises wp_dns.DNSUnknown when no resolver answered."""
     out = []
+    if not wp_dns.local_ok(host):
+        a = wp_dns.query(host, "MX", timeout=timeout)
+        if not a.known:
+            raise wp_dns.DNSUnknown(a.detail)
+        for v in a.values:
+            m = re.match(r"(\d+)\s+(\S+)$", v)
+            if m:
+                out.append((int(m.group(1)), m.group(2)))
+        return sorted(uniq(out), key=lambda x: x[0])
     dig = shutil.which("dig")
     if dig:
         try:
@@ -866,8 +885,14 @@ SPF_ESP = tuple(_MAIL_REF["spf_esp_hosts"])
 DMARC_VENDORS = tuple(_MAIL_REF["dmarc_report_vendors"])
 
 def _txt_records(name: str, timeout: int = 8):
-    """TXT records for `name` via dig then nslookup (255-char chunks re-joined)."""
+    """TXT records for `name` via dig then nslookup (255-char chunks re-joined).
+    Under a proxy: DoH through it; raises wp_dns.DNSUnknown when no resolver answered."""
     out = []
+    if not wp_dns.local_ok(name):
+        a = wp_dns.query(name, "TXT", timeout=timeout)
+        if not a.known:
+            raise wp_dns.DNSUnknown(a.detail)
+        return uniq(a.values)
     dig = shutil.which("dig")
     if dig:
         try:
@@ -997,9 +1022,20 @@ def detect_mail_provider(host: str, timeout: int = 8):
     `m365_tenant` is the routing domain a Microsoft-365 MX host encodes.
     """
     host = strip_www(host or "").strip().rstrip(".")
-    if not host or not (shutil.which("dig") or shutil.which("nslookup")):
+    if not host or not (wp_dns.proxied() or shutil.which("dig") or shutil.which("nslookup")):
         return None
-    recs = _mx_records(host, timeout=timeout)
+    try:
+        recs = _mx_records(host, timeout=timeout)
+    except wp_dns.DNSUnknown:
+        return None                     # no resolver answered through the proxy: not "no MX"
+    dns_unknown = []
+
+    def _txt(name):
+        try:
+            return _txt_records(name, timeout=timeout)
+        except wp_dns.DNSUnknown:
+            dns_unknown.append(name)
+            return []
     mx_hosts = uniq([ex for _, ex in recs])
     providers = uniq([p for ex in mx_hosts if (p := _classify_mx(ex))])
     seed_reg = _registrable(host)
@@ -1013,14 +1049,14 @@ def detect_mail_provider(host: str, timeout: int = 8):
             m365_tenant = ex[: -len(".mail.protection.outlook.com")] or None
             break
     # --- SPF (apex TXT) + DMARC (_dmarc TXT): authorized senders + reporting contacts ---
-    apex_txt = _txt_records(host, timeout=timeout)
+    apex_txt = _txt(host)
     spf = parse_spf(apex_txt)
     if spf:
         # an include matching no big ESP is the operator's own / bespoke sending infra
         spf["custom_includes"] = [i for i in spf["includes"] if not _classify_spf_include(i)]
         spf["esp"] = uniq([_classify_spf_include(i) for i in spf["includes"]
                            if _classify_spf_include(i) not in (None, "ESP")]) or None
-    dmarc = parse_dmarc(_txt_records("_dmarc." + host, timeout=timeout))
+    dmarc = parse_dmarc(_txt("_dmarc." + host))
     if dmarc:
         # rua/ruf addresses NOT at a monitoring vendor are operator-controlled attribution
         contacts = uniq(dmarc["rua"] + dmarc["ruf"])
@@ -1028,7 +1064,7 @@ def detect_mail_provider(host: str, timeout: int = 8):
             a for a in contacts
             if (dom := a.split("@")[-1]) and not any(dom == v or dom.endswith("." + v)
                                                      for v in DMARC_VENDORS)]
-    return {
+    out = {
         "mx": [f"{p} {ex}" for p, ex in recs],
         "mx_hosts": mx_hosts,
         "provider": providers[0] if len(providers) == 1 else (providers or None),
@@ -1046,6 +1082,9 @@ def detect_mail_provider(host: str, timeout: int = 8):
         # becomes a KB edge or a correlation signal.
         "txt_records": apex_txt,
     }
+    if dns_unknown:
+        out["dns_unknown"] = dns_unknown   # TXT names DoH got no answer for: SPF/DMARC unknown
+    return out
 
 # CNAME chains for the supplier map (wp_suppliers reads artifacts.cnames). DATA:
 # references/suppliers.json -> cname_probe_labels / cname_limits. Resolver lookups are visible
@@ -1059,7 +1098,13 @@ _CNAME_LIMITS = _CNAME_REF["cname_limits"]
 
 
 def _cname_record(name: str, timeout: int = 4):
-    """The one CNAME target of `name` (lowercase, no trailing dot) or None, via dig then nslookup."""
+    """The one CNAME target of `name` (lowercase, no trailing dot) or None, via dig then nslookup.
+    Under a proxy: DoH through it; raises wp_dns.DNSUnknown when no resolver answered."""
+    if not wp_dns.local_ok(name):
+        a = wp_dns.query(name, "CNAME", timeout=timeout)
+        if not a.known:
+            raise wp_dns.DNSUnknown(a.detail)
+        return a.values[0] if a.values else None
     dig = shutil.which("dig")
     if dig:
         try:
@@ -1124,12 +1169,19 @@ def detect_cnames(host: str, lookup=None, timeout: int | None = None):
         return None  # an IP has no CNAME
     except ValueError:
         pass
-    if not host or (lookup is None and not (shutil.which("dig") or shutil.which("nslookup"))):
+    if not host or (lookup is None and not (wp_dns.proxied() or shutil.which("dig")
+                                            or shutil.which("nslookup"))):
         return None
     names = [host] + ([f"{lbl}.{host}" for lbl in CNAME_PROBE_LABELS]
                       if _registrable(host) == host and _cname_organisation_case() else [])
+
+    def _chain(n):
+        try:
+            return cname_chain(n, lookup=lookup, timeout=timeout)
+        except wp_dns.DNSUnknown:
+            return []                   # unknown through the proxy: no chain reported
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
-        chains = list(ex.map(lambda n: cname_chain(n, lookup=lookup, timeout=timeout), names))
+        chains = list(ex.map(_chain, names))
     return [{"host": n, "chain": c} for n, c in zip(names, chains) if c]
 
 

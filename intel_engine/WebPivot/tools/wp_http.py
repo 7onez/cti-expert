@@ -76,6 +76,10 @@ import wp_common  # noqa: E402,F401 — installs the egress proxy + the urlopen 
 from wp_common import CALL_TIMEOUT, _decode_body  # noqa: E402
 from wp_refs import load_ref, ref_path  # noqa: E402
 from wp_ua import DEFAULT_UA  # noqa: E402
+try:
+    import wp_egress  # noqa: E402 — per-case ledger of what left the machine (host + route only)
+except Exception:  # noqa: BLE001
+    wp_egress = None
 
 __all__ = ["Response", "request", "get_json"]
 
@@ -243,6 +247,8 @@ def request(url: str, *, method: str = None, headers: dict = None, params=None, 
     except Exception as e:  # noqa: BLE001 — an unserialisable body or parameter: nothing was sent
         return Response(None, {}, b"", url, _describe(e, url), 0)
     wait_s = timeout if isinstance(timeout, (int, float)) and timeout > 0 else CALL_TIMEOUT
+    if wp_egress is not None:
+        wp_egress.record(url, "api")
 
     attempt = 0
     while True:

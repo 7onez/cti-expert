@@ -88,6 +88,53 @@ try:
 except Exception:  # noqa: BLE001 — standalone BinaryPivot copy
     _REPO_UA = None
 
+# Redirect guard: a download URL from a hostile page must not be steered into loopback, the LAN or
+# a cloud metadata address. Inside the repo that is WebPivot's wp_netguard (and the hop goes into
+# the case's egress ledger); a standalone BinaryPivot refuses private / metadata IP literals itself.
+try:
+    import wp_netguard as _netguard  # noqa: E402
+except Exception:  # noqa: BLE001 — standalone BinaryPivot copy
+    _netguard = None
+try:
+    import wp_egress as _egress  # noqa: E402
+except Exception:  # noqa: BLE001
+    _egress = None
+
+
+def _ip_class(host):
+    """Standalone stand-in for wp_netguard.classify_host: IP literals and localhost only."""
+    import ipaddress
+    import socket
+    h = (host or "").strip("[]").split("%", 1)[0].lower()
+    if h == "localhost" or h.endswith(".localhost"):
+        return "private"
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        try:
+            ip = ipaddress.IPv4Address(socket.inet_aton(h)) if re.fullmatch(r"[0-9a-fx.]+", h) else None
+        except OSError:
+            ip = None
+    if ip is None:
+        return "public"
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    if ip.is_link_local or str(ip) == "100.100.100.200":
+        return "metadata"
+    return "public" if ip.is_global else "private"
+
+
+def _hop_refusal(origin, target):
+    """Why `target` (reached from `origin`, None for the analyst's URL) may not be fetched."""
+    if _netguard is not None:
+        return _netguard.refusal(origin, target)
+    t = _ip_class(urlparse(target).hostname)
+    if t == "metadata":
+        return "refused: points to a private address (cloud metadata / link-local)"
+    if origin and t == "private" and _ip_class(urlparse(origin).hostname) == "public":
+        return "refused: points to a private address"
+    return None
+
 # ---------------------------------------------------------------- reference data (RULE 3)
 # The host-token denylists and the packer/installer/protector signature tables are DATA, in
 # references/binary_indicators.json — they change far faster than the code that matches them,
@@ -184,10 +231,29 @@ def acquire(target, keep_dir=None, timeout=60, ua=None):
 def _download(url, timeout, user_agent):
     meta = {"host": urlparse(url).netloc.split("@")[-1].split(":")[0]}
     headers = {"User-Agent": user_agent, "Accept": "*/*"}
+    why = _hop_refusal(None, url)
+    if why:
+        meta["download_error"] = why
+        return b"", meta
+    if _egress is not None:
+        _egress.record(url, "page")
     try:
         import requests
-        with requests.get(url, headers=headers, stream=True, timeout=timeout,
-                          allow_redirects=True, verify=False) as r:
+
+        class _Guarded(requests.Session):
+            def get_redirect_target(self, resp):
+                loc = super().get_redirect_target(resp)
+                if loc:
+                    refused = _hop_refusal(resp.url, requests.compat.urljoin(resp.url, loc))
+                    if refused:
+                        meta["redirect_refused"] = {"from": resp.url, "to": loc, "blocked": refused}
+                        return None
+                    if _egress is not None:
+                        _egress.record(requests.compat.urljoin(resp.url, loc), "page")
+                return loc
+
+        with _Guarded() as s, s.get(url, headers=headers, stream=True, timeout=timeout,
+                                    allow_redirects=True, verify=False) as r:
             meta["final_url"] = r.url
             meta["http_status"] = r.status_code
             meta["content_type"] = r.headers.get("Content-Type", "")
@@ -210,13 +276,25 @@ def _download(url, timeout, user_agent):
         return b"", meta
     # stdlib fallback
     import ssl
+    import urllib.error
     import urllib.request
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
+
+    class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+            refused = _hop_refusal(req.full_url, newurl)
+            if refused:
+                meta["redirect_refused"] = {"from": req.full_url, "to": newurl, "blocked": refused}
+                return None                  # urllib raises HTTPError with the 3xx status
+            return super().redirect_request(req, fp, code, msg, hdrs, newurl)
+
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx),
+                                         _GuardedRedirect())
     req = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             meta["final_url"] = resp.geturl()
             meta["http_status"] = resp.status
             meta["content_type"] = resp.headers.get("Content-Type", "")

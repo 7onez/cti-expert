@@ -45,6 +45,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 from wp_refs import ref_path, load_ref  # noqa: E402
+import wp_dns  # noqa: E402 — with a proxy, names go over DoH through it, never the local resolver
 
 ENGINE = os.path.dirname(os.path.dirname(HERE))
 
@@ -97,8 +98,20 @@ def _rdap(domain):
 
 
 def _dns(domain):
-    """{'rcode','ns','a'} via dig (rcode NOERROR/NXDOMAIN/SERVFAIL…), socket fallback without dig."""
+    """{'rcode','ns','a'} via dig (rcode NOERROR/NXDOMAIN/SERVFAIL…), socket fallback without dig.
+    Under a proxy: DoH through it; when no resolver answered, rcode stays None (never NXDOMAIN)."""
     out = {"rcode": None, "ns": [], "a": []}
+    if not wp_dns.local_ok(domain):
+        ns = wp_dns.query(domain, "NS")
+        out["rcode"], out["ns"] = ns.rcode, sorted(set(ns.values))
+        if ns.status == "unknown" and ns.rcode is None:
+            out["error"] = f"dns unknown: {ns.detail}"
+        if ns.status != "nxdomain":
+            a = wp_dns.query(domain, "A")
+            out["a"] = sorted(set(a.values))
+            if out["rcode"] is None and a.known:
+                out["rcode"] = a.rcode
+        return out
     if shutil.which("dig"):
         try:
             r = subprocess.run(["dig", "+time=5", "+tries=1", "NS", domain],
@@ -170,11 +183,12 @@ def _fingerprint(html, base_host=None):
             "dom_skeleton_sha1": dom_skeleton_hash(html or "")}
 
 
-def _favicon_mmh3(fav_url, proxy=None, timeout=None):
+def _favicon_mmh3(fav_url, proxy=None, timeout=None, link_from=None):
     try:
         from wp_net import fetch
         from wp_hash import shodan_favicon_hash
-        _, status, headers, raw = fetch(fav_url, timeout=timeout or LIMITS["http_timeout"], proxy=proxy)
+        _, status, headers, raw = fetch(fav_url, timeout=timeout or LIMITS["http_timeout"], proxy=proxy,
+                                        link_from=link_from)
     except Exception:  # noqa: BLE001
         return None
     ctype = str((headers or {}).get("content-type") or "").lower()
@@ -216,7 +230,7 @@ def _page(host, proxy=None, timeout=None):
             return fp
         fp["url"], fp["http_status"] = final, status
         fp["favicon_mmh3"] = _favicon_mmh3(urljoin(final, _favicon_href(html) or "/favicon.ico"),
-                                           proxy=proxy, timeout=timeout)
+                                           proxy=proxy, timeout=timeout, link_from=final)
         return fp
     return {"error": last or "no response"}
 

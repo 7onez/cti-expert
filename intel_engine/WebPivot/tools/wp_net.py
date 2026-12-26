@@ -35,6 +35,24 @@ except Exception:
 from wp_refs import ref_path, load_ref  # noqa — endpoint templates are reference DATA (RULE 3)
 import wp_http  # noqa: E402 — the one transport
 import wp_respcache  # noqa: E402 — cross-case reuse of the few answers that are safe to reuse
+import wp_netguard  # noqa: E402 — hostile redirects / links never reach private addresses
+try:
+    import wp_egress  # noqa: E402 — per-case ledger of what left the machine
+except Exception:  # noqa: BLE001
+    wp_egress = None
+
+
+def _egress(url, proxy, kind="page"):
+    if wp_egress is not None:
+        wp_egress.record(url, kind, proxy=proxy)
+
+
+def _failover_installed():
+    """True when cti_proxy installed its FailoverOpener as the global urllib opener (an HTTP
+    pool); its per-exit openers carry the redirect guard."""
+    cp = sys.modules.get("cti_proxy")
+    fo = getattr(cp, "FailoverOpener", None) if cp else None
+    return bool(fo) and isinstance(getattr(urllib.request, "_opener", None), fo)
 
 def _floor_to(t):
     """Raise a per-call timeout to CALL_TIMEOUT (the ceiling). Used on the requests/FlareSolverr paths
@@ -80,17 +98,9 @@ URLSCAN_CCTLD_ALIASES = dict(_USCAN_RESUBMIT["cctld_aliases"])
 URLSCAN_BASE = "https://urlscan.io"
 
 
-class _RecordingRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """urllib redirect handler that records each hop (from-url, status, to-url)."""
-    def __init__(self, sink):
-        self._sink = sink
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        self._sink.append({"from": req.full_url, "status": code, "to": newurl})
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
 def fetch(url: str, timeout: int = 20, ua: str = DEFAULT_UA, proxy: str = None,
-          redirects_out: list = None, origin: str = None, extra_headers: dict = None):
+          redirects_out: list = None, origin: str = None, extra_headers: dict = None,
+          link_from: str = None):
     """Return (final_url, status, headers_dict, body_bytes). Follows redirects.
 
     When `proxy` is given (e.g. 'http://10.0.0.5:8080'), the request is routed through it
@@ -102,29 +112,43 @@ def fetch(url: str, timeout: int = 20, ua: str = DEFAULT_UA, proxy: str = None,
     server's CORS response (which origins/backends it trusts); None → omit it (unchanged).
     `extra_headers` override/extend the profile — an API `Accept:` or `Authorization:` for a
     vendor endpoint (never for the target).
+
+    Network guard (wp_netguard): a metadata / link-local URL is refused; a redirect from a public
+    host to a private, loopback or metadata address is NOT followed — the 3xx response is returned
+    as the result and the refused hop goes into `redirects_out` with a `blocked` reason. Pass
+    `link_from=<page url>` when `url` is a link found on that page (a script, source map, favicon,
+    document): a public page's link to a private address raises wp_netguard.BlockedDestination
+    (a URLError) before anything is sent.
     """
     timeout = _floor_to(timeout)   # requests path bypasses the urllib.request.urlopen floor
+    proxied = wp_netguard.proxy_active(proxy)
+    wp_netguard.check_hop(link_from or None, url, proxied)
     reqh = _browser_headers(ua)
     if origin:
         reqh["Origin"] = origin
     if extra_headers:
         reqh.update(extra_headers)
+    _egress(url, proxy)
+    on_hop = lambda u: _egress(u, proxy)  # noqa: E731
     if HAVE_REQUESTS:
         proxies = {"http": proxy, "https": proxy} if proxy else None
-        r = requests.get(url, headers=reqh, timeout=timeout,
-                         allow_redirects=True, verify=True, proxies=proxies)
+        with wp_netguard.guarded_session(proxied=proxied, on_hop=on_hop) as s:
+            r = s.get(url, headers=reqh, timeout=timeout,
+                      allow_redirects=True, verify=True, proxies=proxies)
         if redirects_out is not None:
             for h in r.history:
                 redirects_out.append({"from": h.url, "status": h.status_code,
                                       "to": h.headers.get("Location", "")})
+            redirects_out.extend(s.cti_blocked)
         return r.url, r.status_code, {k.lower(): v for k, v in r.headers.items()}, r.content
     req = urllib.request.Request(url, headers=reqh)
-    handlers = []
-    if redirects_out is not None:
-        handlers.append(_RecordingRedirectHandler(redirects_out))
-    if proxy:
-        handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
-    opener = urllib.request.build_opener(*handlers).open if handlers else urllib.request.urlopen
+    if proxy or redirects_out is not None or not _failover_installed():
+        handlers = [wp_netguard.GuardedRedirectHandler(redirects_out, proxied, on_hop)]
+        if proxy:
+            handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+        opener = urllib.request.build_opener(*handlers).open
+    else:
+        opener = urllib.request.urlopen   # the failover opener: its per-exit openers are guarded
     try:
         with opener(req, timeout=timeout) as resp:
             headers = {k.lower(): v for k, v in resp.headers.items()}
@@ -272,13 +296,23 @@ def _cors_options(url: str, ua: str, proxy: str, timeout: int, origin: str):
     reqh["Origin"] = origin
     reqh["Access-Control-Request-Method"] = "GET"
     reqh["Access-Control-Request-Headers"] = "authorization,content-type"
+    proxied = wp_netguard.proxy_active(proxy)
+    wp_netguard.check_hop(None, url, proxied)
+    _egress(url, proxy)
+    on_hop = lambda u: _egress(u, proxy)  # noqa: E731
     if HAVE_REQUESTS:
         proxies = {"http": proxy, "https": proxy} if proxy else None
-        r = requests.options(url, headers=reqh, timeout=timeout, allow_redirects=True,
-                             verify=True, proxies=proxies)
+        with wp_netguard.guarded_session(proxied=proxied, on_hop=on_hop) as s:
+            r = s.options(url, headers=reqh, timeout=timeout, allow_redirects=True,
+                          verify=True, proxies=proxies)
         return r.status_code, {k.lower(): v for k, v in r.headers.items()}
-    handlers = [urllib.request.ProxyHandler({"http": proxy, "https": proxy})] if proxy else []
-    opener = urllib.request.build_opener(*handlers).open if handlers else urllib.request.urlopen
+    if proxy or not _failover_installed():
+        handlers = [wp_netguard.GuardedRedirectHandler(None, proxied, on_hop)]
+        if proxy:
+            handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+        opener = urllib.request.build_opener(*handlers).open
+    else:
+        opener = urllib.request.urlopen
     req = urllib.request.Request(url, headers=reqh, method="OPTIONS")
     try:
         with opener(req, timeout=timeout) as resp:

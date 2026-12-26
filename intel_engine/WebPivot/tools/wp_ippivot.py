@@ -31,6 +31,7 @@ from wp_common import *      # noqa  — DEFAULT_UA, _secret, uniq, strip_www, _
 from wp_refs import ref_path, load_ref  # noqa — reference DATA lives in references/*.json
 from wp_recon import fofa_search, scan_misconfig, reverseip_search, pdns_search
 import wp_http  # noqa: E402 — the one transport
+import wp_dns  # noqa: E402 — with a proxy, names go over DoH through it, never the local resolver
 from wp_analyze import classify_ip
 from wp_censys import censys_host, censys_configured, censys_queries, attach_censys_queries
 from wp_intelx import attach_intelx_queries  # IntelX selector builder (keyless — no key needed)
@@ -241,8 +242,15 @@ def dns_records(name: str, types=("A", "AAAA", "MX", "NS", "TXT", "SOA")) -> dic
     """Resolve `name`'s DNS records via `dig` (preferred) or `nslookup` fallback.
 
     Returns {rrtype: [values]} for the non-empty types only. Recursive-resolver queries — passive,
-    never a connection to any target host."""
+    never a connection to any target host. Under a proxy: DoH through it (a type no resolver
+    answered for is simply absent, as an empty one is)."""
     recs = {}
+    if not wp_dns.local_ok(name):
+        for t in types:
+            a = wp_dns.query(name, t)
+            if a.values:
+                recs[t] = uniq(a.values)
+        return recs
     for t in types:
         vals = _dig(name, t) or _nslookup(name, t)
         if vals:
@@ -251,7 +259,14 @@ def dns_records(name: str, types=("A", "AAAA", "MX", "NS", "TXT", "SOA")) -> dic
 
 
 def reverse_dns(ip: str, timeout: int = 8):
-    """PTR (reverse-DNS) hostname for an IP — dig -x, then socket.gethostbyaddr."""
+    """PTR (reverse-DNS) hostname for an IP — dig -x, then socket.gethostbyaddr. Under a proxy:
+    a DoH PTR query through it."""
+    if not wp_dns.local_ok(ip):
+        try:
+            vals = wp_dns.query(wp_dns.ptr_name(ip), "PTR", timeout=timeout).values
+        except ValueError:
+            return None
+        return vals[0] if vals else None
     vals = _dig(ip, "PTR", reverse=True, timeout=timeout) or _nslookup(ip, "PTR", reverse=True,
                                                                        timeout=timeout)
     if vals:

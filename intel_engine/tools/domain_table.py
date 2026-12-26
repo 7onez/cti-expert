@@ -128,6 +128,14 @@ def _short_date(v):
 
 
 def _resolve(domain):
+    """The domain's IPv4 addresses; [] = does not resolve, None = no resolver answered (proxy)."""
+    try:
+        import wp_dns
+        if not wp_dns.local_ok(domain):
+            ans = wp_dns.query(domain, "A")
+            return ans.values if ans.known else None
+    except ImportError:
+        pass
     try:
         _, _, ips = socket.gethostbyname_ex(domain)
         return ips
@@ -223,6 +231,8 @@ def _status_from_live(domain):
         ips = v.get("ips") or []
         return _fmt_status(v), (ips[0] if ips else "")
     ips = _resolve(domain)
+    if ips is None:
+        return "unknown", ""
     if not ips:
         return "dead/pulled", ""
     r = wp_http.request("https://" + domain + "/", timeout=12, max_body=20000)

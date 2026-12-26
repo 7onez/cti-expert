@@ -57,6 +57,14 @@ from urllib.parse import quote, unquote, urlencode, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wp_refs import load_ref, ref_path  # noqa: E402
+try:
+    import wp_netguard as _netguard  # noqa: E402 — refuses metadata targets, private landings
+except Exception:  # noqa: BLE001
+    _netguard = None
+try:
+    import wp_egress as _egress  # noqa: E402 — per-case egress ledger
+except Exception:  # noqa: BLE001
+    _egress = None
 
 # The real socket class, captured at import: cti_proxy's SOCKS mode replaces socket.socket with
 # PySocks' socksocket, which would carry even a loopback connection through the pool.
@@ -331,10 +339,24 @@ class Tab:
         self.id = None
         self.network_key = None
 
+    def _guard(self, url: str) -> None:
+        """Refuse a metadata / link-local URL before the browser goes there (wp_netguard), and
+        note the navigation in the case's egress ledger."""
+        proxied = bool(self._proxy)
+        if _netguard is not None:
+            try:
+                _netguard.check_hop(None, url, proxied)
+            except _netguard.BlockedDestination as e:
+                raise CamofoxError(f"render: {e}") from None
+        if _egress is not None:
+            _egress.record(url, "browser", mode=_egress.proxy_mode(
+                f"http://{self._proxy['host']}:{self._proxy['port']}" if self._proxy else None))
+
     # -- lifecycle
     def open(self, url: str | None = None, timeout: float = 30) -> "Tab":
         body = {"userId": self.user_id, "sessionKey": self.session_key}
         if url:
+            self._guard(url)
             body["url"] = url
         if self._proxy:
             body["proxy"] = self._proxy
@@ -346,7 +368,12 @@ class Tab:
                 r = _call("POST", "/tabs", body=body, timeout=_wait_s(timeout) + 60)
                 break
             except CamofoxError as e:
-                if getattr(e, "status", None) in (429, 503) and tries > 0:
+                # 429/503: the per-user concurrency limit. A 500 from Browser.newPage: the engine
+                # was still tearing down the previous tab's window — nothing was loaded, so a
+                # repeat is safe. No other 500 is retried.
+                busy = getattr(e, "status", None) in (429, 503) or (
+                    getattr(e, "status", None) == 500 and "Browser.newPage" in str(e))
+                if busy and tries > 0:
                     tries -= 1
                     time.sleep(float(SESSION.get("busy_wait_seconds") or 5))
                     continue
@@ -377,6 +404,7 @@ class Tab:
 
     # -- navigation
     def goto(self, url: str, timeout: float = 30) -> str:
+        self._guard(url)
         r = _call("POST", f"/tabs/{quote(self.id)}/navigate", body={"userId": self.user_id, "url": url},
                   timeout=_wait_s(timeout) + 30)
         return r.get("url") or url
@@ -577,6 +605,13 @@ def fetch_dom(url: str, timeout: int = 30, proxy: str | None = None, *, cf_chall
         html = settle_challenge(tab, tab.content(), wait_s)
         if len(html or "") < int(RENDER.get("min_html_bytes") or 200):
             raise CamofoxError(f"render: {len(html or '')} bytes")
+        final = tab.url or url
+        if _netguard is not None:
+            # The browser follows redirects itself; a public page that landed on a private address
+            # has already been loaded, but its content must not come back as evidence.
+            why = _netguard.refusal(url, final, bool(tab._proxy))
+            if why:
+                raise CamofoxError(f"render: {why} — the rendered page is not returned")
         if screenshot_path:
             try:
                 os.makedirs(os.path.dirname(screenshot_path) or ".", exist_ok=True)
@@ -584,7 +619,7 @@ def fetch_dom(url: str, timeout: int = 30, proxy: str | None = None, *, cf_chall
                     fh.write(tab.screenshot(full_page=True))
             except (OSError, CamofoxError) as e:
                 print(f"[!] screenshot failed: {e}", file=sys.stderr)
-        return {"final_url": tab.url or url, "html": html, "title": tab.title(),
+        return {"final_url": final, "html": html, "title": tab.title(),
                 "cookies": tab.cookies(), "renderer": renderer_tag()}
 
 

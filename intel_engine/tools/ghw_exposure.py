@@ -151,7 +151,8 @@ def run_apexes(case: str, apexes, *, case_dir=None, kb_root=None) -> dict:
     doc.setdefault("apexes", {})
     doc.setdefault("lookups", {})
     if not doc.get("tier"):
-        acct = GHW.account() or {}
+        with GHW.case_scope(case_dir):
+            acct = GHW.account() or {}
         doc["tier"], doc["expires"] = acct.get("tier") or "unknown", acct.get("expires")
     for apex in apexes:
         prev = doc["apexes"].get(apex)

@@ -106,6 +106,11 @@ try:
     from wp_net import fetch as _wp_fetch  # the shared browser-profile fetcher
 except Exception:                          # pragma: no cover - standalone import
     _wp_fetch = None
+import wp_netguard  # noqa: E402 — a landing page's redirect never reaches a private address
+try:
+    import wp_egress  # noqa: E402
+except Exception:  # noqa: BLE001
+    wp_egress = None
 
 
 # --- reference DATA (RULE 3). The fallback is the minimum that keeps this layer HONEST if the JSON
@@ -702,7 +707,13 @@ def _default_fetch(url, timeout=20, ua=DEFAULT_UA, proxy=None, headers_extra=Non
                "Accept-Language": "en-US,en;q=0.9", "Accept-Encoding": "identity",
                "Upgrade-Insecure-Requests": "1"}
     headers.update(headers_extra or {})
-    handlers = [urllib.request.ProxyHandler({"http": proxy, "https": proxy})] if proxy else []
+    proxied = wp_netguard.proxy_active(proxy)
+    wp_netguard.check_hop(None, url, proxied)
+    if wp_egress is not None:
+        wp_egress.record(url, "page", proxy=proxy)
+    handlers = [wp_netguard.GuardedRedirectHandler(None, proxied)]
+    if proxy:
+        handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
     opener = urllib.request.build_opener(*handlers)
     req = urllib.request.Request(url, headers=headers)
     try:
