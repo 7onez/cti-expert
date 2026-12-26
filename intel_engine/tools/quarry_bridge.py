@@ -80,7 +80,7 @@ _COIN = {
     "bitcoin_p2pkh": "btc", "bitcoin_p2sh": "btc", "bitcoin_bech32": "btc",
     "ethereum": "eth", "litecoin_bech32": "ltc", "monero": "xmr", "dogecoin": "doge",
     "bitcoin_cash": "bch", "dash": "dash", "zcash_t": "zec", "zcash_z": "zec",
-    "tron": "trx", "cardano": "ada", "polkadot": "dot",
+    "tron": "trx", "cardano": "ada", "polkadot": "dot", "nano": "xno",
 }
 
 _TERMINAL = {"completed", "failed", "cancelled"}
