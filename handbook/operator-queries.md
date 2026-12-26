@@ -216,7 +216,7 @@ Severity classification + platform profiles: [`../techniques/fx-document-leak-hu
 
 **Darknet-adjacent and leak sites:**
 ```
-"TARGET" (site:ddosecrets.com OR site:wikileaks.org OR site:cryptome.org OR site:ransomwatch.telemetry.ltd OR site:ransomware.live)
+"TARGET" (site:ddosecrets.org OR site:wikileaks.org OR site:cryptome.org OR site:ransomwatch.telemetry.ltd OR site:ransomware.live)
 ```
 
 **Breach and credential databases:**
