@@ -71,6 +71,14 @@ curl "https://api.hunter.io/v2/email-finder?domain=example.com&api_key=YOUR_KEY"
 # https://haveibeenpwned.com/
 ```
 
+### Breach names — XposedOrNot (`scripts/osint/breach_names.py <email>`, keyless)
+
+Returns breach names, dates and the exposed data classes only, never passwords or records.
+`not_found` (HTTP 404) means no breach on record in this source, not proof of none; an outage,
+a rate limit (429) or an unreadable answer is `unavailable`. Running it sends the address to a
+third party, so it runs only when you ask: no collector calls it automatically. Free-tier caps
+are 25 checks an hour and 100 a day per IP.
+
 ---
 
 ## 3. Investigation Workflow

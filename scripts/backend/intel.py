@@ -166,6 +166,7 @@ DISPATCH = {
     "origin-history": ("WebPivot/tools/wp_origin_history.py", []),  # every IP a host ever had,
                                                                      # CDN/parking-classified + dated
     "liveness":      ("WebPivot/tools/wp_liveness.py", []),    # parked/soft-404 vs genuinely dead
+    "egress-report": ("WebPivot/tools/wp_egress.py", []),      # what a case's runs exposed of you
     "exhaust":       ("WebPivot/tools/wp_exhaust.py", []),     # which collection layers actually
                                                                # RAN vs silently never fired
     "netlas":        ("WebPivot/tools/wp_netlas.py", []),    # Netlas DNS/scan/WHOIS/cert index —
@@ -197,6 +198,10 @@ DISPATCH = {
     # implementation behind them; each is keyless-first and discloses what it could NOT check.
     "hash-id":       ("../scripts/osint/hash_id.py",         []),  # MD5-vs-NTLM before you submit
     "threat-check":  ("../scripts/osint/reputation_check.py", []), # any indicator -> reputation
+    "tor-history":   ("../scripts/osint/tor_history.py",     []),  # was this IP a Tor relay on a date
+    "free-feeds":    ("../scripts/osint/free_feeds.py",      []),  # OpenPhish (opt-in) + Feodo, local copy
+    "breach-names":  ("../scripts/osint/breach_names.py",    []),  # XposedOrNot (discloses the e-mail)
+    "c2pa":          ("../scripts/c2pa_check.py",            []),  # Content Credentials, local exiftool
     "scam-check":    ("../scripts/osint/reputation_check.py", ["--mode", "scam"]),
     "vuln-check":    ("../scripts/osint/vuln_check.py",      []),  # CVE via CIRCL + NVD (keyless)
     "msftrecon":     ("../scripts/osint/msft_recon.py",      []),  # M365 tenant id / federation
@@ -370,6 +375,7 @@ BLURB = {
     "pssl": "passive SSL: historic cert → IP, recovers an origin behind CDN",
     "origin-history": "every IP a case host ever resolved to — CDN/WAF/parking dropped, origins dated (offline)",
     "liveness": "parked / soft-404 / bot-walled vs genuinely dead",
+    "egress-report": "what a case's runs exposed: requests proxied vs direct, DNS, target vs vendor hosts, tools that bypassed the proxy, a grade",
     "exhaust": "which collection layers RAN vs silently never fired",
     "netlas": "Netlas index: reverse a NON-CDN origin IP / NS / SPF include to apexes (ip|ns|spf|domain|san|title|plan|raw; --count)",
     "buckets": "GrayHatWarfare client: open buckets/files, shortener corpus (short-subdomains|short-urls|short-handle), git corpus (git-committers|git-code|git-secrets), account tier",
@@ -383,6 +389,10 @@ BLURB = {
     "wayback-fetch": "nearest Wayback snapshot + RAW content (robots.txt-proof)",
     "wayback-harvest": "full-IOC harvest across a domain's whole Wayback history (time sample)",
     "wayback-exhaust": "download EVERY distinct capture across parallel exits, resumably (hours)",
+    "tor-history": "was an IP a Tor relay on a date (ExoneraTor + Onionoo): yes/no/unknown; the holder is a relay volunteer, not the operator",
+    "free-feeds": "abuse.ch Feodo Tracker and OpenPhish (off by default: CTI_OPENPHISH_OPT_IN=1), downloaded and matched locally",
+    "breach-names": "breach names, dates and data classes for an e-mail (XposedOrNot, keyless); sends the address to a third party, run only when asked",
+    "c2pa": "read C2PA Content Credentials locally: generator, edits, AI declaration, claimed signer; absent proves nothing",
     "hash-id": "identify a hash's algorithm BEFORE lookup (MD5 vs NTLM = submit vs never)",
     "threat-check": "reputation for ip/domain/url/hash across keyless feeds (OTX, urlscan); Spamhaus blocklists via HTTPS (keyed); Spamhaus SIA fallback",
     "scam-check": "the fraud reading of the same feeds, plus ransomware victim records",

@@ -708,7 +708,8 @@ backing **T2:** op / **T1:** tool or marker, the rails and an example.
 | `/novice` | Toggle simplified, low-jargon mode |
 | `/terms` | OSINT term glossary |
 | `/progress` | Current case phase and coverage |
-| `/opsec` | OPSEC checklist for current task |
+| `/opsec` | OPSEC checklist: `handbook/opsec-checklist.md` |
+| `/egress-report [case]` | What a case exposed of you |
 | `/onboard` | Interactive first-time onboarding guide |
 | `/quality` | Investigation quality composite score |
 

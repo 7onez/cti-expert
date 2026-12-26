@@ -1,0 +1,35 @@
+{
+  "_comment": "Downloaded public blocklists read by free_feeds.py and reputation_check.py (RULE 3). Each feed is downloaded whole into the gitignored cache (intel_engine/cache/free_feeds/) and reused until `ttl_hours` passes. When a refresh fails, a copy younger than `max_stale_hours` is still used and its age is stated; with no usable copy the feed is 'unavailable', never clean. `opt_in_env` names an environment variable (process env or the gitignored .env) that must be 1 before the feed is downloaded at all; `terms_url` and `terms_note` record the wording that decision rests on. Endpoints and terms only, never case data.",
+  "feeds": {
+    "_comment": "`kind`: lines = one URL per line; feodo_json = abuse.ch Feodo Tracker list of {ip_address, port, status, malware, first_seen, last_online, ...}.",
+    "entries": {
+      "openphish": {
+        "url": "https://openphish.com/feed.txt",
+        "kind": "lines",
+        "ttl_hours": 12,
+        "max_stale_hours": 72,
+        "opt_in_env": "CTI_OPENPHISH_OPT_IN",
+        "terms_url": "https://openphish.com/terms.html",
+        "terms_note": "OpenPhish Terms of Use (read 2026-12-26): the Services are 'provided solely for your personal use' for 'academic, independent, or personal research, provided that such research does not support your organization's business operations', and not for 'security operations, threat intelligence, detection, enrichment, product development, automation ... without the prior written consent of OpenPhish'; information obtained may not be disclosed or distributed to any third party. Off by default: set CTI_OPENPHISH_OPT_IN=1 only for personal/independent research or with OpenPhish's written consent, and do not republish feed entries in a delivered report."
+      },
+      "feodo": {
+        "url": "https://feodotracker.abuse.ch/downloads/ipblocklist.json",
+        "kind": "feodo_json",
+        "ttl_hours": 3,
+        "max_stale_hours": 48,
+        "opt_in_env": "",
+        "terms_url": "https://abuse.ch/terms-of-use/",
+        "terms_note": "abuse.ch Terms of Use §3.4 (read 2026-12-26): 'Feodo Tracker, SSL Blacklist and YARAify are all currently free to use without limitations according to Creative Commons principles (CC0) for both commercial and non-commercial purposes', served best effort. §7.3 forbids high-volume automated harvesting: the list is downloaded at most once per ttl_hours. On by default."
+      }
+    }
+  },
+  "download": {
+    "_comment": "One bounded GET per refresh; `max_bytes` caps the body read.",
+    "timeout_seconds": 30,
+    "max_bytes": 20000000
+  },
+  "feodo_scoring": {
+    "_comment": "A Feodo entry is a scored signal only when the C2 was online within `recent_days` (status online, or last_online inside the window). Older entries are history: cloud and VPS addresses are reassigned, so a two-year-old C2 listing says little about today's tenant.",
+    "recent_days": 30
+  }
+}

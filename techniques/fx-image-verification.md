@@ -26,6 +26,16 @@ Determine whether an image is authentic, original, or manipulated by running rev
 8. Map GPS coordinates (if present) to claimed location; discrepancy = finding
 9. Check `Software` field: presence of Photoshop, GIMP, or Affinity Photo indicates post-processing
 
+### Step 2b — Content Credentials (C2PA)
+Run `scripts/c2pa_check.py target.jpg` (images and video; local exiftool, nothing uploaded).
+- `present`: the claim generator, actions (created, edited) and any AI-generation declaration
+  (IPTC `trainedAlgorithmicMedia` and relatives), with the signer and time. All of it is
+  CLAIMED: the signature is not cryptographically validated unless `c2patool` is installed, and
+  the output says which.
+- `absent`: proves nothing. Platforms and messengers strip C2PA on upload.
+- `unreadable`: the file or manifest could not be read, or exiftool is missing. That is a
+  collection gap, not "absent".
+
 ### Step 3 — Shadow and Sun Analysis
 10. Identify reference objects with known height (people, vehicles, poles)
 11. Measure shadow azimuth using image editor angle tool
@@ -81,6 +91,7 @@ Confidence: HIGH (reverse search date predates claimed event by 18 months)
 - Shadow analysis requires clear shadows and known reference dimensions — low-light or indoor images yield no data
 - Expert-level AI compositing leaves no detectable EXIF anomalies
 - Social media platforms strip EXIF on upload — downloaded images often lack GPS data
+- A C2PA manifest can be stripped, or re-signed by anyone with a certificate; a valid signature proves who signed, not that the content is true
 
 ## Related Techniques
 - [fx-metadata-parsing.md](fx-metadata-parsing.md) — full EXIF field reference and extraction

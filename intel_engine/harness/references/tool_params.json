@@ -100,7 +100,35 @@
         },
         "await_confirm": {
           "type": "boolean",
-          "description": "Email-gated signup: after registering, fetch the confirm link from the persona's puppet inbox (en_inbox) and click it before login. Needs a persona minted --from-pool."
+          "description": "Wait for a confirmation mail even when the page does not mention one."
+        },
+        "email": {
+          "type": "string",
+          "description": "An e-mail address the ANALYST gave (a research mailbox) instead of a temporary one. Never invent it."
+        },
+        "phone": {
+          "type": "string",
+          "description": "A phone number the ANALYST gave (a research SIM), with country code, instead of a public one. Never invent it."
+        },
+        "resume": {
+          "type": "boolean",
+          "description": "Continue the sign-up that stopped at needs_input (its browser tab stays open about 25 minutes). Give otp or captcha_text; confirm=true is still required."
+        },
+        "otp": {
+          "type": "string",
+          "description": "With resume: the code, or the confirmation link, the analyst received."
+        },
+        "captcha_text": {
+          "type": "string",
+          "description": "With resume: the characters the analyst read in the CAPTCHA screenshot."
+        },
+        "no_solve_captcha": {
+          "type": "boolean",
+          "description": "Stop at a CAPTCHA instead of trying to clear it."
+        },
+        "no_auto_identity": {
+          "type": "boolean",
+          "description": "Never use a temporary e-mail or public phone number."
         },
         "target_domain": {
           "type": "string",
@@ -1613,6 +1641,16 @@
             "threat",
             "scam"
           ]
+        },
+        "date": {
+          "type": "string",
+          "description": "YYYY-MM-DD the IP was seen, for the Tor relay note. Default: the newest date the archive accepts."
+        }
+      },
+      "tor_history": {
+        "date": {
+          "type": "string",
+          "description": "YYYY-MM-DD the IP was seen in the case. Default: the newest date the archive accepts."
         }
       },
       "vuln_check": {

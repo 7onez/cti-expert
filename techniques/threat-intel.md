@@ -32,6 +32,29 @@ Aggregates threat reputation data for IPs, domains, URLs, and file hashes from f
 | Tertiary | **NVD API v2** | CVE, Keyword, CPE | 5 req/30s (no key) | https://nvd.nist.gov/developers/request-an-api-key |
 | Tertiary | **Ransomware.live** | Org name, Domain | Unlimited | None required |
 
+### Downloaded feeds — OpenPhish and Feodo Tracker (`scripts/osint/free_feeds.py`)
+
+Both are downloaded whole into the gitignored cache and matched locally, so a lookup sends
+nothing about the indicator. `reputation_check.py` reads them automatically.
+
+- **OpenPhish community feed**: off by default. Its terms allow personal, academic or
+  independent research only, and exclude enrichment or automation for an organisation without
+  written consent. Set `CTI_OPENPHISH_OPT_IN=1` only when that fits, and do not republish its
+  entries in a delivered report. An exact URL, or an exact host that is not shared hosting, is
+  one signal. A host on a shared platform, or a match on the registrable domain only, is a note.
+- **abuse.ch Feodo Tracker** (CC0): a botnet C2 IP that was online in the last 30 days is the
+  abuse.ch signal. When abuse.ch's own API already listed the indicator it is a note: the same
+  vendor never counts twice. Older entries are history.
+- A failed refresh uses the old copy and states its age; with no usable copy the feed is
+  `unavailable`, never clean.
+
+### Tor relay history (`scripts/osint/tor_history.py <ip> [--date YYYY-MM-DD]`)
+
+An IP that was a Tor relay on the date in question belongs to a relay volunteer, not to the
+operator. ExoneraTor gives the dated yes/no; Onionoo adds current relay details but keeps only
+relays seen in about the last week, so its silence is never a "no". `reputation_check.py` adds
+the answer for an IP as a note only, never a signal.
+
 ---
 
 ## 3. Investigation Workflow

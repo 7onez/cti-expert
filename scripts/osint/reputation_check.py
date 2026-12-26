@@ -23,17 +23,28 @@ listing (active = signal, expired history = note); domain -> current DBL listing
 reputation tag (signal), compromised-legitimate flag (note). Both are Spamhaus: together they are
 never more than ONE independent signal.
 
+Downloaded feeds (free_feeds.py, read from a local copy): OpenPhish — an exact URL or an exact
+host that is not shared hosting is one signal; a shared-platform host or a registrable-domain-only
+match is a note; off by default under its terms (CTI_OPENPHISH_OPT_IN=1). abuse.ch Feodo Tracker —
+a recently online botnet C2 IP is the abuse.ch signal, but only a note when abuse.ch's API already
+listed the indicator (same vendor, never a second feed). A stale copy is used with its age noted.
+
+Tor relay history (tor_history.py) for an IP is a NOTE only, never scored: a Tor relay's address
+holder is a relay volunteer, not the operator.
+
 Absence of record is reported as absence of record. Nothing here proves an indicator is benign.
 
 Usage:
   reputation_check.py example.com
   reputation_check.py 185.199.108.153 --mode scam
   reputation_check.py <sha256> --pretty
+  reputation_check.py 192.0.2.1 --date 2026-12-01     # Tor relay note for that date
 """
 # /// script
 # requires-python = ">=3.9"
 # ///
 import argparse
+import concurrent.futures
 import json
 import os
 import re
@@ -43,6 +54,8 @@ import urllib.parse
 import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import keyed_feeds  # noqa: E402 — sibling; attaches Auth-Key when ABUSE_CH_API_KEY is set
+import free_feeds  # noqa: E402 — sibling; OpenPhish + Feodo Tracker from a local copy
+import tor_history  # noqa: E402 — sibling; Tor relay history (a note, never a signal)
 
 _WP = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
                                     "intel_engine", "WebPivot", "tools"))
@@ -311,6 +324,50 @@ def verdict(res, mode):
             signals.append(f"abuse.ch: listed on {where}")
     elif ab:
         unavailable.append("abuse.ch")
+    # Feodo Tracker is abuse.ch too: with the API's own listing it is corroboration, not a feed.
+    fd = res["sources"].get("feodo", {})
+    feodo_hit = fd.get("status") == "ok" and bool(fd.get("listed"))
+    if fd.get("status") == "ok":
+        if ab.get("status") != "ok":
+            consulted += 1
+        what = "; ".join(sorted({f"{e.get('malware')} C2, {e.get('status')}, last online "
+                                 f"{e.get('last_online') or '?'}" for e in fd.get("entries") or []}))
+        if feodo_hit and ab.get("listed"):
+            res.setdefault("notes", []).append(
+                f"abuse.ch Feodo Tracker lists it ({what}) — the same vendor as the abuse.ch "
+                "listing, corroboration, not a second independent feed")
+        elif feodo_hit and fd.get("recent"):
+            signals.append(f"abuse.ch Feodo Tracker: botnet C2 IP ({what})")
+        elif feodo_hit:
+            res.setdefault("notes", []).append(
+                f"abuse.ch Feodo Tracker lists it ({what}) but not online in the last "
+                f"{fd.get('recent_days')} days — history, not scored (addresses are reassigned)")
+        if fd.get("stale"):
+            res.setdefault("notes", []).append(
+                f"Feodo Tracker copy is {fd.get('age_hours')} h old (refresh failed: {fd.get('error')})")
+    elif str(fd.get("status") or "").startswith("unavailable"):
+        unavailable.append("feodo")
+    ab_listed = bool(ab.get("listed")) or feodo_hit
+    op = res["sources"].get("openphish", {})
+    if op.get("status") == "ok":
+        consulted += 1
+        n, ex = op.get("hit_count") or 0, ", ".join((op.get("hits") or [])[:3])
+        if op.get("scored"):
+            signals.append("OpenPhish: " + ("this exact URL is listed" if op.get("match") == "exact_url"
+                                            else f"{n} listed URL(s) on this exact host"))
+        elif op.get("match") == "platform_host":
+            res.setdefault("notes", []).append(
+                f"OpenPhish lists {n} URL(s) on this host ({ex}), which is shared hosting — another "
+                "tenant may own the listed page; not scored")
+        elif op.get("match") == "registrable_domain":
+            res.setdefault("notes", []).append(
+                f"OpenPhish lists {n} URL(s) on other hosts of the same registrable domain ({ex}) — "
+                "a sibling or compromised subdomain, not this host; not scored")
+        if op.get("stale"):
+            res.setdefault("notes", []).append(
+                f"OpenPhish copy is {op.get('age_hours')} h old (refresh failed: {op.get('error')})")
+    elif str(op.get("status") or "").startswith(("NOT CONSULTED", "unavailable")):
+        unavailable.append("openphish")
     r = res["sources"].get("ransomware_live", {})
     if r.get("status") == "ok" and r.get("hits"):
         signals.append(f"Ransomware.live: {r['hits']} victim record(s)")
@@ -344,7 +401,7 @@ def verdict(res, mode):
         wqs_dbl = {str(x.get("query") or "").lower().rstrip(".") for x in bad if x.get("zone") == "DBL"}
         if bad:
             what = sorted({f"{x.get('dataset')} ({x.get('meaning')})" for x in bad})
-            if ({x.get("code") for x in bad} <= keyed_feeds.WQS_ABUSECH_DERIVED and ab.get("listed")):
+            if ({x.get("code") for x in bad} <= keyed_feeds.WQS_ABUSECH_DERIVED and ab_listed):
                 res.setdefault("notes", []).append(
                     "Spamhaus lists it (" + "; ".join(what) + ") — corroborates abuse.ch but is partly "
                     "derived from it, not counted as a second independent feed")
@@ -406,7 +463,7 @@ def verdict(res, mode):
                     + (f"; its {', '.join(bad_tags)} tag(s) describe captured traffic" if bad_tags else "")
                     + " — not scored")
             elif bad_tags and isinstance(score, (int, float)) and score < 0:
-                if set(bad_tags) <= _SPAMHAUS_ABUSECH_DERIVED and ab.get("listed"):
+                if set(bad_tags) <= _SPAMHAUS_ABUSECH_DERIVED and ab_listed:
                     # Spamhaus builds its malware dimension partly FROM abuse.ch — not independent
                     res.setdefault("notes", []).append(
                         f"Spamhaus tags {', '.join(bad_tags)} corroborate abuse.ch but are partly "
@@ -434,6 +491,11 @@ def verdict(res, mode):
             for s_ in signals[n_before_sia:])
         del signals[n_before_sia:]
 
+    # Tor relay history is context for the reader: a note only, never scored, never consulted.
+    tor = res["sources"].get("tor_history", {})
+    if tor.get("note"):
+        res.setdefault("notes", []).append(f"Tor relay history: {tor['note']} — not scored")
+
     if consulted == 0:
         return {"verdict": "UNKNOWN", "confidence": "none",
                 "reason": "no feed answered — this is an absence of collection, not a clean result",
@@ -458,6 +520,8 @@ def main():
     ap.add_argument("indicator")
     ap.add_argument("--mode", choices=["threat", "scam"], default="threat",
                     help="scam adds the fraud-oriented feeds; both share the same engine")
+    ap.add_argument("--date", help="YYYY-MM-DD for the Tor relay note on an IP (default: the newest "
+                                   "date ExoneraTor accepts)")
     ap.add_argument("--pretty", action="store_true")
     ap.add_argument("-o", "--out")
     a = ap.parse_args()
@@ -465,6 +529,17 @@ def main():
     ind = a.indicator.strip()
     kind = classify(ind)
     res = {"indicator": ind, "type": kind, "mode": a.mode, "sources": {}}
+    host = ind.split("://", 1)[-1].split("/")[0] if kind == "url" else ind
+    if host.startswith("["):
+        host = host[1:].split("]", 1)[0]
+    elif host.count(":") == 1:
+        host = host.split(":", 1)[0]
+    ip_lit = tor_history.normalize_ip(host)    # IPv4 or IPv6, bare or as a URL host
+    tor_job = None
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    if ip_lit and kind != "url":
+        # ExoneraTor takes 10-30 s: run it beside the other feeds, collect it before the verdict
+        tor_job = pool.submit(tor_history.check, ip_lit, a.date)
     res["sources"]["otx"] = otx(ind, kind)
     res["sources"]["abusech"] = keyed_feeds.abusech_lookup(ind, kind)
     res["sources"]["urlscan"] = urlscan(ind, kind)
@@ -474,6 +549,16 @@ def main():
     if a.mode == "scam":
         res["sources"]["ransomware_live"] = ransomware_live(ind, kind)
     res["sources"]["chongluadao"] = chongluadao(ind, kind)
+    if kind in ("ip", "domain", "url"):
+        res["sources"]["openphish"] = free_feeds.openphish_lookup(ind)
+    if ip_lit:
+        res["sources"]["feodo"] = free_feeds.feodo_lookup(ip_lit)
+    if tor_job is not None:
+        try:
+            res["sources"]["tor_history"] = tor_job.result()
+        except Exception as e:  # noqa: BLE001 — context only: a failure is reported, never scored
+            res["sources"]["tor_history"] = {"was_relay": "unknown", "note": f"lookup failed ({type(e).__name__})"}
+    pool.shutdown(wait=False)
     if kind in ("ip", "domain", "url"):
         host = ind if kind == "ip" else ind.split("://", 1)[-1].split("/")[0].split(":")[0]
         as_ip = kind == "ip" or bool(IPV4.match(host))          # a URL on a bare IPv4 host

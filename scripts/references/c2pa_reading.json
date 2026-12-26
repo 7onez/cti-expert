@@ -1,0 +1,16 @@
+{
+  "_comment": "How c2pa_check.py reads C2PA / Content Credentials (RULE 3). exiftool (12.x reads JUMBF in JPEG APP11, PNG caBX, QuickTime/MP4 uuid and RIFF/WebP C2PA chunks) extracts the raw manifest store locally; the module walks it. Nothing is uploaded. Values here are IPTC/C2PA vocabulary and timeouts, never case data.",
+  "ai_source_types": {
+    "_comment": "IPTC Digital Source Type codes (https://cv.iptc.org/newscodes/digitalsourcetype/) that assert generative-AI involvement. Matched on the last path segment of the URI in a C2PA action's digitalSourceType or in XMP Iptc4xmpExt:DigitalSourceType.",
+    "values": ["trainedAlgorithmicMedia", "compositeWithTrainedAlgorithmicMedia"]
+  },
+  "synthetic_source_types": {
+    "_comment": "Related codes reported as synthetic but not as generative AI: algorithmicMedia = made by an algorithm without training data; compositeSynthetic = a composite that includes synthetic elements.",
+    "values": ["algorithmicMedia", "compositeSynthetic"]
+  },
+  "tools": {
+    "_comment": "Seconds allowed per file for each local tool.",
+    "exiftool_timeout_seconds": 60,
+    "c2patool_timeout_seconds": 60
+  }
+}

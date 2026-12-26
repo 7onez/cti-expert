@@ -1,0 +1,16 @@
+{
+  "_comment": "How tor_history.py asks whether an IP was a Tor relay on a date (RULE 3). Two public Tor Project sources, both keyless. ExoneraTor answers the dated question from the full consensus archive; Onionoo only lists relays seen in roughly the last week, so its silence is never a historical 'no'. Endpoints and timings only, never case data.",
+  "exonerator": {
+    "_comment": "ExoneraTor HTML page (there is no JSON form). `lag_days`: the newest date it accepts is the day before yesterday (its own 'Date parameter too recent' message), so the default date is today minus this. `timeout_seconds`: measured 10-30 s per query in 2026-12. `max_relays`: distinct relays kept from the result table.",
+    "url": "https://metrics.torproject.org/exonerator.html",
+    "lag_days": 2,
+    "timeout_seconds": 45,
+    "max_relays": 20
+  },
+  "onionoo": {
+    "_comment": "Onionoo details search. The search matches the START of an address (1.2.3.4 also finds 1.2.3.40), so results are filtered to exact addresses. Only relays seen in about the last week are listed. A relay counts as 'on that date' only when the date is the UTC day of its last_seen: first_seen belongs to the relay key, not to the address, so an older date proves nothing.",
+    "url": "https://onionoo.torproject.org/details",
+    "fields": "nickname,fingerprint,or_addresses,exit_addresses,first_seen,last_seen,running,flags,exit_policy_summary",
+    "timeout_seconds": 25
+  }
+}

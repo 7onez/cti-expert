@@ -162,8 +162,10 @@
 | **渲染器全部最新** | Camofox 2.5.0、Pele 1.13.0、Archify 3.3.4、Diagram Design 已刷新 | **Camofox** 2.5.0（npm 包 `camofox-browser`，版本固定在 `intel_engine/WebPivot/references/camofox.json`；经带凭据的 http / https 代理出口，SOCKS 代理直接拒绝而不会改走直连）。**Pele** 1.13.0（sha512 固定；与外部相连的子图现在沿用父级方向，与 Mermaid 一致）。**Archify** 以 **Apache-2.0** 在 v3.3.4 重新内置（保留 NOTICE 与早期 MIT 授权；远程品牌图标抓取仍受限；关闭反馈页脚）。**Diagram Design** 已刷新：新强调色、4.5:1 文字对比度、按字符（含 CJK）计算文字宽度 |
 | **唯一的浏览器引擎 —— Camofox** | 技能驱动的所有浏览器现在统一为一个引擎，默认安装 | [Camofox](https://github.com/redf0x1/camofox-browser) —— 一个封装 [Camoufox](https://github.com/daijro/camoufox) 的本地 REST 服务；Camoufox 是在 C++ 引擎内部伪造指纹的 Firefox 分支，能通过 Cloudflare 托管质询 —— 承担每一次 `--render`、`--solve-cf` 升级（先用 Camofox 更长的质询等待，**FlareSolverr** 作为兜底）、截图取证、渲染器级确认、Engage 以及 masothue / OpenCorporates 会话。安装脚本默认从 npm 安装（用 `NO_CAMOFOX=1` 跳过；`--headless` 参数已移除）；回环服务按需自动启动（`CAMOFOX_URL`、用于自建带密钥服务的 `CAMOFOX_API_KEY`、`CAMOFOX_BIN`）。保留 Camoufox 自身的 Firefox 指纹 —— 不覆盖 User-Agent；浏览器步骤只接受 http 代理，遇到 SOCKS 代理直接拒绝而不会改走直连；render_confirm 的剪贴板钩子在页面就绪后才安装（Camofox 没有 document-start 钩子）。分析员 CLI：`camofox` —— 参见 [`techniques/camofox-browser.md`](techniques/camofox-browser.md) |
 | **`/filmot` —— 在 YouTube 内部搜索** | 找到字幕里*说出*某个选择器的视频，以及频道的改名历史 | [Filmot](https://filmot.com) API v1，一条命令加一个 MCP 工具（`filmot`），七种模式：`subtitles`（字幕——含自动字幕——说出某个账号名、钱包、域名（也包括念出来的形式，"example dot com"）、电话或邮箱的视频）、`titles`（标题／元数据搜索，**含不公开视频**）、`channel-lookup`、`channel`（频道资料以及以往的名称、账号名、简介和国家，附观察日期）、`channel-videos`、`videos`（元数据或原始字幕）和 `discover`。需要密钥（`FILMOT_API_KEY`，按月额度）：每次调用按公布价格记入额度账本，`--case` 用 `cases/<id>/filmot/` 中保存的副本回答重复查询、0 额度，`--free-only` 什么都不发送。`/cti` 循环会经每轮审批步骤，为 Telegram 账号名、钱包、案件自身的域名、电话、邮箱和用户名提供 `filmot.subtitles` / `filmot.titles`。命中只是一次**提及**——仅作为知识库事实，绝不成为边，也绝不点名运营者 |
-| **自动更新** | cti-expert 在后台让自己的工具与依赖保持最新 | 每个入口——Claude Code 的 SessionStart 钩子、`scripts/backend/intel.py` 调度器（Codex、omp 及其他代理）和 MCP 服务器——都会检查 [`scripts/autoupdate.py`](scripts/autoupdate.py)。到期时（上次成功运行 24 小时后，失败运行 6 小时后），它以本机已在使用的可选组（`--go`、`--telegram`、`--ghunt`）重新运行安装脚本，再在 `scripts/smoke-test.sh` 与 Bash 都存在时运行该冒烟测试，均以低 CPU／IO 优先级执行。同一时间只运行一次；3 小时上限会停止卡住的步骤及其启动的所有进程。日志位于 `intel_engine/MEMORY/autoupdate/`，状态位于 `intel_engine/MEMORY/autoupdate.json`；下一次会话的启动提示会报告结果并引用失败的行。锁定版本（Camofox、REA、Pele）只会更新**到锁定版本**，不会越过，技能自身的代码永远不会被 `git pull`。`python3 scripts/autoupdate.py status` / `now`；`CTI_AUTOUPDATE=0` 关闭（计划见 `scripts/references/autoupdate.json`） |
+| **自动更新** | cti-expert 在后台让自己的工具与依赖保持最新 | 每个入口——Claude Code 的 SessionStart 钩子、`scripts/backend/intel.py` 调度器（Codex、omp 及其他代理）和 MCP 服务器——都会检查 [`scripts/autoupdate.py`](scripts/autoupdate.py)。到期时（上次成功运行 24 小时后，失败运行 6 小时后），它以本机已在使用的可选组（`--go`、`--telegram`、`--ghunt`、`--camofox-mcp`）重新运行安装脚本，再在 `scripts/smoke-test.sh` 与 Bash 都存在时运行该冒烟测试，均以低 CPU／IO 优先级执行。同一时间只运行一次；3 小时上限会停止卡住的步骤及其启动的所有进程。日志位于 `intel_engine/MEMORY/autoupdate/`，状态位于 `intel_engine/MEMORY/autoupdate.json`；下一次会话的启动提示会报告结果并引用失败的行。锁定版本（Camofox、Pele）只会更新**到锁定版本**，不会越过；REA 需手动升级，技能自身的代码永远不会被 `git pull`。`python3 scripts/autoupdate.py status` / `now`；`CTI_AUTOUPDATE=0` 关闭（计划见 `scripts/references/autoupdate.json`） |
 | **通过 HTTPS 查询 Spamhaus 黑名单** | 这个 IP 或域名**此刻**是否被列入——`/threat-check` 与 `/scam-check` 的首要 Spamhaus 来源 | Spamhaus Web Query Service（`SPAMHAUS_QUERY_KEY`）：IP 查询 **ZEN**（SBL、CSS、XBL、DROP、PBL）与 **AUTHBL**，域名查询 **DBL**（主机名及其可注册域名）与 **ZRD**（过去 24 小时内首次出现）。滥用列入计为一个信号；被劫持的合法域名的 DBL 列入也计分，并注明所有者是受害者；PBL 与 ZRD 只作备注。Spamhaus Intelligence API 仍是列入历史和信誉标签的后备来源，两者合计绝不超过**一个** Spamhaus 信号——部分基于 abuse.ch 数据构建的列入不会与 abuse.ch 的命中重复计数。返回码定义在 `scripts/osint/references/spamhaus_wqs.json`；密钥被拒为 `unavailable`，绝不当作"未列入" |
+| **REA 7.2.0** | 二进制深度静态分析层的固定版本从 7.0.0 升至 7.2.0 | 手动安装 `rea-agents@7.2.0`，Node 版本范围不变。`/binary` 结果不变：ELF、PE、Mach-O、.NET、Flutter APK 与 `.asar` 样本的输出与 7.0.0 相同 |
+| **更安全的采集，新增免费来源** | 技能现在也保护*你自己*，并多查询四个来源 | **安全：** 诈骗页面无法再把抓取器重定向到你的内网；启用代理后，DNS 查询也走代理；`/egress-report` 显示案件暴露了你的哪些信息；`/opsec` 输出真正的[检查清单](handbook/opsec-checklist.md)。**无需密钥的来源：** `/tor-history`（该 IP 当天是否为 Tor 中继）、`/threat-check` 中的 Feodo Tracker 与需手动启用的 OpenPhish、`/breach-names`，以及读取图片 Content Credentials 的 `/c2pa`。**Engage** 可完成已确认的注册：简单 CAPTCHA、临时邮箱或公共手机号，失败时向你询问 |
 
 <details>
 <summary><b>v2.12 新功能</b></summary>
@@ -252,7 +254,7 @@
 | 类别 | 新增内容 | 详情 |
 |------|---------|------|
 | **引擎同步 —— 24 → 46 个 MCP 工具** | 这是一次三方合并，不是一次复制 —— 而这个区别就是全部故事 | vendor 进来的 `intel_engine/` 落后了约 30 个 commit。与其相信脑子里记着的一份本地补丁清单，不如把每个 vendor 文件都按**对照上游全部历史的 blob 同一性**做分类：114 个纯拷贝、**15 个刻意打过补丁的**、**6 个只属于 cti-expert 的**。一次直来直去的 `rsync` 会悄悄回退三处真实行为 —— `wp_common` 多出的那一层 `.env` 深度（cti-expert 比上游多嵌套一级，因此上游版本会把**每一个 API key 都解析成空**，而无密钥的一轮采集随后就会把*"没有兄弟域名"*当成关于对象的事实报出来）、`pivot_extract` 默认开启的反向 WHOIS，以及 `collect_core` 的单一来源化 —— 还会顺手删掉 `email_permute`，并把三个 RULE 4 的 shim 变回真实拷贝。CLI op 从 **48 → 69**，全部可解析 |
-| **Engage —— 认证面** | 先找到登录入口；然后，只在明确确认之后，**进到里面去** | 探测是被动且免费的：定位登录表单、密码字段和注册页，并按**字段**而不是按标签分类 —— 出现确认密码就意味着*注册*，邀请码是一个**枢轴，而不是 OTP**。再往前一步，`engage_account` 用**合成身份**注册账号，读取公开页面藏起来的会员区（后台面板、充值/提现流程、推广层级、客服账号）。它拒绝非合成身份、拒绝直连出网，并在 CAPTCHA 前停下。注册账号是向外的、可被归因的、无法撤销的 —— **其闸门与向沙箱提交样本完全同级** |
+| **Engage —— 认证面** | 先找到登录入口；然后，只在明确确认之后，**进到里面去** | 探测是被动且免费的：定位登录表单、密码字段和注册页，并按**字段**而不是按标签分类 —— 出现确认密码就意味着*注册*，邀请码是一个**枢轴，而不是 OTP**。再往前一步，`engage_account` 用**合成身份**注册账号，读取公开页面藏起来的会员区（后台面板、充值/提现流程、推广层级、客服账号）。它拒绝非合成身份、拒绝直连出网。经你确认后，它会自动通过简单的 CAPTCHA，需要验证码时使用临时邮箱或公共手机号，失败时再向你询问。注册账号是向外的、可被归因的、无法撤销的 —— **其闸门与向沙箱提交样本完全同级** |
 | **案件循环** | 判断的单位是**聚类**而不是案件 —— 而且跑到收敛为止，不是跑到某个随意的深度 | `/clusters` 在做出任何判断*之前*先把一个案件切分成同一运营者的连通分量，并显示每个绑定指标**在全库范围内的普遍度** —— 于是一个在这里连起 3 个域名、却在全库出现在 400 个域名上的指标，一眼就是噪声而不是归属线索。`/frontier` 报告尚未解决的缺口：已经发现的免费下一批种子，加上**被暂缓、等待批准的计费线索**。`/loop` 反复执行采集 → 评估直到案件收敛；`/reopen` 在出现新种子时重开一个已收敛的案件；`/scope` 在开工时就推导出接案信息 —— 禁触类别、受害方归属、出网闸门 —— 而不是跑到一半再去假设 |
 | **六个全新采集层** | 每一个都堵上了旧答案出错的一种具体方式 | **`/liveness`** —— 返回 200 的停放页/默认页/停用页/软 404 **不算**活着，而 404/403/机器人墙**不算**死了；只有 NXDOMAIN 才报死亡，而每一个仍被对方控制的名字都会被标上 `reuse_watch`。**`/pssl`** —— 被动 SSL 走的是历史上的**证书 → IP** 方向，用来还原躲在 CDN 后面的源站，并带一道基础率护栏，把共享的 CDN 证书（实测覆盖 915 个地址）挡在聚类之外。**`/paths`** —— 把 URL *路径*当作指标（`path_kit:`），针对那种轮换主机、靠目录来决定给受害者看哪套模板的运营者；通用路径不会产出任何东西。**`/serp`** —— 广告透明度中心指出**谁付了钱**（一个经过验证、真实扣费的广告主），并配有带证伪对照的 cloaking 探测。**`/docmeta`** —— PDF 的 `/Info` 与 XMP、含 GPS 的 EXIF、PNG 数据块。**`/victims`** —— 从受害者集合反推**入侵向量** |
 | **RULE 1 现在在写入那一刻生效** | 防泄露关卡此前执行在一个代理 harness 很少走到的时刻 | `leakcheck.sh` 只作为 *git* 的 pre-commit hook 运行。Claude Code 持续写文件、却很少提交，因此一条泄露出去的指标可能整场会话都躺在工作区里 —— 而 `git commit --no-verify` 干脆直接跳过这道关卡。[`hooks/leakguard.py`](hooks/leakguard.py) 把检查挪到了 **`Write`/`Edit` 上的 PreToolUse**，那里根本不存在这个开关。它**没有重新实现那些匹配规则** —— 而是调用 `leakcheck.sh`，因为第二份拷贝一定会漂移，而漂移过的护栏只会报"干净"。作用范围是刻意收窄的：只在 cti-expert 的检出目录内、且 git 不忽略的路径上才拒绝，所以把案件数据写进 `intel_engine/cases/` —— 那本来就是正确做法 —— 永远不会被拦 |
@@ -681,7 +683,7 @@ python3 scripts/register_agents.py --uninstall       # 移除本脚本写入的�
 |-------------|---------|---------|
 | [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code/overview) | 最新版 | **推荐**的终端运行时 |
 | [Claude Code 桌面版](https://claude.ai/download) | 最新版 | 图形界面运行时（macOS/Windows） |
-| Node.js | ^22.23.4、^24.22.1 或 26.12.1+ | Claude Code CLI（22+）、REA 7.0.0、Camofox（22+）、Pele、Archify —— 缺失或过旧时安装脚本从 nodejs.org 安装最新 LTS（校验 checksum） |
+| Node.js | ^22.23.4、^24.22.1 或 26.12.1+ | Claude Code CLI（22+）、REA 7.2.0、Camofox（22+）、Pele、Archify —— 缺失或过旧时安装脚本从 nodejs.org 安装最新 LTS（校验 checksum） |
 | [uv](https://docs.astral.sh/uv/) | 最新版 | **推荐** —— 由安装脚本自动引导；管理 Python、venv、包与 CLI 工具 |
 | Python | skill venv 需 3.12+ | 最新 numpy / networkx 需要 3.12+；系统 Python 较旧时（如 Ubuntu 22.04 的 3.10）安装脚本用 uv 装 CPython 3.14。已有的旧 venv 绝不删除：在旁边构建并验证新 venv，迁移其他 skill 安装的包，原 venv 保留为带时间戳的备份并打印恢复命令（`--keep-venv` / `CTI_KEEP_VENV=1` 可跳过）。仅用标准库的引擎层仍可在 3.10+ 运行 |
 | Go | 1.21+（仅 `--go` / `--all`） | 缺失时从 go.dev 安装（校验 checksum）；`GOTOOLCHAIN=auto` 拉取工具所需的新版工具链 |
@@ -746,7 +748,7 @@ Windows、`--all` 及其他代理（Codex · ChatGPT · Cursor · Gemini · omp 
 /cti-expert      # 先加载技能 —— 下面四条是约定命令
 /onboard         # 交互式首次运行引导
 /capabilities    # 当前缺失哪些证据类别 + 可替代的免费路径；REA 过期或缺失时给出 npm 与 REA_BIN 修复命令
-/backend         # 确认 Tier-1 类型化 MCP（109 个工具）在跑，而非 Tier-3 无状态
+/backend         # 确认 Tier-1 类型化 MCP（114 个工具）在跑，而非 Tier-3 无状态
 /apikeys status  # 无密钥也能跑；添加免费/付费密钥以解锁反向枢轴
 ```
 
@@ -816,13 +818,13 @@ Windows、`--all` 及其他代理（Codex · ChatGPT · Cursor · Gemini · omp 
 
 ### 7 &mdash; 完整流水线与完整 harness（最深模式）
 
-`/cti` 是日常入口。若要一个**带版本、持久化、跑到收敛并跨既往案件关联**的案件，请使用深度层。先运行 `/backend` —— 它报告层级（Tier-1 类型化 MCP `intel-harness` = 109 个工具 → Tier-2 CLI → Tier-3 无状态）；随附安装器已经预置好（`SELF`，仓库内，无需外部设置）。
+`/cti` 是日常入口。若要一个**带版本、持久化、跑到收敛并跨既往案件关联**的案件，请使用深度层。先运行 `/backend` —— 它报告层级（Tier-1 类型化 MCP `intel-harness` = 114 个工具 → Tier-2 CLI → Tier-3 无状态）；随附安装器已经预置好（`SELF`，仓库内，无需外部设置）。
 
 > **`/case` 本身就会持久化一个带版本的案件 —— 持久化这一步没有任何额外出网。** 当 `/backend` 在线（Tier 1/2）时，一次 `/case` 运行会**复用它刚刚采集到的枢轴**（**不会**重新抓取）：把它们写入 `$SKILL_DIR/intel_engine/cases/<CASE-ID>/raw/`，并以复用模式运行确定性流水线 —— `intel.py pipeline open <CASE-ID> <seeds> --no-collect` —— 跳过实时抓取，在这份原始数据上跑完整条链（入库 → recall → 风险 → 聚类 → `case_graph.json` → ICD-203 `assessment.md`）。完整的带版本案件落在 `$SKILL_DIR/intel_engine/cases/<CASE-ID>/`（**不是你的当前目录**），并与每一个既往案件做关联。**如果案件尚未收敛**（`intel.py convergence <ID>` 报告的状态 ≠ `converged`，或 `/frontier` 仍列出未结线索）**且**姿态为主动，`/case` 随后会**自动升级到 `/harness` 深化循环** —— 免密钥优先（使用 CLI 自身的模型），对敌对基础设施的出网**硬性设闸**（harness 的 `audit.py` 在 `hostile=True` 时拒绝出站采集），用 `--no-harness` 关闭。不带 `--no-collect` 的普通 `/pipeline open` 与 `/cti-case` 仍会**采集** —— 它们直接重新抓取每个种子 —— 因此只应在设置好出网姿态（`/scope`、`/cti-proxy`，或对敌对基础设施用 `--passive`）之后，为一个此前从未采集过的**全新**案件手动运行。Tier 3 / 没有主机种子 → `/case` 静默跳过这次交接。
 
 ```bash
 /cti-expert                           # 先加载技能（下面是约定命令）
-/backend                              # 确认深度层在线（Tier-1 = 109 个 MCP 工具）
+/backend                              # 确认深度层在线（Tier-1 = 114 个 MCP 工具）
 
 # A — 完整确定性流水线（无需 LLM 密钥，可复现，持久化到 cases/<ID>/）
 printf "example.com\nsibling.com\n" > seeds.txt
@@ -935,7 +937,7 @@ printf "example.com\nsibling.com\n" > seeds.txt
 - Actor Threat Score 与 Severity Tier Matrix（P1–P4）
 - 新兴威胁响应流程
 - 运营者作息节奏（仅作线索）与 67 条链接式狩猎查询
-- REA 7.0.0——REA 返回完整结果（`--detail complete`），不在 REA 缓存中留下任何内容
+- REA 7.2.0——REA 返回完整结果（`--detail complete`），不在 REA 缓存中留下任何内容
 - Yamato 狩猎移交——389 个 ATT&CK 技术 &rarr; Hayabusa/Suzaku 规则 + Senrigan 狩猎（只链接）
 
 </td>
@@ -1024,7 +1026,7 @@ printf "example.com\nsibling.com\n" > seeds.txt
 
 ### 工作流程图
 
-**端到端工具与技能流** —— 一次 `/cti` 调用即跨越两层依次完成回忆（recall）、接案、可选的 Quarry 复用、采集、跨类型富化循环（默认自动批准计费枢轴；`--review` 改为逐轮批准）、研判与交付：第 1 层的 9 条已注册命令与 60 项技术，以及运行在内置 `intel_engine` 之上的 109 个 harness `@tool`（后端可为 claude、codex、omp 或任何兼容 OpenAI 的后端）：
+**端到端工具与技能流** —— 一次 `/cti` 调用即跨越两层依次完成回忆（recall）、接案、可选的 Quarry 复用、采集、跨类型富化循环（默认自动批准计费枢轴；`--review` 改为逐轮批准）、研判与交付：第 1 层的 9 条已注册命令与 60 项技术，以及运行在内置 `intel_engine` 之上的 114 个 harness `@tool`（后端可为 claude、codex、omp 或任何兼容 OpenAI 的后端）：
 
 <div align="center">
 <img src="assets/workflow-skills.svg" alt="cti-expert 端到端工具与技能流 —— 跨双层时序图" width="900">
@@ -1425,7 +1427,7 @@ cti-expert/
 │
 │  ── LAYER 2 · 深度流水线 —— 内置、自包含 ─────────────────────────
 └── intel_engine/               Collect → Correlate → Assess 流水线 + 知识库
-    ├── harness/                流水线大脑 —— orchestrator.py · mcp_server.py · tools.py（109 个 @tool）
+    ├── harness/                流水线大脑 —— orchestrator.py · mcp_server.py · tools.py（114 个 @tool）
     ├── tools/                  intel.py（确定性流水线）· house_report*.py · case_state · kb/（KB + 关联）
     ├── WebPivot/               规范采集器 —— pivot_extract · wp_* 厂商客户端 · enrich_live
     ├── IntelGraph/             出版级案件图渲染（PNG/SVG）
@@ -1596,7 +1598,7 @@ CTI Expert 站在开源社区与免费公益数据提供方的肩膀上。在此
 | **支付通道与哈希** | [ISO 13616 / ISO 7064](https://www.iso.org) (IBAN + mod-97 standards) · [NAPAS / VietQR](https://vietqr.vn) · [name-that-hash](https://github.com/HashPals/Name-That-Hash) |
 | **企业与应用注册信息** | [masothue.com](https://masothue.com) · [hsctvn.com](https://hsctvn.com) · [doanhnghiep.biz](https://doanhnghiep.biz) · [thuvienphapluat.vn](https://thuvienphapluat.vn) · [infocom.vn](https://infocom.vn) · [tratencongty.com](https://www.tratencongty.com)（越南税号／企业注册库）· [GLEIF](https://www.gleif.org) · [UK Companies House](https://find-and-update.company-information.service.gov.uk) · [OpenCorporates](https://opencorporates.com) · [recherche-entreprises (France)](https://recherche-entreprises.api.gouv.fr) · [Brønnøysund Register Centre (Norway)](https://data.brreg.no) · [PRH (Finland)](https://avoindata.prh.fi) · [SEC EDGAR](https://www.sec.gov/edgar) · [Google Play](https://play.google.com)（应用开发者法定名称） |
 | **技艺与方法论** | [Rexxfield](https://rexxfield.com) · [ParanoidLab](https://paranoidlab.com) · [Social Links](https://sociallinks.io) · [SOsintOps — Speculator Project](https://github.com/SOsintOps/Speculator-Project) · [Wukong](https://github.com/SOsintOps/Wukong) (China-layer tool survey & access-reality matrix) · [Exploratores](https://github.com/SOsintOps/Exploratores) (reversible-redaction and IBAN-analysis *techniques* — independently reimplemented from its published documentation; that project is AGPL-3.0 and **no code was copied**) · [APWG eCrime 研究](https://ecrimeresearch.org)（八项技术背后的 2026 年论文）· [ISECOM](https://www.isecom.org)（Pete Herzog 的对手建模框架，AAM 叠加层即以此为基础） |
-| **二进制分析** | [REA — morluto](https://github.com/morluto/rea)（npm `rea-agents`，MIT；固定 7.0.0，仅静态命令——`/binary` 背后的深度静态分析层） · [Koodous](https://koodous.com)（APK 信誉查询） |
+| **二进制分析** | [REA — morluto](https://github.com/morluto/rea)（npm `rea-agents`，MIT；固定 7.2.0，仅静态命令——`/binary` 背后的深度静态分析层） · [Koodous](https://koodous.com)（APK 信誉查询） |
 | **检测内容与狩猎（只链接、绝不复制）** | [Yamato Security](https://github.com/Yamato-Security)：[Hayabusa](https://github.com/Yamato-Security/hayabusa) · [Takajō](https://github.com/Yamato-Security/takajo) · [Suzaku](https://github.com/Yamato-Security/suzaku) · [Senrigan](https://github.com/Yamato-Security/senrigan)（AGPL-3.0——仅署名与链接，从不打包或运行） · [hayabusa-rules](https://github.com/Yamato-Security/hayabusa-rules) · [suzaku-rules](https://github.com/Yamato-Security/suzaku-rules)（Detection Rule License 1.1——每条规则的作者保留在 `hunt_rules_yamato.json` 中，任何报告的命中都必须保留） · [EventLog-Baseline-Guide](https://github.com/Yamato-Security/EventLog-Baseline-Guide)（MIT——改编为 `telemetry_baselines.json`） · [SigmaHQ](https://github.com/SigmaHQ/sigma)（Sigma 规则格式及 hayabusa-rules 中的上游规则） · [Packt — *Advanced Cyber Threat Intelligence and Hunting* companion repo](https://github.com/PacktPublishing/Advanced-Cyber-Threat-Intelligence-and-Hunting)（MIT，© 2026 Packt——改编了行为体评分、严重度分级、新兴威胁响应与行为体画像方法；链接 67 条狩猎查询） · [MITRE Cyber Analytics Repository](https://car.mitre.org) · [PEAK threat hunting — Splunk SURGe](https://www.splunk.com/en_us/blog/security/peak-threat-hunting-framework.html) |
 | **研究与分析技艺** | Richards J. Heuer Jr.，[*Psychology of Intelligence Analysis*](https://www.cia.gov/resources/csi/books-monographs/psychology-of-intelligence-analysis-2/)（CIA CSI——ACH 与偏差检查） · Caltagirone, Pendergast & Betz，[*The Diamond Model of Intrusion Analysis*](https://www.activeresponse.org/wp-content/uploads/2013/07/diamond.pdf) · Strom et al.，[*MITRE ATT&CK: Design and Philosophy*](https://attack.mitre.org/docs/ATTACK_Design_and_Philosophy_March_2020.pdf) · Daszczyszak et al.，[*TTP-Based Hunting*](https://www.mitre.org/news-insights/publication/ttp-based-hunting)（MITRE） · David J. Bianco，[*The Pyramid of Pain*](https://detect-respond.blogspot.com/2013/03/the-pyramid-of-pain.html) · OHCHR & UC Berkeley Human Rights Center，[*Berkeley Protocol on Digital Open Source Investigations*](https://www.ohchr.org/sites/default/files/2024-01/OHCHR_BerkeleyProtocol.pdf) · 论文：[EXPOSURE](https://www.ndss-symposium.org/ndss2011/exposure-finding-malicious-domains-using-passive-dns-analysis/)（Bilge et al.） · [Notos](https://www.usenix.org/conference/usenixsecurity10/building-dynamic-reputation-system-dns) 与 [Understanding the Mirai Botnet](https://www.usenix.org/conference/usenixsecurity17/technical-sessions/presentation/antonakakis)（Antonakakis et al.） · [FANCI](https://www.usenix.org/conference/usenixsecurity18/presentation/schuppen)（Schüppen et al.） · [匿名市场测量](https://www.usenix.org/conference/usenixsecurity15/technical-sessions/presentation/soska)（Soska & Christin） · [暗网／深网挖掘](https://arxiv.org/abs/1607.08583)（Nunes et al.） · [地下市场评价体系](https://www.ndss-symposium.org/ndss-paper/understanding-and-analyzing-appraisal-systems-in-the-underground-marketplaces/)（Li & Liao） · [欺诈账号交易](https://www.usenix.org/conference/usenixsecurity13/technical-sessions/paper/thomas)（Thomas et al.） · [互联网规模的作者识别](https://intelli-sec.cs.berkeley.edu/papers/sp12.pdf)（Narayanan et al.） · [社交网络去匿名化](https://www.cs.utexas.edu/~shmat/shmat_oak09.pdf)（Narayanan & Shmatikov） · *How Unique and Traceable Are Usernames?*（Perito et al., PETS 2011） · [*A Fistful of Bitcoins*](https://cseweb.ucsd.edu/~smeiklejohn/files/imc13.pdf)（Meiklejohn et al.） · [勒索软件追踪](https://research.google/pubs/tracking-ransomware-end-to-end/)（Huang et al.） · [Zcash 的匿名性](https://www.usenix.org/conference/usenixsecurity18/presentation/kappos)（Kappos et al.） · [*Dos and Don'ts of ML in Computer Security*](https://www.usenix.org/conference/usenixsecurity22/presentation/arp)（Arp et al.） · [CTIBench](https://proceedings.neurips.cc/paper_files/paper/2024/file/5acd3c628aa1819fbf07c39ef73e7285-Paper-Datasets_and_Benchmarks_Track.pdf)（Alam et al.） · [CTI2TTP](https://arxiv.org/abs/2605.25836v2)（Cheng et al.，预印本）——完整引用及各自的影响见 [`docs/research-sources.md`](docs/research-sources.md) · 使用 [book-to-skill — virgiliojr94](https://github.com/virgiliojr94/book-to-skill)（MIT）提取 |
 | **交通追踪** | [ADS-B Exchange](https://www.adsbexchange.com) · [Flightradar24](https://www.flightradar24.com) · [MarineTraffic](https://www.marinetraffic.com) · [VesselFinder](https://www.vesselfinder.com) |

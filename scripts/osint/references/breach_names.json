@@ -1,0 +1,10 @@
+{
+  "_comment": "How breach_names.py asks XposedOrNot whether an e-mail address appears in a known breach (RULE 3). Keyless public API, https://xposedornot.com/api_doc (read 2026-12-26): GET /v1/check-email/{email}?details=true returns breach names with breach_date and exposed_data; HTTP 404 {\"Error\":\"Not found\"} means the address is in none of its breaches; 429 means an hourly or daily cap was hit. Published free-tier caps for this endpoint: 2 per second, 25 per hour, 100 per day per IP. No local usage cap is applied here (project decision); a 429 is reported as the vendor's limit.",
+  "xposedornot": {
+    "_comment": "`retry_after_max_seconds`: a 429 whose Retry-After is at most this long is waited out and asked once more; a longer one is reported as unavailable with the wait the vendor asked for. `max_breaches`: names kept in the output.",
+    "url": "https://api.xposedornot.com/v1/check-email/",
+    "timeout_seconds": 25,
+    "retry_after_max_seconds": 60,
+    "max_breaches": 500
+  }
+}
