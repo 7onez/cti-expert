@@ -32,6 +32,7 @@ import concurrent.futures
 
 from wp_common import *  # noqa  — strip_www, uniq, _registrable, _MULTI_TLDS, DEFAULT_UA, _secret
 from wp_refs import ref_path, load_ref  # noqa — reference DATA lives in references/*.json
+import wp_dns  # noqa: E402 — with a proxy, names go over DoH through it, never the local resolver
 try:
     import api_usage                      # licensed-API credit ledger
 except Exception:  # noqa: BLE001
@@ -175,7 +176,11 @@ def _resolve(host: str, timeout: float = 4.0):
     Socket-only ON PURPOSE — this is the bulk existence check over HUNDREDS of candidates, so it
     must stay cheap. wp_recon.resolve_live_dns is the richer single-host anchor (nslookup + ping
     fallbacks) but spawns 1-2 subprocesses PER host, which is pathological at this fan-out.
+    Under a proxy: DoH through it, and None (not []) when no resolver answered.
     """
+    if not wp_dns.local_ok(host):
+        a = wp_dns.query(host, "A", timeout=timeout)
+        return a.values if a.known else None
     old = socket.getdefaulttimeout()
     socket.setdefaulttimeout(timeout)
     try:
@@ -187,8 +192,9 @@ def _resolve(host: str, timeout: float = 4.0):
         socket.setdefaulttimeout(old)
 
 
-def check_existence(domains, workers: int = 24, timeout: float = 4.0):
-    """Concurrently resolve `domains`; return {domain: [ips]} for those that resolve live."""
+def check_existence(domains, workers: int = 24, timeout: float = 4.0, unknown_out: list = None):
+    """Concurrently resolve `domains`; return {domain: [ips]} for those that resolve live.
+    A domain no resolver answered for (DoH through a proxy failed) goes into `unknown_out`."""
     resolved: dict[str, list] = {}
     if not domains:
         return resolved
@@ -199,6 +205,8 @@ def check_existence(domains, workers: int = 24, timeout: float = 4.0):
             ips = fu.result()
             if ips:
                 resolved[d] = ips
+            elif ips is None and unknown_out is not None:
+                unknown_out.append(d)
     return resolved
 
 
@@ -372,10 +380,12 @@ def build_impersonation_result(domain: str, *, max_variants: int = 600, fofa: bo
     seed = gen["seed"]
     # existence check: generated variants ∪ keyword hits (minus the seed itself)
     to_check = uniq([d for d in variant_domains + list(keyword_domains) if d != seed])
-    resolved = check_existence(to_check)
+    dns_unknown = []
+    resolved = check_existence(to_check, unknown_out=dns_unknown)
+    unknown_set = set(dns_unknown)
 
     # a "keyword hit" from CT/FOFA/urlscan is EVIDENCE of existence even if it isn't resolving now
-    existing, candidates = [], []
+    existing, candidates, unchecked = [], [], []
     for d in to_check:
         ev = {}
         if d in resolved:
@@ -383,7 +393,12 @@ def build_impersonation_result(domain: str, *, max_variants: int = 600, fofa: bo
         if d in keyword_domains:
             ev["observed_in"] = keyword_domains[d]
         entry = {"domain": d, "technique": tech_of.get(d, "keyword-hunt"), "evidence": ev}
-        (existing if ev else candidates).append(entry)
+        if ev:
+            existing.append(entry)
+        elif d in unknown_set:
+            unchecked.append(d)          # DNS unknown through the proxy: never "unregistered"
+        else:
+            candidates.append(entry)
 
     artifacts = {"impersonation": {
         "seed": seed, "brand_label": label, "tld": gen["tld"],
@@ -392,6 +407,9 @@ def build_impersonation_result(domain: str, *, max_variants: int = 600, fofa: bo
                          for k, h in hunts.items()},   # per-source status/counts (not the full lists)
         "existing_count": len(existing), "candidate_count": len(candidates),
     }}
+    if unchecked:
+        artifacts["impersonation"]["dns_unknown"] = sorted(unchecked)
+        artifacts["impersonation"]["dns_unknown_count"] = len(unchecked)
     meta = {"host": seed, "final_url": seed, "kind": "impersonation",
             "source": "ImpersonationHunt",
             "collected_at": datetime.datetime.now(datetime.timezone.utc)

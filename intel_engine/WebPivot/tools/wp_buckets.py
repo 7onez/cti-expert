@@ -54,6 +54,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wp_common import _secret, DEFAULT_UA, _registrable  # noqa: E402 — shared skill-root .env loader + UA
 import wp_http  # noqa: E402 — the one transport
+import wp_egress  # noqa: E402 — the egress ledger follows case_scope()
 from wp_refs import ref_path, load_ref                   # noqa: E402 — reference DATA (RULE 3)
 
 try:
@@ -163,11 +164,12 @@ _CASE_SCOPE = contextvars.ContextVar("ghw_case_dir", default=None)
 
 @contextlib.contextmanager
 def case_scope(case_dir):
-    """Memoise every lookup inside the block under `case_dir`'s grayhatwarfare/ memo (restored on
-    exit). `case_dir=None` keeps the caller's scope."""
+    """Memoise every lookup inside the block under `case_dir`'s grayhatwarfare/ memo, and log its
+    egress there (restored on exit). `case_dir=None` keeps the caller's scope."""
     token = _CASE_SCOPE.set(case_dir) if case_dir else None
     try:
-        yield
+        with wp_egress.case_scope(case_dir):
+            yield
     finally:
         if token is not None:
             _CASE_SCOPE.reset(token)

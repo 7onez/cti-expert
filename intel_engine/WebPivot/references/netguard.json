@@ -1,0 +1,31 @@
+{
+  "_comment": "wp_netguard.py — the redirect / link guard every fetcher of target-controlled pages applies. A metadata or link-local address is never contacted (CTI_ALLOW_INTERNAL=1 lifts that for a deliberate test); a public page may not lead to a non-public address; an analyst-supplied private target and private-to-private hops still work. Overrides the inline _FALLBACK in wp_netguard.py; a missing or bad file degrades to that fallback with a warning.",
+  "metadata_hosts": {
+    "_comment": "Hostnames of cloud instance-metadata services. Matched exactly (lower case, no trailing dot) and refused like a metadata address, without resolving them.",
+    "values": [
+      "metadata.google.internal",
+      "metadata.goog",
+      "metadata",
+      "instance-data",
+      "instance-data.ec2.internal",
+      "metadata.tencentyun.com"
+    ]
+  },
+  "metadata_networks": {
+    "_comment": "Networks treated as metadata / link-local. 169.254.0.0/16 covers the AWS, Azure, GCP, Oracle, OpenStack and DigitalOcean metadata address 169.254.169.254; fd00:ec2::254 is AWS over IPv6; 100.100.100.200 is Alibaba Cloud. IPv4-mapped, 6to4, IPv4-compatible and NAT64 IPv6 forms are unwrapped to their IPv4 address before matching.",
+    "values": ["169.254.0.0/16", "fe80::/10", "fd00:ec2::254/128", "100.100.100.200/32"]
+  },
+  "nat64_networks": {
+    "_comment": "NAT64 prefixes whose low 32 bits route to an IPv4 address (RFC 6052 well-known prefix and the RFC 8215 local-use prefix).",
+    "values": ["64:ff9b::/96", "64:ff9b:1::/48"]
+  },
+  "local_suffixes": {
+    "_comment": "Name suffixes that never leave the local network and so would be fetched DIRECT even with a proxy configured. Judged without resolving. Single-label names are always local.",
+    "values": ["localhost", "local", "internal", "home.arpa", "localdomain"]
+  },
+  "limits": {
+    "_comment": "resolve_timeout_seconds bounds the local lookup the guard makes to classify a name when NO proxy is active (with a proxy it never resolves). max_redirects bounds a redirect chain on both the requests and the urllib path.",
+    "resolve_timeout_seconds": 3,
+    "max_redirects": 30
+  }
+}

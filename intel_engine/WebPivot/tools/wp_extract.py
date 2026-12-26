@@ -647,7 +647,8 @@ def extract_qr(html: str, base_url: str = "", ua: str = DEFAULT_UA,
                 if full.startswith("data:"):
                     raw = base64.b64decode(full.split(",", 1)[1] + "===")
                 else:
-                    _, status, _, raw = fetch(full, ua=ua, proxy=proxy, timeout=15)
+                    _, status, _, raw = fetch(full, ua=ua, proxy=proxy, timeout=15,
+                                              link_from=base_url)
                     if status >= 400:
                         raw = b""
                 for p in _decode_qr_bytes(raw):
@@ -1116,7 +1117,7 @@ def get_favicon(base_url: str, html: str, ua: str, proxy: str = None):
     if not fav_url.startswith("http"):
         return None
     try:
-        _, status, _, raw = fetch(fav_url, ua=ua, proxy=proxy)
+        _, status, _, raw = fetch(fav_url, ua=ua, proxy=proxy, link_from=base_url)
         if status != 200 or not raw:
             return None
         return {

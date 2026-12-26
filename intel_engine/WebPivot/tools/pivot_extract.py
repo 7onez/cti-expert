@@ -553,6 +553,9 @@ def main():
     proxy_pool = parse_proxies(args.proxy_range)
     if args.proxy:
         proxy_pool = [args.proxy] + proxy_pool
+    if proxy_pool:
+        import wp_dns
+        wp_dns.use_proxy(proxy_pool[0])   # names under investigation follow --proxy too
     _ua_cycle = itertools.cycle(UA_POOL)
     _px_cycle = itertools.cycle(proxy_pool) if proxy_pool else None
 

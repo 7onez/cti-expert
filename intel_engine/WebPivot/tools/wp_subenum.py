@@ -43,6 +43,7 @@ SKILL = os.path.abspath(os.path.join(ROOT, ".."))                 # skill root (
 # env CTI_CALL_TIMEOUT → .env → references/timeouts.json → 18000s / 5 h).
 sys.path.insert(0, HERE)
 from wp_timeouts import CALL_TIMEOUT, floor as _floor  # noqa: E402
+import wp_dns  # noqa: E402 — with a proxy, names go over DoH through it, never the local resolver
 
 _TOOL_DIRS = [os.path.expanduser("~/go/bin"), os.path.expanduser("~/.local/bin"), "/usr/local/bin"]
 _TOOL_DIRS += glob.glob(os.path.expanduser("~/osmedeus-base/external-binaries"))
@@ -350,6 +351,11 @@ def _ghw_case_scope(case_dir):
 
 
 def _resolve(name, timeout=4.0):
+    """[ips], [] when the name does not resolve; under a proxy DoH through it, and None when no
+    resolver answered (unknown — never 'dead')."""
+    if not wp_dns.local_ok(name):
+        a = wp_dns.query(name, "A", timeout=timeout)
+        return sorted(a.values) if a.known else None
     try:
         socket.setdefaulttimeout(timeout)
         infos = socket.getaddrinfo(name, None)
@@ -409,6 +415,8 @@ def run(apex, case_dir=None, timeout=None, no_resolve=False, free_only=False, sy
             res["subdomains"].append(row)
             if no_resolve or row["ips"]:
                 res["live"].append(n)
+            elif row["ips"] is None:
+                res.setdefault("unknown", []).append(n)   # DoH through the proxy got no answer
             else:
                 res["dead"].append(n)
     if case_dir:
@@ -424,7 +432,9 @@ def run(apex, case_dir=None, timeout=None, no_resolve=False, free_only=False, sy
 def summarize(res):
     L = [f"subenum {res['apex']}: {len(res.get('subdomains') or [])} name(s) from "
          f"{', '.join(res.get('tools') or []) or 'no tool'} — {len(res.get('live') or [])} resolving, "
-         f"{len(res.get('dead') or [])} dead"]
+         f"{len(res.get('dead') or [])} dead"
+         + (f", {len(res['unknown'])} unknown (DNS through the proxy got no answer)"
+            if res.get("unknown") else "")]
     ps = res.get("provider_sync") or {}
     if ps.get("filled"):
         L.append(f"  subfinder providers keyed from .env this run: {', '.join(ps['filled'])}")

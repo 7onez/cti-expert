@@ -212,7 +212,7 @@ def fetch_bundles(script_srcs, base_url: str, self_host: str, ua: str = DEFAULT_
             skipped.append({"url": url, "reason": f"byte budget exhausted ({byte_budget})"})
             continue
         try:
-            _, status, _, body = fetch(url, timeout=timeout, ua=ua, proxy=proxy)
+            _, status, _, body = fetch(url, timeout=timeout, ua=ua, proxy=proxy, link_from=base_url)
         except Exception as e:
             skipped.append({"url": url, "reason": f"fetch failed: {e}"})
             continue
@@ -332,7 +332,7 @@ def fetch_source_maps(files, texts_by_url, ua: str = DEFAULT_UA, proxy: str = No
                 maps.append(dict(parsed, url=f["url"] + " (inline data: map)", for_bundle=f["url"]))
             continue
         try:
-            _, status, _, body = fetch(murl, timeout=timeout, ua=ua, proxy=proxy)
+            _, status, _, body = fetch(murl, timeout=timeout, ua=ua, proxy=proxy, link_from=f["url"])
         except Exception:
             continue
         if status >= 400 or not body:

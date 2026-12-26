@@ -571,8 +571,17 @@ def _add_cand(cands, host, source, seed_apexes, origin=None):
 
 def _resolves(host, timeout=4.0):
     """Live A/AAAA/CNAME answer for `host` — a CT/archive name that no longer resolves is a fact,
-    not a collection target."""
+    not a collection target. Under a proxy the lookup goes through it (wp_dns); None = nobody
+    answered, which is not "does not resolve"."""
     import socket
+    import wp_dns
+    if not wp_dns.local_ok(host):
+        answers = []
+        for rrtype in ("A", "AAAA"):
+            answers.append(wp_dns.query(host, rrtype))
+            if answers[-1].values:
+                return True
+        return False if all(a.known for a in answers) else None
     try:
         socket.setdefaulttimeout(timeout)
         return bool(socket.getaddrinfo(host, None))
@@ -603,7 +612,7 @@ def _subdomain_frontier(collected, consumed):
                 continue
             live = _resolves(sub) if SUB_REQUIRE_DNS else None
             detail[sub] = {"apex": apex, "sources": sorted(meta["sources"]), "dns": live}
-            if SUB_REQUIRE_DNS and not live:
+            if live is False:                       # None = not checked / no resolver answered
                 continue
             picked.append(sub)
             if len(picked) >= SUB_MAX_PER_APEX:

@@ -56,6 +56,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kb_refs import load_ref, ref_path  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "WebPivot", "tools"))
+import wp_dns  # noqa: E402 — DNS follows the proxy, so a victim's name never leaks locally
 
 # --- reference data (RULE 3): minimal embedded fallback, real values live in the JSON ----------
 _VP_FALLBACK = {
@@ -87,7 +90,10 @@ _IPV4 = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 
 # --------------------------------------------------------------------------- passive DNS helpers
 def _dig(name: str, rtype: str) -> list[str]:
-    """One passive `dig +short` lookup. Never raises; returns [] on any failure."""
+    """One passive `dig +short` lookup (through the proxy when one is set). Never raises; returns
+    [] on any failure."""
+    if not wp_dns.local_ok(name):
+        return wp_dns.query(name, rtype).values
     try:
         r = subprocess.run(["dig", "+short", "+time=3", "+tries=1", name, rtype],
                            capture_output=True, text=True, timeout=12)

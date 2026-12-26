@@ -1,0 +1,16 @@
+{
+  "_comment": "wp_dns.py — how an investigated name is resolved when a proxy is configured: DNS-over-HTTPS JSON queries through the proxy exits, never the local resolver, never direct. With no proxy the call sites keep their own dig / nslookup / socket lookups unchanged. Overrides the inline _FALLBACK in wp_dns.py; a missing or bad file degrades to that fallback (one resolver) with a warning.",
+  "doh_endpoints": {
+    "_comment": "Tried in order for each exit; the first that answers wins. Each speaks the JSON DoH API (GET ?name=&type=, Accept: application/dns-json). Status 3 is NXDOMAIN; a transport failure on every endpoint and exit is 'unknown', never 'does not resolve'.",
+    "values": [
+      {"url": "https://dns.google/resolve", "accept": "application/dns-json"},
+      {"url": "https://cloudflare-dns.com/dns-query", "accept": "application/dns-json"}
+    ]
+  },
+  "limits": {
+    "_comment": "timeout_seconds bounds one DoH request. max_inflight caps concurrent DoH requests per process (bulk callers such as the lookalike check run 24 workers). cache_max bounds the per-process cache of definitive answers (ok / nodata / nxdomain); 'unknown' is never cached.",
+    "timeout_seconds": 8,
+    "max_inflight": 8,
+    "cache_max": 50000
+  }
+}

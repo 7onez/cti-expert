@@ -76,6 +76,12 @@ try:                                                # optional: shared fetch hon
     from wp_net import fetch as _wp_fetch           # noqa: E402
 except Exception:                                   # noqa: BLE001
     _wp_fetch = None
+import wp_dns                                       # noqa: E402 — DNS stays behind the proxy
+import wp_netguard                                  # noqa: E402 — redirect guard (standalone path)
+
+# A DoH lookup through the proxy that got no answer: says nothing about the name. Worded without
+# any of the transport words classify() reads as "DNS does not resolve".
+_DNS_UNKNOWN = "resolution unknown: DoH through the proxy got no answer"
 try:
     from wp_common import _registrable              # noqa: E402
 except Exception:                                   # noqa: BLE001
@@ -328,6 +334,15 @@ def classify(*, url: str = "", final_url: str = "", status=None, headers: dict =
 
 # ------------------------------------------------------------------ live probe
 def resolve(host: str):
+    if not wp_dns.local_ok(host):
+        a = wp_dns.query(host, "A")
+        if a.status == "ok":
+            return a.values, ""
+        if a.status == "nxdomain":
+            return [], "NXDOMAIN (DoH through the proxy)"
+        if a.status == "nodata":
+            return [], "No address associated with hostname (DoH through the proxy)"
+        return [], _DNS_UNKNOWN
     try:
         _, _, ips = socket.gethostbyname_ex(host)
         return ips, ""
@@ -337,6 +352,8 @@ def resolve(host: str):
 
 def nameservers_for(host: str) -> list[str]:
     """Best-effort NS lookup via `dig`; an empty list simply drops the `ns` signal."""
+    if not wp_dns.local_ok(host):
+        return list(wp_dns.query(host, "NS").values)
     try:
         import subprocess
         r = subprocess.run(["dig", "+short", "NS", host], capture_output=True, text=True,
@@ -354,8 +371,9 @@ def probe(target: str, *, timeout: int = None, proxy: str = None,
     host = urlparse(url).hostname or target
     ips, dns_err = resolve(host)
     ns = nameservers_for(host) if (with_ns and ips) else []
+    dns_unknown = dns_err == _DNS_UNKNOWN
 
-    if not ips:
+    if not ips and not dns_unknown:
         return dict(classify(url=url, ips=[], nameservers=ns, error=dns_err or "NXDOMAIN"),
                     host=host)
 
@@ -370,10 +388,16 @@ def probe(target: str, *, timeout: int = None, proxy: str = None,
             else:                                   # standalone: stdlib, still reads 4xx bodies
                 import urllib.error
                 import urllib.request
+                proxied = wp_netguard.proxy_active(proxy)
+                wp_netguard.check_hop(None, candidate, proxied)
+                handlers = [wp_netguard.GuardedRedirectHandler(None, proxied)]
+                if proxy:
+                    handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+                opener = urllib.request.build_opener(*handlers)
                 req = urllib.request.Request(candidate,
                                              headers={"User-Agent": DEFAULT_UA})
                 try:
-                    with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    with opener.open(req, timeout=timeout) as resp:
                         final_url, status = resp.geturl(), resp.status
                         headers = {k.lower(): v for k, v in resp.headers.items()}
                         body = resp.read(BODY_READ_BYTES)
@@ -386,6 +410,11 @@ def probe(target: str, *, timeout: int = None, proxy: str = None,
         except Exception as exc:                        # noqa: BLE001
             err = f"{type(exc).__name__}: {exc}"
 
+    if dns_unknown and status is None:
+        # neither DNS nor HTTP answered through the proxy: nothing is known about the name, and
+        # the HTTP error text must not be read as "DNS does not resolve"
+        return dict(classify(url=url, ips=[], nameservers=ns, error=_DNS_UNKNOWN),
+                    host=host, http_error=err)
     return dict(classify(url=url, final_url=final_url, status=status, headers=headers,
                          body=body, ips=ips, nameservers=ns, error=err), host=host)
 

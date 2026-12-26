@@ -1,0 +1,37 @@
+{
+  "_comment": "wp_egress.py — the per-case ledger of what left this machine (cases/<case>/egress.jsonl) and its summary. Rows hold host, kind, mode, tool and a timestamp only: never a URL path, a query, a credential or a proxy password. Overrides the inline _FALLBACK in wp_egress.py; a missing or bad file degrades to that fallback with a warning.",
+  "ledger": {
+    "_comment": "File name of the ledger inside the case directory.",
+    "filename": "egress.jsonl"
+  },
+  "tor_ports": {
+    "_comment": "A SOCKS proxy on a loopback address at one of these ports is recorded as mode 'tor' (the Tor daemon and the Tor Browser defaults).",
+    "values": [9050, 9150]
+  },
+  "vendor_hosts": {
+    "_comment": "Hosts the summary counts as VENDOR (not target) in addition to scripts/proxy/vendor_hosts.json and every row of kind 'api': the DoH resolvers wp_dns uses, and the archives and indexes whose pages are fetched as pages. Suffix match, so never list a host that also serves user content (sites.google.com, github.io): a target page there would be counted as a vendor.",
+    "values": [
+      "dns.google",
+      "cloudflare-dns.com",
+      "web.archive.org",
+      "archive.org",
+      "archive.ph",
+      "archive.today",
+      "urlscan.io",
+      "crt.sh",
+      "api.github.com"
+    ]
+  },
+  "blind_spots": {
+    "_comment": "What the ledger cannot see. The summary prints these every time, so a 'masked' grade is never read as proof that nothing else left the machine.",
+    "values": [
+      "subprocess tools (subfinder, amass, assetfinder, whois, nuclei and similar binaries): their own traffic",
+      "modules with their own openers (the Wayback client, crt.sh and CT logs, cookie-jar sessions) unless they go through wp_http or wp_net.fetch",
+      "raw sockets: TLS certificate, JARM and port probes",
+      "what a rendered page loads by itself inside the browser (scripts, images, beacons, websockets)",
+      "local DNS lookups made by modules other than wp_dns's callers, and by the operating system for the proxy host itself",
+      "anything sent before the case directory existed, or by a process that knows no case (no WP_CASE_DIR / INTEL_CASE)",
+      "the mode of an API call is the route it was sent on; a vendor host the proxy failover then reached DIRECT adds its own 'direct' row"
+    ]
+  }
+}

@@ -501,6 +501,66 @@ def _note_vendor_direct(host, exc, why="refuses the tunnel to"):
           file=sys.stderr)
 
 
+# ───────────────────────────────────────────────────────── redirect guard + egress ledger
+# The engine's wp_netguard / wp_egress, read lazily (no import-time dependency on the engine tree).
+# Without the engine, a minimal stand-in still refuses a public -> private IP-literal redirect and
+# any metadata / link-local IP literal; a missing ledger records nothing.
+_WP_TOOLS = os.path.normpath(os.path.join(HERE, "..", "..", "intel_engine", "WebPivot", "tools"))
+
+
+def _wp(name):
+    try:
+        if _WP_TOOLS not in sys.path and os.path.isdir(_WP_TOOLS):
+            sys.path.append(_WP_TOOLS)
+        return __import__(name)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _mini_class(host):
+    import ipaddress
+    h = (host or "").strip("[]").split("%", 1)[0].lower()
+    if h == "localhost" or h.endswith(".localhost"):
+        return "private"
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        try:
+            ip = ipaddress.IPv4Address(socket.inet_aton(h)) if re.fullmatch(r"[0-9a-fx.]+", h) else None
+        except OSError:
+            ip = None
+    if ip is None:
+        return "public"
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    if ip.is_link_local or str(ip) == "100.100.100.200":
+        return "metadata"
+    return "public" if ip.is_global else "private"
+
+
+class _MiniGuard(urllib.request.HTTPRedirectHandler):
+    """Stand-in for wp_netguard.GuardedRedirectHandler when the engine tree is absent."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        t = _mini_class(urlsplit(newurl).hostname)
+        if t == "metadata" or (t == "private" and _mini_class(urlsplit(req.full_url).hostname) == "public"):
+            print(f"[cti_proxy] refused: points to a private address ({urlsplit(newurl).hostname})"
+                  " — redirect not followed", file=sys.stderr)
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _guard_handler(proxied):
+    ng = _wp("wp_netguard")
+    return ng.GuardedRedirectHandler(proxied=proxied) if ng else _MiniGuard()
+
+
+def _record_direct(host, kind):
+    eg = _wp("wp_egress")
+    if eg is not None:
+        eg.record(host, kind, mode="direct")
+
+
 _CONN_ERRORS = (ConnectionError, TimeoutError, socket.timeout, socket.gaierror)
 _CONN_WORDS = ("refused", "timed out", "timeout", "unreachable", "name or service not known",
                "nodename nor servname", "temporary failure in name resolution",
@@ -558,7 +618,9 @@ class FailoverOpener:
         if proxy not in self._cache:
             ph = (urllib.request.ProxyHandler({"http": proxy, "https": proxy})
                   if proxy else urllib.request.ProxyHandler({}))
-            self._cache[proxy] = urllib.request.build_opener(ph)
+            # every hop is checked: a hostile redirect to loopback / the LAN / a metadata address
+            # is not followed — no_proxy would otherwise send it DIRECT past the pool.
+            self._cache[proxy] = urllib.request.build_opener(ph, _guard_handler(proxy is not None))
         return self._cache[proxy]
 
     def _order(self, host):
@@ -600,6 +662,8 @@ class FailoverOpener:
                 resp = self._opener_for(proxy).open(_fresh_request(fullurl), data, timeout)
                 if self._cooldown and proxy is not None:
                     _clear_bad(proxy)            # recovered: clear persisted quarantine
+                if proxy is None and not self._host_bypassed(host):
+                    _record_direct(host, "api" if is_vendor_host(host) else "page")
                 return resp
             except urllib.error.HTTPError as e:
                 # 407 = the PROXY rejected auth -> a proxy failure, rotate to the
@@ -614,6 +678,8 @@ class FailoverOpener:
                     continue
                 raise
             except Exception as e:  # URLError, socket timeout, proxy CONNECT fail
+                if getattr(e, "cti_blocked", False):
+                    raise                        # the guard refused the destination: no exit is at fault
                 if proxy is not None and is_tunnel_refusal(e):
                     # the exit is alive (it answered) — it refuses this DESTINATION. Not the exit's
                     # health, so no quarantine: a per-destination block must not push the whole
@@ -634,7 +700,9 @@ class FailoverOpener:
             # take this path.
             _note_vendor_direct(host, last, "refuses the tunnel to" if not dead
                                 else "is unreachable for")
-            return self._opener_for(None).open(_fresh_request(fullurl), data, timeout)
+            resp = self._opener_for(None).open(_fresh_request(fullurl), data, timeout)
+            _record_direct(host, "api")
+            return resp
         raise last if last else urllib.error.URLError("no proxy could be reached")
 
 

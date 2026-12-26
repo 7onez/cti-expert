@@ -504,7 +504,8 @@ def collect(html: str, base_url: str, self_host: str, ua: str = DEFAULT_UA,
             out["skipped"].append({"url": c["url"], "reason": "run byte budget exhausted"})
             continue
         try:
-            _, status, headers, body = fetch(c["url"], timeout=tmo, ua=ua, proxy=proxy)
+            _, status, headers, body = fetch(c["url"], timeout=tmo, ua=ua, proxy=proxy,
+                                             link_from=base_url)
         except Exception as e:  # noqa: BLE001
             out["skipped"].append({"url": c["url"], "reason": f"fetch failed: {e}"})
             continue

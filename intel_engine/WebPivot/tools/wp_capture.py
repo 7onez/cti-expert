@@ -351,7 +351,8 @@ def _fill(capdir, state, url, html, case, ua, proxy, third_party, rendered, time
                             "reason": ("same-site" if mine else "third-party") + " byte budget spent"})
             continue
         try:
-            f_url, st, hd, data = fetch(ref["url"], timeout=timeout, ua=ua, proxy=proxy)
+            f_url, st, hd, data = fetch(ref["url"], timeout=timeout, ua=ua, proxy=proxy,
+                                        link_from=final_url or url)
         except Exception as exc:
             errors.append({"url": ref["url"], "error": str(exc)})
             continue
@@ -395,7 +396,8 @@ def _fill(capdir, state, url, html, case, ua, proxy, third_party, rendered, time
     # --- 3) source maps beside the captured bundles ----------------------------------------
     for murl in uniq(sourcemap_targets)[:20]:
         try:
-            f_url, st, hd, data = fetch(murl, timeout=timeout, ua=ua, proxy=proxy)
+            f_url, st, hd, data = fetch(murl, timeout=timeout, ua=ua, proxy=proxy,
+                                        link_from=final_url or url)
         except Exception as exc:
             errors.append({"url": murl, "error": str(exc)})
             continue
