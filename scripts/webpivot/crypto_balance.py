@@ -577,6 +577,9 @@ def _check_nano(address, price):
                                          json_body={"action": "account_balance", "account": account})
         if not err and status == 200 and isinstance(bal_data, dict) and not bal_data.get("error"):
             out["receivable"] = _nano_xno(bal_data.get("receivable", bal_data.get("pending")))
+        if out["receivable"] is None:
+            # Balance 0 is known, waiting funds are not: never let that read as an empty wallet.
+            out["error"] = f"receivable_unknown: {err or f'http_{status}'}"
     elif data.get("error"):
         out["error"] = str(data["error"])[:200]
         return out

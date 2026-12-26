@@ -1732,6 +1732,12 @@
         "no_spoof": {"type": "boolean", "description": "Skip SPF/DMARC collection; keep only the existing hygiene grade."},
         "table": {"type": "boolean", "description": "Return the spoofability markdown table instead of JSON."}
       },
+      "traffic_rank": {
+        "netapi": {
+          "type": "boolean",
+          "description": "Also look the domain up in the NetAPI Top 1M. This sends the domain under investigation to netapi.com, so it is the analyst's call. Default false: Tranco only."
+        }
+      },
       "github_osint": {
         "secrets": {
           "type": "boolean",
