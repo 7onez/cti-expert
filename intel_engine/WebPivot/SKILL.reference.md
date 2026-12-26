@@ -492,7 +492,7 @@ purpose; `skipped_no_key` is closed by the named credential (from the result's o
 WHOIS/RDAP and CT all touch the clearnet/system resolver) nor to the subdomain enumerators; those
 layers are `skipped_policy` reason `onion` (WHOIS/CT/pDNS/pSSL/Censys/liveness/lookalike/ads are
 *not applicable*; the rest stay open gaps). What still runs: the string corpus routes (urlscan
-text, Wayback/news, FOFA body, PublicWWW, Webamon) and the `cti` driver's `search-pivot`.
+text, Wayback/news, FOFA body, PublicWWW, ScanMalware, Webamon) and the `cti` driver's `search-pivot`.
 
 ## §0 Intake — scope before you collect, and TEST the claim (run this first)
 

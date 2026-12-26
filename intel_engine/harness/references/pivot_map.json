@@ -103,6 +103,12 @@
       "metered": true,
       "count_probe": "none"
     },
+    "scanmalware.source": {
+      "_comment": "ScanMalware page-source search (wp_scanmalware): hosts whose public scan carries the literal text. Keyless and unmetered, so a free-only run can use it where fofa.body and publicwww.source are held. Coverage starts 1 November 2026 and only URLs somebody submitted: no match is not evidence of absence. Always kit rung, analytics IDs included, because the index also holds frames and pages passed through.",
+      "types": ["string", "filename"],
+      "metered": false,
+      "count_probe": "total"
+    },
     "filmot.subtitles": {
       "_comment": "Filmot YouTube TRANSCRIPT search (wp_filmot mode subtitles): videos whose captions say the selector — a Telegram handle, wallet, domain (also as read aloud, 'example dot com'), phone, e-mail or a username-class string. METERED (5 credits; Filmot's monthly allowance) so every query is a proposal item; offered only when FILMOT_API_KEY is set. `admit_classes`: a `string` node qualifies only when it is a username, never a page title or tracker id. `domain_nodes`: the case's OWNER-rung domains (the seed apex included, collected or not) are offered too — a domain node otherwise only yields a `collect`. Rows are MENTIONS (facts, never edges): a promoter, a victim's warning or a news report says the same words as the operator.",
       "types": ["telegram", "wallet", "domain", "phone", "email", "string"],

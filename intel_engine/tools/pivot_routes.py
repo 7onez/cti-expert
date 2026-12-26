@@ -207,6 +207,11 @@ def _publicwww_configured():
     return PW.publicwww_configured()
 
 
+def _scanmalware_on():
+    import wp_scanmalware as SM
+    return SM.configured()
+
+
 def _webamon_configured():
     import wp_webamon as W
     return W.webamon_configured()
@@ -263,6 +268,7 @@ def _filmot_configured():
 _ROUTE_GATES = {
     "fofa.body": _fofa_configured,
     "publicwww.source": _publicwww_configured,
+    "scanmalware.source": _scanmalware_on,
     "webamon.corpus": _webamon_configured,
     "anyrun.lookup": _anyrun_configured,
     **{r: _ghw_configured for r in _GHW_ROUTE_MODE},
@@ -300,7 +306,8 @@ def query_for(route: str, type_: str, selector: str):
         # still allow known hardcoded routes so unit tests don't need the full map
         if r not in _URLSCAN_ROUTE_FIELD and r not in _WAYBACK_ROUTE_COLLECTION \
                 and r not in _GHW_ROUTE_MODE \
-                and r not in ("wayback.news", "fofa.body", "publicwww.source", "webamon.corpus",
+                and r not in ("wayback.news", "fofa.body", "publicwww.source",
+                              "scanmalware.source", "webamon.corpus",
                               "email.deep", "phone.osint", "rwhois.purchase",
                               "crypto.counterparties", "anyrun.lookup", "binary.analyze",
                               "enrich.host"):
@@ -368,6 +375,10 @@ def query_for(route: str, type_: str, selector: str):
 
     if r == "publicwww.source":
         return f'"{sel}"' if not (sel.startswith('"') and sel.endswith('"')) else sel
+
+    if r == "scanmalware.source":
+        import wp_scanmalware as SM
+        return SM.phrase_query(sel)
 
     if r == "webamon.corpus":
         # Lucene: prefer hash/filename exact, else query_string on page body-ish fields
@@ -518,6 +529,10 @@ def count(route: str, query: str, *, free_only: bool = False, case_dir: str = No
                     total += n
                     any_ok = True
             return total if any_ok else None
+
+        if r == "scanmalware.source":
+            import wp_scanmalware as SM
+            return SM.count(q)
 
         if r == "rwhois.purchase":
             # Free preview count via whois_enrich --reverse-mode preview
@@ -685,6 +700,24 @@ def _run_publicwww(query, *, free_only=False):
     rows = [_row("domain", d, _source_search_rung(query), "publicwww.source",
                  evidence={"query": query}) for d in (res.get("domains") or []) if d]
     return {"rows": rows, "total": res.get("total")}
+
+
+def _run_scanmalware(query):
+    """Always the `string` (kit) class, never _source_search_rung: the index holds frames and pages
+    passed through, so even an analytics ID found there may not belong to the listed host."""
+    import wp_scanmalware as SM
+    res = SM.search(query)
+    if res.get("skipped") or res.get("error"):
+        return res
+    rows = []
+    for s in res["rows"]:
+        is_ip = ":" in s["host"] or re.fullmatch(r"\d+(?:\.\d+){3}", s["host"])
+        rows.append(_row("ip" if is_ip else "domain", s["host"], "string", "scanmalware.source",
+                         evidence={"query": query, "note": res["coverage"],
+                                   **{k: s[k] for k in ("title", "final_url", "scan_id", "scan_url",
+                                                        "submitted_at") if s.get(k)}}))
+    return {"rows": rows, "total": res["total"], "coverage": res["coverage"],
+            **({"warnings": res["warnings"]} if res.get("warnings") else {})}
 
 
 def _run_webamon(query, *, free_only=False):
@@ -1323,6 +1356,8 @@ def run(route: str, query: str, *, case="", free_only: bool = False, hostile: bo
             return _run_fofa(q, free_only=free_only)
         if r == "publicwww.source":
             return _run_publicwww(q, free_only=free_only)
+        if r == "scanmalware.source":
+            return _run_scanmalware(q)
         if r == "webamon.corpus":
             return _run_webamon(q, free_only=free_only)
         if r == "email.deep":
@@ -1411,6 +1446,7 @@ def execute(route: str, query: str, *, case: str, origin_type: str = "string",
     origin_value = str(origin_value or query)
     out = {"route": route, "query": query, "case": case, "total": res.get("total"),
            "rows": len(rows), "ingested": 0, "nodes_added": 0, "sample": rows[:8]}
+    out.update({k: res[k] for k in ("coverage", "warnings") if res.get(k)})
     try:
         import ingest_typed as _IT  # noqa: E402
         from knowledge_base import KB  # noqa: E402

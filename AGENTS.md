@@ -190,7 +190,7 @@ There is no formatter, linter, or lockfile in the repo; `audit.sh` is the only g
 | `intel_engine/tools/intel.py` | `cmd_open` (collect → ingest → clusters → graph → assessment → sidecar → MO-neighbours), `cmd_loop` |
 | `intel_engine/tools/case_state.py` | `state.json` schema, frontier miner, `propose()` typed candidates, co-tenancy constants, `mo_neighbour_classification` |
 | `intel_engine/tools/selector_types.py` | typed selectors + `rung_for` (owner/kit/neighbour); pairs with `kb/references/rungs.json` |
-| `intel_engine/tools/pivot_routes.py` | corpus route dispatch (`corpus-search`); urlscan/Wayback/FOFA/PublicWWW |
+| `intel_engine/tools/pivot_routes.py` | corpus route dispatch (`corpus-search`); urlscan/Wayback/FOFA/PublicWWW/ScanMalware |
 | `intel_engine/harness/proposal.py` | digest-bound `proposal.json`; `harness approve` / `case_approve` / TTY gate |
 | `intel_engine/WebPivot/tools/wp_analyze.py` | `enrich_live` `have_*` gate block and per-pivot branches |
 | `intel_engine/WebPivot/tools/wp_http.py`, `wp_ua.py` | the one API transport (`request` → `Response`) and the one User-Agent source; policy in `references/http_client.json`, `fetch_profile.json` |
