@@ -1172,7 +1172,8 @@ async def search_pivot(args: dict[str, Any]) -> dict[str, Any]:
     "(owner edges; kit/neighbour/mention facts only — collecting is not attributing). "
     "`route` is a pivot_map key (urlscan.title, urlscan.identifier, wayback.telegram, "
     "wayback.pdf, wayback.news, fofa.body, publicwww.source, scanmalware.source (keyless page "
-    "source; no match is not evidence of absence), webamon.corpus, email.deep, "
+    "source; no match is not evidence of absence), social.free / social.paid / thinkpol.search "
+    "(public social posts, mentions only), webamon.corpus, email.deep, "
     "phone.osint, rwhois.purchase, crypto.counterparties, anyrun.lookup, binary.analyze, "
     "ghw.git_code, ghw.git_committers, ghw.short_handle, and the lead-only identity/estate "
     "routes pgp.lookup, corp.registry, corp.opencorporates, telegram.resolve, telegram.phone, "
@@ -4630,6 +4631,64 @@ async def filmot(args: dict[str, Any]) -> dict[str, Any]:
 
 
 @tool(
+    "social_search",
+    "Public SOCIAL POSTS that carry a handle, wallet, domain, phone or e-mail. `mode`: search "
+    "(default; platform = reddit, tiktok, youtube, x, telegram, facebook, threads, linkedin, "
+    "instagram, comma-delimited), profile (one public account by handle: reddit, tiktok, youtube, "
+    "instagram, x), thinkpol (THINKPOL's Reddit archive with deleted posts, on the analyst's paid "
+    "plan), thinkpol_tools / thinkpol_call, catalog (find a Monid endpoint by words; no key), "
+    "inspect / run (one read-only Monid social or web-search endpoint), status (what is set up). "
+    "Free sources run first (tier=auto): Monid's free calls and the keyless PullPush Reddit archive; "
+    "a paid source is asked only for a platform no free one answered. tier=free or free_only spends "
+    "nothing. Pass `case` to keep answers and reuse them. The search text is disclosed to those "
+    "services, never to the target. Rows are MENTIONS, never attribution; `exact` says whether a "
+    "post really contains the text; `unrecognised` or an error is a gap, not a negative.",
+    {"mode": str},  # query, platform, tier, exact, provider, endpoint, tool, input, max_cost, case, refresh, free_only — tool_params.json
+    annotations=READONLY,
+)
+async def social_search(args: dict[str, Any]) -> dict[str, Any]:
+    mode = str(args.get("mode") or "search").replace("_", "-")
+    cmd = [PY, os.path.join("WebPivot", "tools", "wp_social.py"), mode]
+    if mode in ("inspect", "run"):
+        cmd += [str(args.get("provider") or ""), str(args.get("endpoint") or "")]
+    elif mode == "thinkpol-call":
+        cmd.append(str(args.get("tool") or ""))
+    elif args.get("query"):
+        cmd.append(str(args["query"]))
+    for flag in ("platform", "tier", "max_cost", "case"):
+        if args.get(flag) not in (None, ""):
+            cmd += [f"--{flag.replace('_', '-')}", str(args[flag])]
+    if args.get("input") not in (None, ""):
+        cmd += ["--input", args["input"] if isinstance(args["input"], str) else json.dumps(args["input"])]
+    for flag in ("exact", "refresh", "free_only"):
+        if _flag(args, flag):
+            cmd.append(f"--{flag.replace('_', '-')}")
+    r = _run(cmd, timeout=900)
+    return {"content": [{"type": "text", "text": r.stdout or r.stderr}], "is_error": r.returncode != 0}
+
+
+@tool(
+    "api_map",
+    "Which backend servers and paths does a page call while it loads? Opens the page ONCE in the "
+    "browser and lists the background requests it makes by itself: off-site backends first, with "
+    "method, path, parameter names and status. Finds an API address a kit builds at run time, which "
+    "reading its JavaScript misses. Nothing is clicked, filled in or replayed; bodies are never read "
+    "and values and ids are stripped. OUTBOUND: on hostile infrastructure pass proxy=<egress>. A "
+    "backend shared by several fronts is a KIT lead, never an owner link. Pass `case` to save it "
+    "under cases/<case>/apimap/.",
+    {"url": str},  # proxy, case, wait — tool_params.json
+    annotations=READONLY,
+)
+async def api_map(args: dict[str, Any]) -> dict[str, Any]:
+    cmd = [PY, os.path.join("WebPivot", "tools", "wp_apimap.py"), str(args.get("url") or "")]
+    for flag in ("proxy", "case", "wait"):
+        if args.get(flag) not in (None, ""):
+            cmd += [f"--{flag}", str(args[flag])]
+    r = _run(cmd, timeout=300)
+    return {"content": [{"type": "text", "text": r.stdout or r.stderr}], "is_error": r.returncode != 0}
+
+
+@tool(
     "cld",
     "ChongLuaDao Feeds + Shield for one selector, using the same key as the collector. "
     "`route` (the default) fires only the endpoints that match: a domain gets checkurl, "
@@ -4708,7 +4767,8 @@ COLLECT_SERVER = create_sdk_mcp_server(
                       subdomain_enum, github_harvest, github_osint, traffic_rank, sharelink_resolve,
                       meta_transparency,
                       cn_recon, vn_corp, sellers_lookup, cti, quarry, deep_profile, wifi_ssid, cld,
-                      kb_ingest, corpus_search, app_developer, osint_industries, filmot])
+                      kb_ingest, corpus_search, app_developer, osint_industries, filmot,
+                      social_search, api_map])
 ANALYZE_SERVER = create_sdk_mcp_server(
     "analyze", tools=[kb_cluster, kb_entity, kb_query_shared, risk_signals, supplier_map,
                       reverse_whois, cert_overlap, reference_check, reference_add, reference_mirrors,
@@ -4757,7 +4817,8 @@ COLLECT_TOOLS = ["mcp__collect__pivot_extract", "mcp__collect__doc_metadata",
                  "mcp__collect__wayback_exhaust",
                  "mcp__collect__kb_ingest", "mcp__collect__corpus_search",
                  "mcp__collect__app_developer", "mcp__collect__sellers_lookup",
-                 "mcp__collect__osint_industries", "mcp__collect__filmot"]
+                 "mcp__collect__osint_industries", "mcp__collect__filmot",
+                 "mcp__collect__social_search", "mcp__collect__api_map"]
 ANALYZE_TOOLS = ["mcp__analyze__kb_cluster", "mcp__analyze__kb_entity",
                  "mcp__analyze__kb_query_shared", "mcp__analyze__risk_signals",
                  "mcp__analyze__supplier_map",

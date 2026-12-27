@@ -1,0 +1,25 @@
+{
+  "_comment": "Runtime backend map — reference DATA for intel_engine/WebPivot/tools/wp_apimap.py (RULE 3): which background requests of a rendered page count as API calls, and what is stripped before anything is kept.",
+  "api_mime": {
+    "_comment": "Response types that carry data rather than page furniture (substring match, lower-cased).",
+    "values": ["json", "protobuf", "grpc", "event-stream", "msgpack", "xml"]
+  },
+  "static_mime": {
+    "_comment": "Response types of page furniture (prefix match). image/svg+xml is an image, not XML data, so this list wins over api_mime.",
+    "values": ["image/", "font/", "audio/", "video/", "text/css", "text/javascript", "application/javascript", "application/x-javascript", "application/font", "application/wasm"]
+  },
+  "api_path": {
+    "_comment": "Regexes on the URL path that mark an API call whatever its response type.",
+    "values": ["/(api|apis|rest|graphql|gateway|rpc|ajax)(/|$)", "/v\\d{1,2}/", "\\.(do|action|ashx|asmx)$"]
+  },
+  "limits": {
+    "_comment": "`wait_seconds` lets late calls happen after the page is ready (the tab is in the background, where page timers run about three times slower); `endpoints_per_host` caps the paths listed for one host; `records` caps the requests read back from the browser.",
+    "wait_seconds": 12,
+    "endpoints_per_host": 60,
+    "records": 500
+  },
+  "caveat": {
+    "_comment": "Travels with every result.",
+    "text": "Only what the page called by itself while loading: nothing was clicked and no request was replayed. WebSockets are not listed. A shared off-site backend is a KIT lead (one vendor can serve many operators), never an owner link."
+  }
+}

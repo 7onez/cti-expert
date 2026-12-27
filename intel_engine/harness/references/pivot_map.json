@@ -129,6 +129,36 @@
       "admit_classes": {"string": ["username", "telegram.username"]},
       "round_cap": 10
     },
+    "social.free": {
+      "_comment": "Public social posts that carry the selector on Reddit, TikTok and YouTube, from sources that cost nothing (wp_social: Monid's free calls when MONID_API_KEY is set, the keyless PullPush Reddit archive). Unmetered, so a free-only run uses it. Only posts that really contain the text become rows, as MENTIONS (facts, never edges). `count_probe` single: one bounded search per selector. CTI_PULLPUSH=0 turns the keyless part off.",
+      "types": ["telegram", "wallet", "domain", "phone", "email", "string"],
+      "metered": false,
+      "count_probe": "single",
+      "domain_nodes": true,
+      "mention_only": true,
+      "admit_classes": {"string": ["username", "telegram.username"]},
+      "round_cap": 10
+    },
+    "social.paid": {
+      "_comment": "The same search on X, Telegram, Facebook, Threads and LinkedIn (wp_social: Monid paid calls first, SocialListeningAPI as the fallback). METERED: about one US cent per selector through Monid, up to 10 credits (about $0.04) through SocialListeningAPI. Offered only when one of the two keys is set. MENTIONS only.",
+      "types": ["telegram", "wallet", "domain", "phone", "email", "string"],
+      "metered": true,
+      "count_probe": "none",
+      "domain_nodes": true,
+      "mention_only": true,
+      "admit_classes": {"string": ["username", "telegram.username"]},
+      "round_cap": 10
+    },
+    "thinkpol.search": {
+      "_comment": "THINKPOL's archive (Reddit since 2005, deleted posts included, plus public Instagram and Threads) over the MCP server of its paid plan. METERED (plan credits). Offered only when THINKPOL_MCP_URL, THINKPOL_API_KEY and THINKPOL_SEARCH_TOOL are all set. MENTIONS only.",
+      "types": ["telegram", "wallet", "domain", "phone", "email", "string"],
+      "metered": true,
+      "count_probe": "none",
+      "domain_nodes": true,
+      "mention_only": true,
+      "admit_classes": {"string": ["username", "telegram.username"]},
+      "round_cap": 10
+    },
     "webamon.corpus": {
       "types": ["string", "hash", "filename"],
       "metered": false,

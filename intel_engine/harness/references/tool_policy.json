@@ -14,7 +14,8 @@
       "serp_ads",
       "detect_login",
       "engage_account",
-      "cert_pivot"
+      "cert_pivot",
+      "api_map"
     ]
   },
 
@@ -41,6 +42,7 @@
       "case_enrich",
       "osint_industries",
       "filmot",
+      "social_search",
       "appliance_scan"
     ]
   },
@@ -134,6 +136,6 @@
 
   "free_only_capable_tools": {
     "_comment": "Metered tools whose handler HONOURS free_only (has a keyless mode): pivot_extract → the collector's --free-only, reverse_whois → free preview count only, deep_profile / case_enrich → their own free-only legs, corpus_search → keyless urlscan + metered routes skipped, appliance_scan → InternetDB + KEV only (Shodan host / Censys skipped). The gate classes a free_only call as not-metered and lets it through, so every OTHER metered tool refuses free_only=true instead of spending (harness/tools.py _free_only_refusal). Add a tool here only after its handler really honours the flag.",
-    "values": ["pivot_extract", "reverse_whois", "deep_profile", "case_enrich", "corpus_search", "search_pivot", "quarry", "appliance_scan"]
+    "values": ["pivot_extract", "reverse_whois", "deep_profile", "case_enrich", "corpus_search", "search_pivot", "quarry", "appliance_scan", "social_search"]
   }
 }

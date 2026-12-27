@@ -50,6 +50,11 @@ evidence of absence; its index also holds frames and pages passed through on red
 stays a **kit-rung lead** whatever text was searched. `title:"…"` checks only the final page's
 title. Every row keeps its `scan_url`; name ScanMalware as the source when publishing.
 
+**Runtime backends (`wp_apimap.py`, `/api-map`)** — when the page's JavaScript names no API host
+(built at run time, or fetched from a config call), open the page once and read which servers it
+calls. An off-site backend seen behind several fronts is a **kit lead**: search it with
+`urlscan.links` or passive DNS before calling it one operator.
+
 **FOFA `body=` is the HTML-search pivot** — when IntelAnalysis flags a high-value keyword/phrase
 (a slogan, brand string, distinctive class/template literal), reverse it with `body="<phrase>"`
 (combine with `&&`, e.g. `body="a" && body="b"`) to find every host serving that HTML. It often

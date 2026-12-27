@@ -131,9 +131,9 @@ Full MCP tool ids are namespaced (`mcp__collect__pivot_extract`,
 `scripts/webpivot/*` collectors — their output is a valid `kb_ingest` input (§3).
 
 > **MCP subset vs. full CLI parity.** The list above is the original curated core; the MCP
-> server exposes the whole typed `@tool` set (114 tools today — including `threat_check`,
+> server exposes the whole typed `@tool` set (116 tools today — including `threat_check`,
 > `corpus_search`, `engage_account`, `egress_report`, `tor_history`, `breach_names`,
-> `c2pa_check`, `traffic_rank`). The Tier-2 dispatcher (§5) reaches **165 ops** —
+> `c2pa_check`, `traffic_rank`). The Tier-2 dispatcher (§5) reaches **167 ops** —
 > `cdn-ranges`, `graph-build`, `hypothesize`, `calibration`, `evidence-report`, `case-store`,
 > `cost`, the deterministic `pipeline`, the `corpus-search` routes, and more. So when you need
 > a tool that isn't in the MCP list, drop to Tier 2 — same engine, same KB. Run `intel.py list`

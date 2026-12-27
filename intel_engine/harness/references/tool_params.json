@@ -1006,6 +1006,26 @@
         "refresh": {"type": "boolean", "description": "Ignore the saved case response and buy the call again."},
         "free_only": {"type": "boolean", "description": "Spend nothing: returns the filmot.com links instead."}
       },
+      "social_search": {
+        "mode": {"type": "string", "enum": ["search", "profile", "thinkpol", "thinkpol_tools", "thinkpol_call", "catalog", "inspect", "run", "status"], "description": "What to do. Default search."},
+        "query": {"type": "string", "description": "search / thinkpol / catalog: the text. profile: the handle."},
+        "platform": {"type": "string", "description": "Comma-delimited platforms. Default: all of them."},
+        "tier": {"type": "string", "enum": ["auto", "free", "paid"], "description": "auto (default) = free sources first, a paid one only where no free source answered. free = spend nothing. paid = paid sources only."},
+        "exact": {"type": "boolean", "description": "Search the text as one exact phrase where the service supports it."},
+        "provider": {"type": "string", "description": "inspect / run: the Monid provider slug (from catalog)."},
+        "endpoint": {"type": "string", "description": "inspect / run: the Monid endpoint path (from catalog)."},
+        "tool": {"type": "string", "description": "thinkpol_call: the tool name (from thinkpol_tools)."},
+        "input": {"type": "object", "description": "run: {body|queryParams|pathParams: {…}} as inspect describes. thinkpol_call: the tool's arguments."},
+        "max_cost": {"type": "number", "description": "run: highest accepted price estimate in US dollars (default in social_search.json)."},
+        "case": {"type": "string", "description": "Case id. Keeps each answer in cases/<case>/social/ and answers a repeat from it."},
+        "refresh": {"type": "boolean", "description": "Ignore the saved answers and ask again."},
+        "free_only": {"type": "boolean", "description": "Spend nothing: free sources only."}
+      },
+      "api_map": {
+        "proxy": {"type": "string", "description": "Research egress for the page load (plain http proxy). Use on hostile targets."},
+        "case": {"type": "string", "description": "Case id. Saves the map under cases/<case>/apimap/."},
+        "wait": {"type": "number", "description": "Extra seconds to watch after the page is ready (0-60)."}
+      },
       "osint_industries": {
         "type": {
           "type": "string",

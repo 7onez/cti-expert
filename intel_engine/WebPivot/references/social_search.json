@@ -1,0 +1,124 @@
+{
+  "_comment": "Social post search across several services — reference DATA for intel_engine/WebPivot/tools/wp_social.py (RULE 3) and the pivot_map routes social.free / social.paid / thinkpol.search. Every service is told what is being searched for. Rows are MENTIONS: somebody wrote the text in public; that is never ownership.",
+  "monid": {
+    "_comment": "Monid (monid.ai): one key for many vendors. MONID_API_KEY. Input fields are read from its free /v1/inspect at run time, never hardcoded. A free source is always sent with maxCost 0, which the server enforces. `max_cost_usd` is the highest estimate accepted for one paid call (per-result endpoints are billed on what comes back and can end above the estimate). `poll_max_seconds` bounds the wait for a run that continues in the background.",
+    "base_url": "https://api.monid.ai",
+    "catalog_url": "https://api.monid.ai/public/v1",
+    "timeout_seconds": 120,
+    "poll_seconds": 3,
+    "poll_max_seconds": 180,
+    "max_cost_usd": 0.05
+  },
+  "sociallistening": {
+    "_comment": "SocialListeningAPI (sociallisteningapi.com). SOCIALLISTENING_API_KEY, x-api-key header. 100 free credits once, then prepaid packs that do not expire. The answer states the credits really used; the per-source `credits` below are the published prices.",
+    "base_url": "https://api.sociallisteningapi.com/api/v1",
+    "timeout_seconds": 90
+  },
+  "pullpush": {
+    "_comment": "PullPush (pullpush.io): keyless Reddit archive, removed comments included when it captured them first. Comments only: its post search timed out on every try. It is often silent: on 27 Dec 2026 one of six real searches answered, after 39 seconds. So `max_failures` stops asking for the rest of the process after the first failure, and a case loses at most one `timeout_seconds` to it. CTI_PULLPUSH=0 turns it off.",
+    "comment_url": "https://api.pullpush.io/reddit/search/comment/",
+    "timeout_seconds": 45,
+    "size": 100,
+    "max_failures": 1,
+    "coverage": "PullPush Reddit archive: comments only, and it lags (newest comment 10 October 2026 when checked on 27 December 2026); no match is not evidence of absence"
+  },
+  "thinkpol": {
+    "_comment": "THINKPOL (think-pol.com): Reddit since 2005, deleted posts included, plus public Instagram and Threads. The API and MCP server come with its Pro plan and the connection details are given at onboarding, so nothing about them is assumed here: THINKPOL_MCP_URL + THINKPOL_API_KEY open a standard MCP session, and THINKPOL_SEARCH_TOOL names the search tool to use (`tool` or `tool:argument`; list them with `social-search thinkpol-tools`). Its terms exclude competing data providers and forbid automating the website, so the free lookups are links for the analyst to open. `query_args` are the argument names tried when THINKPOL_SEARCH_TOOL gives none.",
+    "query_args": ["query", "q", "search", "text", "keyword", "keywords", "term", "identifier"],
+    "links": {
+      "reddit": "https://think-pol.com/tools/reddit-search",
+      "reddit_user": "https://think-pol.com/tools/reddit-user-lookup",
+      "reddit_deleted": "https://think-pol.com/tools/reddit-deleted-posts",
+      "telegram": "https://think-pol.com/tools/telegram-lookup",
+      "whatsapp": "https://think-pol.com/tools/whatsapp-lookup",
+      "instagram": "https://think-pol.com/tools/instagram-lookup",
+      "tiktok": "https://think-pol.com/tools/tiktok-lookup",
+      "x": "https://think-pol.com/tools/x-twitter-lookup",
+      "facebook": "https://think-pol.com/tools/facebook-lookup",
+      "threads": "https://think-pol.com/tools/threads-lookup",
+      "youtube": "https://think-pol.com/tools/youtube-lookup"
+    }
+  },
+  "platforms": {
+    "_comment": "platform → {free: [sources], paid: [sources]}. Every free source is asked; the paid list is a fallback chain that stops at the first answer (cheapest first). Source: via (monid | sociallistening | pullpush), its provider + endpoint or path, `credits` (SocialListeningAPI price), `quote` = the service takes a \"quoted phrase\". Monid prices on 27 Dec 2026: X from $0.0004, Telegram $0.0012, LinkedIn and Threads $0.0019, Facebook $0.001 to $0.0104 a call.",
+    "entries": {
+      "reddit": {
+        "free": [{"via": "monid", "provider": "sft", "endpoint": "/free/reddit/search", "quote": true},
+                 {"via": "pullpush", "quote": true}],
+        "paid": [{"via": "sociallistening", "path": "/reddit/search-comments", "credits": 2},
+                 {"via": "sociallistening", "path": "/reddit/search-posts", "credits": 1}]
+      },
+      "tiktok": {
+        "free": [{"via": "monid", "provider": "sft", "endpoint": "/free/tiktok/search"}],
+        "paid": [{"via": "sociallistening", "path": "/tiktok/search", "credits": 1}]
+      },
+      "youtube": {
+        "free": [{"via": "monid", "provider": "sft", "endpoint": "/free/youtube/search"}],
+        "paid": [{"via": "sociallistening", "path": "/youtube/search", "credits": 1}]
+      },
+      "x": {
+        "free": [],
+        "paid": [{"via": "monid", "provider": "anyapi", "endpoint": "/twitter.search", "quote": true},
+                 {"via": "sociallistening", "path": "/x/search", "credits": 1, "quote": true}]
+      },
+      "telegram": {
+        "free": [],
+        "paid": [{"via": "monid", "provider": "anyapi", "endpoint": "/telegram.search"}]
+      },
+      "facebook": {
+        "free": [],
+        "paid": [{"via": "monid", "provider": "anyapi", "endpoint": "/facebook.search_posts"},
+                 {"via": "sociallistening", "path": "/facebook/search", "credits": 7}]
+      },
+      "threads": {
+        "free": [],
+        "paid": [{"via": "monid", "provider": "scrapecreators", "endpoint": "/threads/search"}]
+      },
+      "linkedin": {
+        "free": [],
+        "paid": [{"via": "monid", "provider": "scrapecreators", "endpoint": "/linkedin/search-posts"},
+                 {"via": "sociallistening", "path": "/linkedin/search", "credits": 2}]
+      },
+      "instagram": {
+        "free": [],
+        "paid": [{"via": "sociallistening", "path": "/instagram/search", "credits": 1}]
+      }
+    }
+  },
+  "profiles": {
+    "_comment": "platform → sources for one public profile by handle, same shape as `platforms`. `arg` is SocialListeningAPI's parameter name.",
+    "entries": {
+      "reddit": {"free": [{"via": "monid", "provider": "sft", "endpoint": "/free/reddit/user"}], "paid": []},
+      "tiktok": {"free": [{"via": "monid", "provider": "sft", "endpoint": "/free/tiktok/profile"}], "paid": []},
+      "youtube": {"free": [{"via": "monid", "provider": "sft", "endpoint": "/free/youtube/channel"}], "paid": []},
+      "instagram": {"free": [{"via": "monid", "provider": "sft", "endpoint": "/free/instagram/profile"}],
+                    "paid": [{"via": "sociallistening", "path": "/instagram/profile", "arg": "username", "credits": 1}]},
+      "x": {"free": [], "paid": [{"via": "sociallistening", "path": "/x/user", "arg": "username", "credits": 1}]}
+    }
+  },
+  "routes": {
+    "_comment": "Platforms each /cti corpus route searches.",
+    "social.free": ["reddit", "tiktok", "youtube"],
+    "social.paid": ["x", "telegram", "facebook", "threads", "linkedin"]
+  },
+  "input_names": {
+    "_comment": "Input field names tried, in order, when a Monid endpoint's schema is mapped to the search text or the handle.",
+    "search": ["query", "q", "keyword", "keywords", "search", "searchQuery", "search_query", "searchTerms", "searchTerm", "term", "text"],
+    "profile": ["username", "handle", "user", "userName", "uniqueId", "unique_id", "channel", "channelHandle", "name", "url"]
+  },
+  "run_policy": {
+    "_comment": "`run` can call any Monid endpoint, and its marketplace also sells actions (sending e-mail and SMS, hiring people, creating accounts). Only endpoints in one of `categories` (Monid catalog ids) may run, and never one whose path has a `deny_words` word.",
+    "categories": ["reddit", "tiktok", "youtube", "instagram", "twitter", "facebook", "linkedin", "threads", "telegram", "bluesky", "snapchat", "pinterest", "truthsocial", "hackernews", "twitch", "kick", "rumble", "weibo", "xiaohongshu", "douyin", "bilibili", "zhihu", "wechat", "link-in-bio", "web-search", "news-search"],
+    "deny_words": ["send", "create", "publish", "delete", "remove", "update", "reply", "follow", "like", "upload", "buy", "order", "register", "message", "messages", "dm", "invite", "login"]
+  },
+  "limits": {
+    "_comment": "`ingest_rows` caps the mention rows one route run hands the case KB; `snippet_chars` caps the text kept per row; `raw_chars` caps the unrecognised answer shown to the analyst.",
+    "ingest_rows": 50,
+    "snippet_chars": 300,
+    "raw_chars": 4000
+  },
+  "caveat": {
+    "_comment": "Travels with every result.",
+    "text": "Rows are MENTIONS, never attribution: a promoter, a victim's warning, a reseller or a bot writes the same text as the operator. Search indexes are partial, so no match is not evidence of absence. Do not use results to decide on anyone's credit, insurance, job or housing (Monid's terms forbid it)."
+  }
+}

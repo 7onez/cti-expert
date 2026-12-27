@@ -459,9 +459,10 @@ class Tab:
             raise CamofoxError("camofox screenshot is not a PNG")
         return data
 
-    def responses(self, url_filter=None, limit: int = 500) -> list:
-        """Captured network records [{method, status, url, mimeType, body?}] since the tab opened
-        (needs the tab opened with capture=True; bodies need a server with body capture on)."""
+    def responses(self, url_filter=None, limit: int = 500, bodies: bool = True) -> list:
+        """Captured network records [{method, status, url, mimeType, resourceType, body?}] since the
+        tab opened (needs the tab opened with capture=True; bodies need a server with body capture
+        on). `bodies=False` never reads a body. The server drops the query string from every URL."""
         if not self.network_key:
             return []
         hk = {"X-Camofox-Network-Key": self.network_key}
@@ -478,8 +479,8 @@ class Tab:
                 if url_filter and not url_filter(u, it):
                     continue
                 rec = {"method": it.get("method"), "status": it.get("status"), "url": u,
-                       "mimeType": it.get("mimeType")}
-                if self._capture:
+                       "mimeType": it.get("mimeType"), "resourceType": it.get("resourceType")}
+                if self._capture and bodies:
                     try:
                         d = _call("GET", f"/network/requests/{quote(str(it.get('id')))}",
                                   query={"userId": self.user_id, "includeBody": "true"}, headers=hk, timeout=30)
@@ -592,6 +593,13 @@ def settle_challenge(tab: Tab, html: str, wait_seconds: float) -> str:
     return html
 
 
+def landing_refusal(tab: Tab, url: str, final: str):
+    """Why the page a tab landed on must not come back as evidence, or None. The browser follows
+    redirects itself; a public page that landed on a private address has already been loaded, but
+    its content is not the target's."""
+    return _netguard.refusal(url, final, bool(tab._proxy)) if _netguard is not None else None
+
+
 def fetch_dom(url: str, timeout: int = 30, proxy: str | None = None, *, cf_challenge: bool = False,
               screenshot_path: str | None = None) -> dict:
     """Render `url` and return its post-JS DOM. `cf_challenge=True` is the --solve-cf retry: the
@@ -607,9 +615,7 @@ def fetch_dom(url: str, timeout: int = 30, proxy: str | None = None, *, cf_chall
             raise CamofoxError(f"render: {len(html or '')} bytes")
         final = tab.url or url
         if _netguard is not None:
-            # The browser follows redirects itself; a public page that landed on a private address
-            # has already been loaded, but its content must not come back as evidence.
-            why = _netguard.refusal(url, final, bool(tab._proxy))
+            why = landing_refusal(tab, url, final)
             if why:
                 raise CamofoxError(f"render: {why} — the rendered page is not returned")
         if screenshot_path:

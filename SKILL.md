@@ -557,7 +557,7 @@ backing **T2:** op / **T1:** tool or marker, the rails and an example.
 | `/sweep [target]` | Multi-vector recon on any target type |
 | `/query [subject]` | Builds 12–15 advanced search operator queries |
 | `/username [handle] [--offline]` | Enumerate handle across 3000+ platforms |
-| `/google-account [email\|gaia-id]` | Google-account leads through an installed GHunt |
+| `/google-account [email\|gaia-id]` | Google-account leads via GHunt |
 | `/telegram [phone\|@user\|t.me link]` | Telegram from the analyst's research account |
 | `/reverse-image [url\|file]` | Where else does this picture appear? |
 | `/phone [number]` | Carrier, line type, reputation, public associations |
@@ -566,7 +566,7 @@ backing **T2:** op / **T1:** tool or marker, the rails and an example.
 | `/subdomain [domain]` | CT logs, brute-force, passive enumeration |
 | `/breach-deep [email]` | Multi-source breach lookup |
 | `/traffic [domain]` | Traffic rank (Tranco; `--netapi` adds NetAPI Top 1M) |
-| `/visitors [domain]` | Full visitor intelligence: tech, geo, sources, analytics |
+| `/visitors [domain]` | Visitor tech, geo, sources, analytics |
 | `/techstack [domain]` | Technology fingerprint (CMS, analytics, CDN, server) |
 | `/competitors [domain]` | Competitor & related site discovery |
 | `/secrets [target]` | Exposed credentials in repos and paste sites |
@@ -587,7 +587,9 @@ backing **T2:** op / **T1:** tool or marker, the rails and an example.
 | `/censys [mode] [value]` | Censys Platform — the server-side view |
 | `/intelx [selector]` | Intelligence X — search ONE strong selector |
 | `/osint-industries [type] [selector]` | OSINT Industries account existence for ONE selector |
-| `/filmot [mode] [query]` | Filmot — search YouTube subtitles, titles, channel history |
+| `/filmot [mode] [query]` | Search YouTube subtitles, titles, channel history |
+| `/social-search [text]` | Social posts carrying a selector; free sources first |
+| `/api-map [url]` | Backends a page calls while loading |
 | `/anyrun [indicator]` | ANY.RUN TI Lookup — READ-ONLY |
 | `/webamon [domain\|url]` | Webamon scan corpus and kit fingerprints |
 | `/cert-pivot [domain]` | Cert-fingerprint pivot — hosts serving the same cert |
@@ -609,8 +611,8 @@ backing **T2:** op / **T1:** tool or marker, the rails and an example.
 | `/meta-transparency [fb-page\|@ig-handle]` | Keyless Meta account transparency |
 | `/binary [file\|url\|dir]` | Static IOC extraction from a scam/fraud binary |
 | `/container-registry [namespace\|image]` | Public container-registry OSINT |
-| `/dork-sweep [target] [--telegram\|--docs\|--filetype\|--all] [--after DATE] [--clean]` | Dork sweep: Telegram ecosystem, doc-hosts, filetype families |
-| `/docleak [target] [--platform list] [--severity high]` | 18-platform document leak hunt with severity classification |
+| `/dork-sweep [target] [--telegram\|--docs\|--filetype\|--all] [--after DATE] [--clean]` | Telegram, doc-host and filetype dorks |
+| `/docleak [target] [--platform list] [--severity high]` | 18-platform document leak hunt |
 | `/dns-history [domain]` | Historical DNS record changes via passive DNS |
 | `/cert-history [domain]` | Certificate-transparency timeline with per-source status |
 | `/proton-check [email]` | Proton Mail account age via its PGP key |

@@ -37,7 +37,8 @@
     }
   },
   "web": {
-    "_comment": "Keyless path: links the analyst opens in a browser (filmot.com answers scripts with a CAPTCHA). {q} is the URL-encoded expression, {id} a video or UC channel id.",
+    "_comment": "Keyless path: links the analyst opens in a browser (filmot.com answers scripts with a CAPTCHA). {q} is the URL-encoded expression, {id} a video or UC channel id. `backup_host` is Filmot's second domain (same site and index), offered when filmot.com does not load.",
+    "backup_host": "filmot.org",
     "subtitles": "https://filmot.com/search/{q}/1?gridView=1",
     "channel": "https://filmot.com/channel/{id}",
     "video": "https://filmot.com/video/{id}"

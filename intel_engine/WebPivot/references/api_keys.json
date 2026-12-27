@@ -188,6 +188,39 @@
         "free_fallback": "the other reverse indexes if keyed (FOFA/Quake/ZoomEye/Shodan/Censys), and the emitted Hunter.how query string for the analyst to run in the web UI",
         "signup": "https://hunter.how/search-api"
       },
+      "MONID_API_KEY": {
+        "service": "Monid",
+        "aliases": [],
+        "companion": [],
+        "metered": true,
+        "impact": "medium",
+        "unlocks": "free post search on Reddit, TikTok and YouTube and free public profiles there and on Instagram (50 calls an hour, 200 a day), then paid search on X, Telegram, Facebook, Threads and LinkedIn from a fraction of a cent a call; also the /cti loop's social.free and social.paid routes",
+        "without_it": "social posts are searched only in the keyless Reddit comment archive; a handle, wallet or domain advertised on TikTok, X, Telegram or Facebook is found only through search-engine dorks",
+        "free_fallback": "the keyless PullPush Reddit archive, `/dork-sweep` and the THINKPOL lookup links; the key itself is free and needs no card",
+        "signup": "https://app.monid.ai/access/api-keys"
+      },
+      "SOCIALLISTENING_API_KEY": {
+        "service": "SocialListeningAPI",
+        "aliases": [],
+        "companion": [],
+        "metered": true,
+        "impact": "low",
+        "unlocks": "a second paid source for the same social search, used when Monid does not answer, plus Instagram account search and X profiles (1 credit a search; LinkedIn and Reddit comments 2, Facebook 7)",
+        "without_it": "no fallback for the paid platforms when Monid fails, and no Instagram search",
+        "free_fallback": "Monid covers the same platforms except Instagram search; 100 credits are free at sign-up",
+        "signup": "https://app.sociallisteningapi.com"
+      },
+      "THINKPOL_API_KEY": {
+        "service": "THINKPOL",
+        "aliases": [],
+        "companion": ["THINKPOL_MCP_URL"],
+        "metered": true,
+        "impact": "low",
+        "unlocks": "Reddit posts and comments since 2005, deleted ones included, plus public Instagram and Threads, searched through THINKPOL's MCP server (Pro plan; the address comes with the key). THINKPOL_SEARCH_TOOL adds it to the /cti loop as thinkpol.search",
+        "without_it": "deleted Reddit posts are found only when the keyless archive captured them first",
+        "free_fallback": "THINKPOL's free lookup pages, returned as links to open by hand (its terms forbid automating the website)",
+        "signup": "https://think-pol.com/pricing"
+      },
       "FILMOT_API_KEY": {
         "service": "Filmot",
         "aliases": [],
