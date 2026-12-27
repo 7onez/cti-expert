@@ -130,12 +130,14 @@ Full MCP tool ids are namespaced (`mcp__collect__pivot_extract`,
 `mcp__analyze__kb_cluster`, …). CTI Expert may also keep using its own
 `scripts/webpivot/*` collectors — their output is a valid `kb_ingest` input (§3).
 
-> **MCP subset vs. full CLI parity.** The MCP server exposes ~16 curated, permission-gated
-> tools (the ones above). The Tier-2 dispatcher (§5) reaches **every** standalone engine
-> CLI (~39 ops) — `cdn-ranges`, `graph-build`, `hypothesize`, `calibration`, `evidence-report`,
-> `case-store`, `cost`, the deterministic `pipeline`, and more. So when you need a tool that
-> isn't in the MCP list, drop to Tier 2 — same engine, same KB. Run `intel.py list` for the
-> live map.
+> **MCP subset vs. full CLI parity.** The list above is the original curated core; the MCP
+> server exposes the whole typed `@tool` set (114 tools today — including `threat_check`,
+> `corpus_search`, `engage_account`, `egress_report`, `tor_history`, `breach_names`,
+> `c2pa_check`, `traffic_rank`). The Tier-2 dispatcher (§5) reaches **165 ops** —
+> `cdn-ranges`, `graph-build`, `hypothesize`, `calibration`, `evidence-report`, `case-store`,
+> `cost`, the deterministic `pipeline`, the `corpus-search` routes, and more. So when you need
+> a tool that isn't in the MCP list, drop to Tier 2 — same engine, same KB. Run `intel.py list`
+> for the live map.
 
 **Enabling Tier 1 ("the server").** `intel.py mcp` prints the `.mcp.json` that registers the
 engine's `intel` MCP server, resolved to an absolute `harness/mcp-server` path;

@@ -65,6 +65,12 @@ python3 scripts/proxy/proxy.py disable                      # back to your real 
 
 ## Coverage
 
+- **DNS and redirects.** With a proxy configured, the skill's own DNS lookups go through it
+  (DNS-over-HTTPS; `wp_dns.py`), and a lookup nobody answered reads as "unknown", never "dead".
+  A public page cannot redirect or link the fetcher into a private or cloud-metadata address
+  (`wp_netguard.py`).
+- **What left the box.** `/egress-report <case>` reads `cases/<case>/egress.jsonl` and shows
+  proxied vs direct requests, DNS rows and tools outside the guard.
 - **Broad collectors** (`scripts/…` — `/webpivot`, `/subdomain`, Wayback, `/cld`,
   WHOIS, `/apikeys test`, …) get **full in-process rotation + failover**: they
   bootstrap the process-global opener at startup.

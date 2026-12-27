@@ -282,5 +282,5 @@ Action: Cease contact. Report to platform.
 ## Related Files
 
 - `experience/case-templates/tpl-due-diligence.md` — company version
-- `techniques/subject-profiling.md` — manual person research
-- `analysis/consistency-scoring.md` — how cross-reference scores work
+- `techniques/people-records-global.md` — manual person research
+- `analysis/cross-reference-engine.md` — how cross-reference scores work

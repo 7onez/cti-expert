@@ -634,4 +634,4 @@ The grid, rules, tiers, deadlines, exposure dimensions and re-tier triggers live
 
 - `analysis/exposure-model.md` — dimension-level exposure scoring that uses this engine
 - `analysis/drift-monitor.md` — score change tracking over time
-- `engine/workspace-state.md` — persists computed scores per subject
+- `engine/workspace-manager.md` — persists computed scores per subject

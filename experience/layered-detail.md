@@ -145,7 +145,7 @@ Decomposes a single finding into plain language at Layer 1 depth, regardless of 
 ### Behavior
 
 1. Fetch the finding by ID from the active case
-2. Resolve source reliability grade (A–F) from `analysis/confidence-scoring.md`
+2. Resolve source reliability grade (A–F) from `handbook/analytic-standards.md`
 3. Determine next recommended action based on trust_score and finding type
 4. Render using tier-appropriate template below
 
@@ -202,4 +202,4 @@ Glossary: "pivot" means follow a connection to find more information.
 
 - `experience/skill-tiers.md` — tier controls default layer
 - `experience/guidance-system.md` — hints when to go deeper
-- `analysis/confidence-scoring.md` — confidence values shown at each layer
+- `handbook/analytic-standards.md` — confidence values shown at each layer

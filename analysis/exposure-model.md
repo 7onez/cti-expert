@@ -192,4 +192,4 @@ NEXT ASSESSMENT: [date]
 
 - `analysis/weight-engine.md` — per-indicator scoring formulas
 - `analysis/drift-monitor.md` — tracks exposure grade changes over time
-- `techniques/breach-lookup.md` — credential exposure data sources
+- `techniques/fx-breach-discovery.md` — credential exposure data sources

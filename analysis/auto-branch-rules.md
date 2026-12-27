@@ -219,5 +219,5 @@ and **Branch Suppression** (§6) before expanding — the script proposes, the m
 
 - `analysis/cross-reference-engine.md` — scoring connections between branched subjects
 - `analysis/deviation-detector.md` — IDENTITY_DRIFT triggers that may initiate branches
-- `techniques/username-enumeration.md` — handle variant generation
+- `techniques/username-osint.md` — handle variant generation
 - `scripts/webpivot/pivot_suggest.py` — deterministic engine behind these rules (`/pivot-suggest`)

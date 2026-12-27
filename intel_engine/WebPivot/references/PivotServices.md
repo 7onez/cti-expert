@@ -26,6 +26,7 @@ Helper tools that build cross-engine queries: `favihunter`, `favihash`, osint.sh
 | **SpyOnWeb** (spyonweb.net) | GA/AdSense/IP/NS | Free | ⚠️ churned owners, thinner results |
 | **osint.sh** /analytics /adsense | GA/AdSense ID | Free web | API sponsors-only |
 | **PublicWWW** | any source string incl. `fbq('init','id')`, `pub-…` | Freemium (paid export) | REST, key |
+| **ScanMalware** (scanmalware.com) | any literal page text (`html:"…"`) | Free, keyless (coverage since Nov 2026) | REST, no key |
 | **BuiltWith** Relationships | GA/AdSense/pixel | Mostly paid | REST, key |
 | **hunt.io** | tracker IDs as threat-graph pivots | Paid | HuntSQL, key |
 | **urlscan.io** | search DOM for the ID | Free tier + paid | REST, free key |
@@ -37,9 +38,17 @@ Helper tools that build cross-engine queries: `favihunter`, `favihash`, osint.sh
 |---|---|---|---|
 | **FOFA** — served-HTML body | `body="<literal string>"` | Freemium | REST, key |
 | **PublicWWW** — literal HTML/JS/CSS string | the string | Freemium | REST, key |
+| **ScanMalware** — public URL scan corpus | `html:"<literal>"` or `title:"…"` (final page title only) | Free, keyless | REST, no key |
 | **NerdyData** — source + company data | the string | Paid (trial) | REST, key |
 | **Intelligence X** (intelx.io) — code/tracker selectors, bundles AnalyzeID GA/AdSense tabs | the string | Freemium | REST, key |
 | **Hunter.how** — live-asset source | `web.body="<string>"` / `header.*` | Freemium | REST, key |
+
+**ScanMalware (`scanmalware.com`, keyless)** — the free fallback for page-source search: the
+corpus route `scanmalware.source` asks its public search API (no key; `CTI_SCANMALWARE=0` turns it
+off). Only URLs someone submitted to ScanMalware are covered (since Nov 2026), so no match is never
+evidence of absence; its index also holds frames and pages passed through on redirects, so a hit
+stays a **kit-rung lead** whatever text was searched. `title:"…"` checks only the final page's
+title. Every row keeps its `scan_url`; name ScanMalware as the source when publishing.
 
 **FOFA `body=` is the HTML-search pivot** — when IntelAnalysis flags a high-value keyword/phrase
 (a slogan, brand string, distinctive class/template literal), reverse it with `body="<phrase>"`

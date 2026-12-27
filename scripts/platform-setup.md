@@ -458,5 +458,5 @@ The exact winget IDs, brew formulae, apt packages, uv commands, import names, an
 - **Windows:** `powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\cti-expert\scripts\install.ps1"`
 - **macOS / Linux / Git Bash / WSL:** `bash ~/.claude/skills/cti-expert/scripts/install.sh`
 
-(both accept `--go`/`-Go`, `--telegram`/`-Telegram`, `--ghunt`/`-GHunt`, `--all`/`-All`; Camofox installs by default, `NO_CAMOFOX=1` opts out)
+(both accept `--go`/`-Go`, `--telegram`/`-Telegram`, `--ghunt`/`-GHunt`, `--camofox-mcp`/`-CamofoxMcp`, `--all`/`-All`; Camofox installs by default, `NO_CAMOFOX=1` opts out)
 

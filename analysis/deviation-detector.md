@@ -184,4 +184,4 @@ RECOMMENDED ACTION: [monitor / review / escalate]
 
 - `analysis/drift-monitor.md` — longitudinal tracking of deviation trends
 - `analysis/signature-catalog.md` — TEMPORAL_SIGNATURES for baseline construction
-- `engine/subject-graph.md` — graph context for behavioral comparison
+- `engine/subject-registry.md` — graph context for behavioral comparison

@@ -1083,6 +1083,7 @@ plantuml -tsvg -o assets workflow-case.puml workflow-apikeys.puml workflow-skill
 | `/filmot [mode] [query]` | Filmot — YouTube subtitles/auto-captions, titles (unlisted included), channel lookup and rename history (needs key; mentions only, never attribution) |
 | `/cld [target]` ⭐ | ChongLuaDao first-party premium — URL/AI/IoC/breach/CVE verdicts; client talks only to CLD, CLD fetches server-side (needs key) |
 | `/threat-check [target]` | IP/domain/URL/hash threat intelligence — keyless feeds, Spamhaus blocklists (ZEN/AUTHBL/DBL/ZRD) when keyed, Spamhaus Intelligence API as the fallback |
+| `/free-feeds [target]` | Local OpenPhish (off by default, `CTI_OPENPHISH_OPT_IN=1`) and Feodo Tracker feeds only — no other reputation sources |
 | `/breach-deep [email]` | Multi-source breach lookup |
 | `/breach-names [email]` | Breach names and dates from XposedOrNot, no key (sends the address to a third party, so only when you ask) |
 | `/tor-history [ip]` | Was this IP a Tor relay on a date (yes / no / unknown) |

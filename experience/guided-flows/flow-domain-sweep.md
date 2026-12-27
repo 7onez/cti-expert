@@ -271,5 +271,5 @@ Select (1–5): _
 ## Related Files
 
 - `experience/case-templates/tpl-security-review.md` — template version
-- `techniques/domain-intelligence.md` — manual sweep techniques
-- `engine/collection-engine.md` — source orchestration
+- `techniques/domain-advanced.md` — manual sweep techniques
+- `engine/pivot-orchestration.md` — source orchestration

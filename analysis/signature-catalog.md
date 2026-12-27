@@ -272,5 +272,5 @@ THEN classify = AUTONOMOUS_AGENT_TOOLING   # kit rung — names a tool, never a 
 
 - `analysis/deviation-detector.md` — BEHAVIORAL_SHIFT triggers reference B-04
 - `analysis/cross-reference-engine.md` — L-01 and L-02 feed content matching
-- `techniques/username-enumeration.md` — B-01 variant generation
+- `techniques/username-osint.md` — B-01 variant generation
 - `scripts/osint/signature_scan.py` + `scripts/osint/references/agentic_signatures.json` — AGT-01..AGT-09 evaluator and tunables

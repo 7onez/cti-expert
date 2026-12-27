@@ -195,4 +195,4 @@ RECOMMENDED ACTION: [log / review / escalate + archive]
 
 - `analysis/deviation-detector.md` — single-event deviation scoring
 - `analysis/archive-explorer.md` — recovery procedures on DRIFT_CRITICAL
-- `engine/workspace-state.md` — snapshot storage and retrieval
+- `engine/workspace-manager.md` — snapshot storage and retrieval

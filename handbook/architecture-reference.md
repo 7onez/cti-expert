@@ -162,6 +162,7 @@ cti-expert/
 │   ├── pivot-artifacts.md      Pivot-artifact catalog (favicon, trackers, wallets, certs…)
 │   ├── pivot-services.md       Reverse-lookup engines per artifact — hash algo, cost, API/key notes
 │   ├── api-keys.md             Premium/pro API key management and unlocks
+│   ├── opsec-checklist.md      OPSEC checklist for /opsec (what a case exposes of you)
 │   └── tool-cascade-reference.md Tool priority and fallback chains
 │
 ├── guides/                     Worked case walkthroughs

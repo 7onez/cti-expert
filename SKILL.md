@@ -443,18 +443,7 @@ egresses from an IP you choose, and successive calls can egress from different
 ones. It also tunnels the collector's raw-socket TLS cert probe (`/cert-pivot`
 leaf fingerprint) via CONNECT, **failing closed** rather than dialling direct.
 
-> **Raw-socket TLS probes are handled too — nothing dials the target directly
-> behind a proxy.** The cert-SHA probes (`wp_pssl.py`, `wp_recon.py`) and JARM
-> (`jarm.py`) all take their socket from `cti_proxy.proxied_connection`: under an
-> HTTP pool it is **CONNECT-tunnelled and fails closed** (never a direct dial);
-> under a SOCKS pool the in-process socket hook carries it (installed at import via
-> `wp_common`, and `jarm.py`'s own bootstrap) **when PySocks is present in that
-> interpreter** — if it is not (e.g. the `intel.py` pipeline runs tools under
-> `$INTEL_PY`), the hook is absent and these probes **fail closed instead of
-> leaking**, so install `pysocks` there; with no proxy it dials direct. As a
-> policy choice the `/webpivot` analyze path additionally **skips JARM under an
-> HTTP pool** (ten tunnelled handshakes are slow) and runs it under SOCKS / no
-> proxy — that gate honors the env/pool proxy, not just an explicit `--proxy`.
+> **Raw-socket TLS probes stay behind the proxy too** — `wp_pssl`, `wp_recon` and JARM tunnel via CONNECT and fail closed under an HTTP pool; details in `/cti-proxy` (PySocks under `$INTEL_PY`, JARM skip under an HTTP pool).
 
 ```bash
 uv run scripts/proxy/proxy.py add http://user:pass@host:3128 --label res-1
@@ -482,6 +471,9 @@ uv run scripts/proxy/proxy.py disable                 # back to the real IP
   behavior; `socks5://`/`socks5h://` auto-install PySocks on `add` but rotate only
   per run — no in-process failover, and `no_proxy` is not enforced (the global
   socket hook routes everything).
+- **DNS and redirects.** With a proxy configured, the skill's own DNS lookups go through it
+  (DNS-over-HTTPS, `wp_dns`); no answer reads as "unknown", never "dead". A page cannot steer
+  the fetcher into a private or cloud-metadata address (`wp_netguard`).
 - Full reference: `/cti-proxy` (`commands/cti-proxy.md`).
 
 ---
@@ -573,7 +565,7 @@ backing **T2:** op / **T1:** tool or marker, the rails and an example.
 | `/email-deep [email]` | Accounts, breach history, infrastructure |
 | `/subdomain [domain]` | CT logs, brute-force, passive enumeration |
 | `/breach-deep [email]` | Multi-source breach lookup |
-| `/traffic [domain]` | Traffic estimation, ranking, audience data |
+| `/traffic [domain]` | Traffic rank (Tranco; `--netapi` adds NetAPI Top 1M) |
 | `/visitors [domain]` | Full visitor intelligence: tech, geo, sources, analytics |
 | `/techstack [domain]` | Technology fingerprint (CMS, analytics, CDN, server) |
 | `/competitors [domain]` | Competitor & related site discovery |
@@ -583,6 +575,10 @@ backing **T2:** op / **T1:** tool or marker, the rails and an example.
 | `/cld [target]` | ChongLuaDao first-party premium connector |
 | `/threat-check [target]` | IP/domain/URL/hash threat intelligence |
 | `/scam-check [domain]` | Phishing/scam/malicious domain check |
+| `/tor-history [ip]` | Was this IP a Tor relay on a date (ExoneraTor / Onionoo)? |
+| `/breach-names [email]` | Breach names and dates from XposedOrNot; sends the address to a third party |
+| `/c2pa [file]` | Content Credentials (C2PA) of an image or video, read locally |
+| `/free-feeds [target]` | Local OpenPhish (opt-in) and Feodo Tracker feeds only |
 | `/webpivot [url]` | Web-infra pivoting — extract page artifacts |
 | *(automatic — no flag)* | Four layers run on every collection |
 | `/capabilities` | Which optional API keys are configured |
@@ -758,7 +754,7 @@ backing **T2:** op / **T1:** tool or marker, the rails and an example.
 | `/case-timeline [case]` | IntelGraph infrastructure-lifecycle timeline |
 | `/tool-calls [case]` | Audit what the model actually called |
 | `/login-detect [url]` | Find the login form, password field, registration page |
-| `/engage [url]` | GATED — synthetic-persona account in the members area |
+| `/engage [url]` | GATED — synthetic-persona account in the members area (CAPTCHA and temporary e-mail / phone on a confirmed run) |
 
 ---
 
@@ -1092,20 +1088,20 @@ Switch tiers at any point — output adapts immediately.
 
 `experience/guided-flows/` contains step-by-step interactive flows:
 
-- `person-investigation.md` — Full guided person case
-- `domain-reconnaissance.md` — Guided domain sweep
-- `email-investigation.md` — Guided email tracing
-- `rapid-case.md` — 10-minute abbreviated sweep
+- `flow-person-lookup.md` — Guided person case
+- `flow-domain-sweep.md` — Guided domain sweep
+- `flow-image-check.md` — Image authenticity check
 
-Activate: `/flow person` · `/flow domain` · `/flow email` · `/flow quick`
+Activate: `/flow person` · `/flow domain` · `/flow image`
 
 ### Case Templates
 
 `experience/case-templates/` contains pre-built starting configurations:
 
-- `due-diligence.md` — Corporate partner vetting
-- `security-audit.md` — Organization exposure audit
-- `background-check.md` — Individual background research
+- `tpl-due-diligence.md` — Corporate partner vetting
+- `tpl-security-review.md` — Organization exposure audit
+- `tpl-background-check.md` — Individual background research
+- `tpl-index.md` — Template catalog
 
 Activate: `/template run [name]`
 

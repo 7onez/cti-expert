@@ -1081,6 +1081,7 @@ plantuml -tsvg -o assets workflow-case.puml workflow-apikeys.puml workflow-skill
 | `/filmot [mode] [query]` | Filmot —— YouTube 字幕／自动字幕、标题（含不公开视频）、频道查询与改名历史（需密钥；只是提及，绝不归因） |
 | `/cld [target]` ⭐ | ChongLuaDao 第一方高级——URL／AI／IoC／泄露／CVE 裁定；客户端只连 CLD，由 CLD 在服务器侧抓取（需密钥） |
 | `/threat-check [target]` | IP／域名／URL／哈希威胁情报 —— 无密钥来源；有密钥时查询 Spamhaus 黑名单（ZEN/AUTHBL/DBL/ZRD）；Spamhaus Intelligence API 作后备 |
+| `/free-feeds [target]` | 只查本地保存的 OpenPhish（默认关闭，需 `CTI_OPENPHISH_OPT_IN=1`）与 Feodo Tracker——不查其他信誉来源 |
 | `/breach-deep [email]` | 多源泄露查询 |
 | `/breach-names [email]` | 来自 XposedOrNot 的泄露事件名称与日期，无需密钥（会把地址发给第三方，因此仅在你要求时运行） |
 | `/tor-history [ip]` | 该 IP 在某日是否为 Tor 中继（是／否／未知） |
