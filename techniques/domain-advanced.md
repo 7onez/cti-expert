@@ -86,6 +86,10 @@ subfinder -d <domain> -pc ~/.config/subfinder/provider-config.yaml -o subfinder-
 ```
 
 ### Amass — passive-only enumeration
+
+> **On request only.** Automatic runs leave Amass out. Amass v5 starts a background `amass engine`
+> that keeps running after the search and listens on port 4000 of every network interface. Add it
+> with `intel.py subenum <domain> --amass`, then stop the engine when no other scan uses it.
 ```bash
 amass enum -passive -d <domain> -json amass-output.json -timeout 15
 ```

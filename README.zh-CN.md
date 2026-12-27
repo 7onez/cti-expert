@@ -168,6 +168,7 @@
 | **更安全的采集，新增免费来源** | 技能现在也保护*你自己*，并多查询四个来源 | **安全：** 诈骗页面无法再把抓取器重定向到你的内网；启用代理后，DNS 查询也走代理；`/egress-report` 显示案件暴露了你的哪些信息；`/opsec` 输出真正的[检查清单](handbook/opsec-checklist.md)。**无需密钥的来源：** `/tor-history`（该 IP 当天是否为 Tor 中继）、`/threat-check` 中的 Feodo Tracker 与需手动启用的 OpenPhish、`/breach-names`，以及读取图片 Content Credentials 的 `/c2pa`。**Engage** 可完成已确认的注册：简单 CAPTCHA、临时邮箱或公共手机号，失败时向你询问 |
 | **社区贡献** | 免费的页面源码搜索、Nano 钱包和第二个流量排名来源 | **ScanMalware**（`corpus-search` 路由 `scanmalware.source`，无需密钥）：查找哪些被公开扫描的页面包含某个套件字符串或文件名，因此仅用免费来源的运行也能搜索页面源码。命中只是 kit 级线索，绝不是所有者关联；没有命中也不代表该字符串未被使用。`crypto_balance` 支持 **Nano（XNO）** 余额。**`/traffic --netapi`** 仅在你要求时增加 NetAPI Top 1M；子域名按其可注册域名查询 |
 | **社交帖子搜索与后端映射** | 查找谁在社交媒体上发布了某个账号、钱包或域名，以及页面实际调用了哪些服务器 | **`/social-search`** —— Reddit、TikTok 和 YouTube 使用免费来源（[Monid](https://monid.ai) 的免费调用、无需密钥的 [PullPush](https://pullpush.io) 存档），X、Telegram、Facebook、Threads、LinkedIn 和 Instagram 使用付费来源（Monid、[SocialListeningAPI](https://sociallisteningapi.com)）；[THINKPOL](https://think-pol.com) 的存档含已删除的 Reddit 帖子，需其付费套餐。`/cti` 也会自动运行：每个案件都用免费来源，有密钥且案件允许花费时才用付费来源。只是提及，绝不归因。**`/api-map`** —— 只打开一次页面，列出其加载时调用的后端；不点击、不重放任何请求。**Filmot** 链接现在也提供其第二个域名 filmot.org |
+| **`/cti` 自动执行的内容大幅增加** | 文档中写明“自动”、此前却没有任何环节触发的查询，现在会在无人值守运行中执行 | 默认路径的完整运行现在也会枚举子域名、按证书搜索、检查公开存储桶并归类相关站点，并查询案件中的每个域名、IP、账号、文件哈希、AdSense 编号和应用编号：信誉、Microsoft 365 租户、邮件伪造风险、流量排名、账号是否存在、网页搜索、收款方、应用开发者、页面后端。后续轮次发现的主机也会得到免费查询。结果只是线索，绝不是归因；未应答的服务保持待办状态。注册账号、公开扫描和发布仍须先征得同意。详见 [`technique-activation.md`](handbook/technique-activation.md) |
 
 <details>
 <summary><b>v2.12 新功能</b></summary>

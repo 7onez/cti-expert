@@ -4,9 +4,38 @@
 without being asked, and when the on-discovery commands (`/icp`, `/cn-corp`, `/iban`, `/hash-id`)
 fire. `SKILL.md` §2 and `commands/cti.md` point here.
 
+## What the engine runs by itself, and what you run
+
+The matrix below lists what a complete case covers. It does not say who runs it:
+
+- **The engine runs these, with nobody asking:** collection of each host, the leak checks, the
+  corpus routes in `pivot_map.json`, and the full enrichment pass (`intel.py enrich <case>`, which an
+  AUTO-mode `/cti` run starts after round 1). That pass does the case-level steps (subdomains of the
+  seed domains, the Censys certificate search, open buckets, related sites) and then every lookup in
+  [`auto_legs.json`](../intel_engine/tools/kb/references/auto_legs.json):
+
+  | Selector the case holds | Looked up automatically |
+  |---|---|
+  | Domain (seed or first-round owner link) | `/threat-check` in scam mode, `/msftrecon`, SPF/DMARC spoofability, `/traffic` |
+  | Seed domain, also | web search on the domain, `/api-map` on the live page |
+  | IP address | `/threat-check` (includes the Tor relay note) |
+  | Confirmed handle | `/username`, web search on the handle |
+  | SHA-256 file hash | `/threat-check` |
+  | AdSense publisher id | `/sellers` |
+  | App-store id or iOS bundle id on a case host | `/app-developer` |
+
+  A later round that brings new hosts gets a second, unpaid pass. Results are leads in
+  `cases/<case>/enrichment/index.json`; a service that did not answer stays open, never "clean".
+- **You run the rest of the matrix.** Those rows need judgement, a web search the engine cannot do,
+  or a file only you hold. Check `enrichment/index.json` first so nothing runs twice.
+- **Never automatic:** `/engage`, public scan submission, MISP publishing (each asks first), and
+  `/breach-names`, which sends a person's e-mail to a free third party.
+- **Posture:** only `/api-map` loads the investigated site. It is held in a `--passive` run, and on a
+  hostile case it runs only through a proxy. `--review` runs none of this until you approve.
+
 ## Technique Activation Matrix
 
-Which techniques activate per target type in a `/case` run:
+Which techniques a complete `/case` run covers per target type:
 
 | Technique | Person | Domain | Org | Username | Email | IP |
 |-----------|--------|--------|-----|----------|-------|----|

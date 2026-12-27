@@ -1,7 +1,9 @@
 """wp_subenum — subdomain enumeration for a seed apex via the installed passive tools, keyed from .env.
 
-Runs whichever of subfinder / amass (passive) / assetfinder / findomain is installed — searched on
-PATH, in ~/go/bin and in an Osmedeus `external-binaries` tree — unions the names, DNS-verifies them
+Runs whichever of subfinder / assetfinder / findomain is installed — plus amass (passive) only when
+asked with `--amass`: amass v5 starts a background engine that outlives the search and listens on
+port 4000 of every interface, so no automatic run starts it. Tools are searched on
+PATH, in ~/go/bin and in an Osmedeus `external-binaries` tree. Unions the names, DNS-verifies them
 and writes cases/<case>/subenum/<apex>.json. `case_state.frontier()` reads that file and queues the
 LIVE subdomains of a collected apex for next-round collection exactly like the apex (same
 registration = rung-1 join on `apex:<registrable>` at ingest).
@@ -125,10 +127,10 @@ def _provider_value(pid, env):
     return joiner.join(parts) if all(parts) else None
 
 
-def which_tools():
-    """{tool: path} for the enumerators present on this machine."""
+def which_tools(with_amass=False):
+    """{tool: path} for the enumerators present on this machine; amass only when asked for."""
     found = {}
-    for t in ("subfinder", "amass", "assetfinder", "findomain"):
+    for t in ("subfinder", *(("amass",) if with_amass else ()), "assetfinder", "findomain"):
         p = shutil.which(t)
         if not p:
             for d in _TOOL_DIRS:
@@ -231,8 +233,10 @@ def _run(cmd, timeout, env=None):
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
         return r.returncode, r.stdout, (r.stderr or "")[-2000:]
-    except subprocess.TimeoutExpired:
-        return -1, "", f"timeout after {timeout}s"
+    except subprocess.TimeoutExpired as e:      # keep the names it had already printed
+        out = e.stdout or ""
+        return (-1, out.decode("utf-8", "replace") if isinstance(out, bytes) else out,
+                f"timeout after {timeout}s")
     except Exception as e:  # noqa: BLE001
         return -1, "", str(e)
 
@@ -389,20 +393,20 @@ def sync_providers(free_only=False):
     return sync_subfinder_providers(config_path=_skill_provider_config(), env=_load_env(), regenerate=True)
 
 
-def run(apex, case_dir=None, timeout=None, no_resolve=False, free_only=False, sync=None):
+def run(apex, case_dir=None, timeout=None, no_resolve=False, free_only=False, sync=None, with_amass=False):
     env = _load_env()
     # free-only leaves NO key file behind: skip the sync entirely (enumerate_apex uses -pc /dev/null).
     # Otherwise build a FRESH provider config from .env into a skill-owned path (never touch ~/.config)
     # — unless the caller pre-synced (`sync=` from sync_providers()), in which case reuse it.
     cfg = _skill_provider_config()
     sync = sync if sync is not None else sync_providers(free_only=free_only)
-    tools = which_tools()
+    tools = which_tools(with_amass)
     res = {"apex": apex.lower(), "collected_at": _now(), "tools": {t: p for t, p in tools.items()},
            "free_only": free_only, "provider_config": None if free_only else cfg,
            "provider_sync": {"filled": sync["filled"], "kept": sync["kept"], "missing": sync["missing"]},
            "subdomains": [], "live": [], "dead": [], "runs": {}}
     if not tools and not _ghw_on(free_only):
-        res["error"] = ("no enumerator installed (subfinder / amass / assetfinder / findomain) — "
+        res["error"] = ("no enumerator installed (subfinder / assetfinder / findomain) — "
                         "scripts/install.sh --all installs subfinder")
     else:
         with _ghw_case_scope(case_dir):   # the GHW source memoises under THIS case (set in-thread)
@@ -459,6 +463,10 @@ def main(argv=None):
     ap.add_argument("--sync-only", action="store_true", help="only sync subfinder's provider-config from .env")
     ap.add_argument("--free-only", action="store_true", dest="free_only",
                     help="keyless subfinder sources only (no metered provider credit spent)")
+    ap.add_argument("--amass", action="store_true",
+                    help="also run amass -passive; amass v5 leaves an engine running afterwards, "
+                         "listening on port 4000 (stop it with `pkill -f 'amass engine'` once "
+                         "nothing else uses it)")
     ap.add_argument("--pretty", action="store_true")
     a = ap.parse_args(argv)
     if a.sync_only or not a.apex:
@@ -466,7 +474,8 @@ def main(argv=None):
         print(json.dumps({"path": s["path"], "filled": s["filled"], "kept": s["kept"], "missing": s["missing"],
                           "tools": which_tools()}, indent=2))
         return 0
-    res = run(a.apex, case_dir=a.case_dir, timeout=a.timeout, no_resolve=a.no_resolve, free_only=a.free_only)
+    res = run(a.apex, case_dir=a.case_dir, timeout=a.timeout, no_resolve=a.no_resolve, free_only=a.free_only,
+              with_amass=a.amass)
     print(json.dumps(res, ensure_ascii=False, indent=2 if a.pretty else None))
     print(summarize(res), file=sys.stderr)
     return 0

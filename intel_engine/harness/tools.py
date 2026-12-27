@@ -654,15 +654,16 @@ async def github_harvest(args: dict[str, Any]) -> dict[str, Any]:
     "subdomain_enum",
     "Enumerate a seed apex's SUBDOMAINS with the installed passive tools — subfinder (auto-keyed from "
     "the skill's .env: Shodan, SecurityTrails, WhoisXML, CertSpotter, FOFA, IntelX, GitHub, Netlas, "
-    "and any other provider whose key is set), amass -passive, assetfinder, findomain — unions the "
+    "and any other provider whose key is set), assetfinder, findomain — unions the "
     "names, DNS-verifies them and writes cases/<case>/subenum/<apex>.json. The frontier then queues "
     "the LIVE subdomains for next-round collection exactly like the apex (client., api., panel., "
     "shop.… are the same registration, so kb_ingest joins them to the apex on `apex:<registrable>`, "
     "rung 1); dead CT/archive names are recorded, not collected; hoster plumbing (cpanel, webmail, "
     "autodiscover…) is a fact, not a seed. `pipeline open` runs this once per apex automatically; "
-    "call it directly to enumerate a new apex or re-run after adding provider keys. Egress goes to "
+    "call it directly to enumerate a new apex or re-run after adding provider keys. amass=true adds "
+    "amass -passive: only when the ANALYST asks for it, because it leaves an engine running. Egress goes to "
     "the enumeration providers only — the target is never touched here.",
-    {"apex": str, "case": str},  # timeout:int optional
+    {"apex": str, "case": str},  # timeout, free_only, amass optional (tool_params.json)
 )
 async def subdomain_enum(args: dict[str, Any]) -> dict[str, Any]:
     apex = _host(args["apex"])
@@ -676,6 +677,8 @@ async def subdomain_enum(args: dict[str, Any]) -> dict[str, Any]:
     scope = _load_json(os.path.join(case_dir, "scope.json")) or {}
     if _flag(args, "free_only") or (scope.get("constraints") or {}).get("no_spend"):
         cmd.append("--free-only")
+    if _flag(args, "amass"):
+        cmd.append("--amass")
     r = _run(cmd, timeout=900)
     out = os.path.join(case_dir, "subenum", apex + ".json")
     data = _load_json(out)
@@ -2174,8 +2177,11 @@ async def case_loop(args: dict[str, Any]) -> dict[str, Any]:
     "edges. Results are checkpointed in cases/<case>/"
     "enrichment/; a finished lead closes as ran or empty, while missing-key, held, transient-error "
     "and query-only dork/secret leads stay OPEN for a later keyed run or analyst review; a rerun "
-    "never re-buys a closed leg. This does "
-    "not fetch the target or re-collect hosts. It SPENDS credits on metered legs unless free_only "
+    "never re-buys a closed leg. A full run also does the case-level steps (subdomains, Censys "
+    "certificate search, open-bucket exposure, related sites) and every free lookup that fits a "
+    "selector (reputation, M365 tenant, mail spoofing, traffic rank, handle presence, web search, "
+    "AdSense payee, app developer, page backends). It does not re-collect hosts; only the page-"
+    "backend lookup loads the seed site (never with passive, proxy-only on a hostile case). It SPENDS credits on metered legs unless free_only "
     "or the case's scope is no_spend (then only keyless CLD runs and metered vendors read "
     "not_consulted); passive is an egress posture and does NOT hold spend. leak_only=true runs "
     "just the leak fan-out (the harness runs it after round-1 collection, before frontier pivots). "

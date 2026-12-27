@@ -1,0 +1,27 @@
+{
+  "_comment": "Lookups an unattended case runs BY ITSELF - read by case_state._auto_tool_leads and run by enrichment_run (RULE 3). Each row turns one kind of case selector into one ordinary enrichment lead: checkpointed, closed when answered, left open when the service failed. Everything here is a lead or a posture fact, never an owner link, and nothing is written to the KB as an edge. Paid legs, leak checks and corpus searches are planned elsewhere (leak_fanout.json, pivot_map.json). Not listed on purpose: anything that signs up, submits, publishes or messages (engage, webamon_scan, misp_*), and breach-names, which sends a person's e-mail to a free third party and stays on request.",
+  "limits": {
+    "_comment": "max_hop: only hosts at hop <= this (0 = analyst seeds, 1 = first-round owner links) feed the `domain`, `ip`, `pub_id`, `app` and `ios_bundle` selectors; co-tenants and shared-kit hosts never do. leg_seconds: wall-clock cap of one leg. case_steps_seconds: wall-clock cap of the case-level steps that precede the legs (subdomain enumeration, certificate search, exposure, related-site classification).",
+    "max_hop": 1,
+    "leg_seconds": 600,
+    "case_steps_seconds": 1800
+  },
+  "legs": {
+    "_comment": "`on` = selector kind: domain (registrable apex of a case host), seed_domain / seed_host (analyst seeds only), ip, username (confirmed handle), hash (a seeded 64-hex file hash; shorter ones may be password hashes and are never sent), pub_id (AdSense publisher, from the page or ads.txt), app (store id linked by a case host), ios_bundle (iOS bundle id a case host claims; looked up in the App Store only). `op` = an enrichment_run SCRIPTS key. {v} = the selector, {case} = the case directory. `free_only_argv` is added when the run may not spend. `touches_target` = the request reaches the investigated site: never under --passive, and on a hostile case only through a proxy. `not_for` = subject types whose own plan already covers the leg.",
+    "entries": [
+      {"id": "threat-check", "on": "domain", "op": "threat-check", "argv": ["{v}", "--mode", "scam"], "why": "is the domain on a blocklist or in a threat report"},
+      {"id": "threat-check", "on": "ip", "op": "threat-check", "argv": ["{v}"], "why": "is the address on a blocklist, a botnet list or the Tor relay list"},
+      {"id": "threat-check", "on": "hash", "op": "threat-check", "argv": ["{v}"], "why": "is the file known to public malware feeds"},
+      {"id": "msftrecon", "on": "domain", "op": "msftrecon", "argv": ["{v}"], "why": "Microsoft 365 tenant behind the domain and its other tenant domains"},
+      {"id": "email-hygiene", "on": "domain", "op": "email-hygiene", "argv": ["--domains", "{v}"], "not_for": ["person"], "why": "can the domain's mail be spoofed (SPF / DMARC)"},
+      {"id": "traffic", "on": "domain", "op": "traffic", "argv": ["{v}"], "why": "public popularity rank"},
+      {"id": "sellers", "on": "pub_id", "op": "sellers", "argv": ["{v}", "--json"], "why": "legal payee Google lists for the AdSense publisher"},
+      {"id": "app-developer", "on": "app", "op": "app-developer", "argv": ["{v}", "--case", "{case}", "--json"], "why": "developer name, address and contacts on the app-store page"},
+      {"id": "app-developer-ios", "on": "ios_bundle", "op": "app-developer", "argv": ["{v}", "--store", "appstore", "--case", "{case}", "--json"], "why": "developer name, address and contacts on the App Store page"},
+      {"id": "username", "on": "username", "op": "username", "argv": ["{v}"], "why": "platforms where the handle exists; the same handle is not proof of the same person"},
+      {"id": "search", "on": "username", "op": "search-pivot", "argv": ["{v}", "--kind", "handle", "--run", "--json", "--max-queries", "4"], "free_only_argv": ["--free-only"], "why": "search-engine mentions of the handle"},
+      {"id": "search", "on": "seed_domain", "op": "search-pivot", "argv": ["{v}", "--run", "--json", "--max-queries", "6"], "free_only_argv": ["--free-only"], "why": "search-engine footprint and mentions of the domain"},
+      {"id": "api-map", "on": "seed_host", "op": "api-map", "argv": ["https://{v}/", "--case", "{case}"], "touches_target": true, "why": "backend servers the page calls while it loads"}
+    ]
+  }
+}
