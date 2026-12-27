@@ -124,6 +124,13 @@ curl -s "https://<domain>" | grep -oP '(hj\(.hjid.,\K[0-9]+|hs-script\.com/\K[0-
 # WebSearch: "pub-XXXXXXXXXX" site:publicwww.com OR "pub-XXXXXXXXXX"
 ```
 
+**Keyless alternative: ScanMalware page-source search.** PublicWWW, FOFA and urlscan are keyed or metered, so a free-only run skips them; the `scanmalware.source` corpus route needs no key (`intel.py corpus-search scanmalware.source '<text>' --case <case> [--free-only]`; `CTI_SCANMALWARE=0` turns it off). It is weaker than PublicWWW, so read it as a lead list:
+
+- It indexes only URLs someone submitted to ScanMalware (since November 2026). No match does not mean the text is unused.
+- A hit is kit rung **even for an analytics ID**: the index also holds frames and pages passed through on redirects, so the listed host may not be the one serving the text. Each row keeps `final_url`; a different host there is the redirect case.
+- A search of a **page title** is stronger with `title:"…"`. ScanMalware's `title:` filter checks only the title of the final page, so a hit did not come from a frame or a step in a redirect chain.
+- Each row carries its `scan_url`; name ScanMalware as the source when publishing.
+
 **Supported tracking IDs:**
 
 | ID Pattern | Service | Confidence | Example |
