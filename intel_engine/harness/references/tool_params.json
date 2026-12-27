@@ -1166,6 +1166,10 @@
         }
       },
       "subdomain_enum": {
+        "amass": {
+          "type": "boolean",
+          "description": "Also run amass -passive. Only when the analyst asks: amass v5 leaves an engine running that listens on port 4000."
+        },
         "free_only": {
           "type": "boolean",
           "description": "Use keyless providers only — do not let subfinder spend metered keys. Applied automatically when the case scope says no_spend."

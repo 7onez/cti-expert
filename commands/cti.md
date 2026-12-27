@@ -163,7 +163,10 @@ In auto mode:
   forces a lead. Reverse-WHOIS is always previewed first and never bought above `rwhois_auto_cap`;
   a vendor's 402/429 stops that vendor's leads for the rest of the run;
 - one full `intel.py enrich <case>` runs after the leak round (state `enrich_round`); `case_state
-  reopen` re-arms it and the leak fan-out;
+  reopen` re-arms it and the leak fan-out. It does the case-level steps (subdomains, certificate
+  search, open buckets, related sites) and every free lookup that fits a selector the case holds —
+  the table is in `handbook/technique-activation.md`. A later round with new hosts gets a second,
+  unpaid pass;
 - **proxy-failed hosts are re-collected once** before any hand-back: a case host whose earlier live
   fetch failed on the proxy side (tunnel 50x/401, proxy unreachable) and was never fetched through
   the exit-rotation path (no `meta.live_fetch`) is re-collected through it whatever the case

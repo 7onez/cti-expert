@@ -1669,28 +1669,48 @@ async def _leak_round(case: str, *, hostile: bool) -> None:
 
 async def _full_enrich_round(case: str, *, hostile: bool) -> None:
     """AUTO mode only (state.json approval_mode == "auto"): ONE full `intel.py enrich <case>` pass
-    (no --leak-only), so every lead class auto mode may approve (enrichment_run._auto_classes —
-    e.g. Telegram account-age leads) runs in an unattended run. Once per case, recorded in
-    state.json `enrich_round` like `leak_round`. REVIEW mode: nothing runs here — the analyst
-    approves enrichment leads per item, as before."""
+    (no --leak-only) — the case-level steps, the automatic legs (auto_legs.json) and every lead
+    class auto mode may approve (enrichment_run._auto_classes). Recorded in state.json
+    `enrich_round` like `leak_round`. A later round that brought hosts with untried free leads gets
+    a --free-only pass, so what round 2+ finds is looked up too while paid legs stay bought once.
+    REVIEW mode: nothing runs here — the analyst approves enrichment leads per item, as before."""
     import case_state as cs
     try:
-        auto = cs.load_state(case).get("approval_mode") == "auto"
-    except Exception:  # noqa: BLE001 — unreadable state: never assume consent
-        auto = False
-    if auto:
-        await _enrich_pass(case, hostile=hostile, marker="enrich_round", leak_only=False)
+        st = cs.load_state(case)
+        if st.get("approval_mode") != "auto":
+            return
+        later = bool(st.get("enrich_round"))
+        if later and not _untried_free_leads(case):
+            return
+    except Exception as e:  # noqa: BLE001 — unreadable state: never assume consent
+        _log(f"  full enrichment skipped (state unreadable: {e})")
+        return
+    await _enrich_pass(case, hostile=hostile, marker="" if later else "enrich_round",
+                       leak_only=False, free_only=later)
 
 
-async def _enrich_pass(case: str, *, hostile: bool, marker: str, leak_only: bool) -> None:
-    """One `intel.py enrich <case>` pass, once per case: skipped when state.json[`marker`] is
-    set, and the attempt (ran_at, exit) recorded there whatever its outcome. HARNESS_NO_ENRICH
-    smoke → --free-only; hostile → --passive."""
+def _untried_free_leads(case: str) -> list[str]:
+    """Keys of open, runnable, unpaid enrichment leads no pass has attempted yet."""
+    import case_state as cs
+    import enrichment_run as er
+    fr = cs.frontier(case)
+    tried = {r["key"] for r in fr.get("enrichment_results") or []}
+    return [ld["key"] for ld in fr.get("enrichment_leads") or []
+            if ld.get("run") and ld["key"] not in tried
+            and not any(op in er.METERED for op in er._lead_ops(ld))]
+
+
+async def _enrich_pass(case: str, *, hostile: bool, marker: str, leak_only: bool,
+                       free_only: bool = False) -> None:
+    """One `intel.py enrich <case>` pass. With a `marker` it runs once per case: skipped when
+    state.json[`marker`] is set, and the attempt (ran_at, exit) recorded there whatever its
+    outcome. HARNESS_NO_ENRICH smoke → --free-only; hostile → --hostile (a leg that loads the site
+    goes through a proxy or is held)."""
     import case_state as cs
     what = "leak fan-out" if leak_only else "full enrichment"
     rerun = f"intel.py enrich {case}" + (" --leak-only" if leak_only else "")
     try:
-        if cs.load_state(case).get(marker):
+        if marker and cs.load_state(case).get(marker):
             return
     except Exception as e:  # noqa: BLE001 — unreadable state: skip rather than risk a repeat
         _log(f"  {what} skipped (state unreadable: {e}) — run {rerun}")
@@ -1698,10 +1718,10 @@ async def _enrich_pass(case: str, *, hostile: bool, marker: str, leak_only: bool
     cmd = [sys.executable, os.path.join("tools", "intel.py"), "enrich", case]
     if leak_only:
         cmd.append("--leak-only")
-    if T.SMOKE:
+    if T.SMOKE or free_only:
         cmd.append("--free-only")
     if hostile:
-        cmd.append("--passive")
+        cmd.append("--hostile")
     rc = None
     try:
         r = await asyncio.to_thread(T._run, cmd, 1800)
@@ -1715,6 +1735,8 @@ async def _enrich_pass(case: str, *, hostile: bool, marker: str, leak_only: bool
         _log(f"  {what} failed: {e}")
     if rc != 0:
         _log(f"  → open legs stay on the frontier; rerun: {rerun}")
+    if not marker:
+        return
     try:
         st = cs.load_state(case)
         st[marker] = {"ran_at": datetime.datetime.now(datetime.timezone.utc)

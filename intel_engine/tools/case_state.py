@@ -1695,6 +1695,81 @@ def _person_profile_leads(case, leads):
 
 
 
+# AUTOMATIC LEGS: the keyless, type-matched lookups every full run fires by itself. The table is
+# reference DATA (tools/kb/references/auto_legs.json); unreadable → no automatic leg, said loudly
+# by the loader. Selectors come from the OWNER side of the case only, like the leak fan-out.
+_AUTO_FALLBACK = {"limits": {"max_hop": 0, "leg_seconds": 600, "case_steps_seconds": 1800}, "legs": []}
+try:
+    _AUTO_REF = _kb_refs.load_ref(_kb_refs.ref_path(_kb_refs.__file__, "auto_legs.json"), _AUTO_FALLBACK)
+except Exception:  # noqa: BLE001
+    _AUTO_REF = _AUTO_FALLBACK
+AUTO_LEGS = list((_AUTO_REF["legs"].get("entries") if isinstance(_AUTO_REF.get("legs"), dict)
+                  else _AUTO_REF.get("legs")) or [])
+AUTO_LIMITS = {**_AUTO_FALLBACK["limits"], **(_AUTO_REF.get("limits") or {})}
+_SHA256_RE = re.compile(r"[0-9a-f]{64}", re.I)
+
+
+def _note_auto_selectors(obj, host, hop, out):
+    """Add the auto-leg selectors one owner-side raw carries to `out` ({kind: {value: origin host}})."""
+    if hop > int(AUTO_LIMITS["max_hop"]):
+        return
+    if (obj.get("meta") or {}).get("kind") == "ip":
+        out.setdefault("ip", {}).setdefault(host, host)
+        return
+    apex = _frontier_apex(host)
+    if never_seed(apex):          # a platform, vendor or benign-marked host is not the subject
+        return
+    out.setdefault("domain", {}).setdefault(apex, host)
+    if hop == 0:
+        out.setdefault("seed_domain", {}).setdefault(apex, host)
+        out.setdefault("seed_host", {}).setdefault(host, host)
+    for piv in obj.get("pivots") or []:
+        kind, val = str(piv.get("kind") or ""), str(piv.get("value") or "").strip()
+        if not val:
+            continue
+        # ads.txt also lists other exchanges' ids: only Google's (graded high) are in sellers.json
+        if kind in ("tracker:google_adsense", "tracker:adsense") or (
+                kind == "adstxt_publisher" and val.startswith("pub-") and piv.get("confidence") == "high"):
+            out.setdefault("pub_id", {}).setdefault("pub-" + val.rsplit("pub-", 1)[-1], host)
+        elif kind == "ios_bundle_id":     # looks like an Android package, so the store must be named
+            out.setdefault("ios_bundle", {}).setdefault(val, host)
+        elif kind in ("app:android_package", "app:ios_app_id"):
+            out.setdefault("app", {}).setdefault(val, host)
+
+
+def _auto_tool_leads(case, leads, sels):
+    """Fold the automatic legs into the enrichment-lead map: one lead per (leg, selector)."""
+    if not AUTO_LEGS:
+        return
+    for n in (load_state(case).get("nodes") or {}).values():
+        if isinstance(n, dict) and n.get("route") == "seed" and int(n.get("hop") or 0) == 0:
+            t, v = str(n.get("type") or ""), str(n.get("selector") or "").strip()
+            if t == "ip" or (t == "hash" and _SHA256_RE.fullmatch(v)):
+                sels.setdefault(t, {}).setdefault(v, "seed")
+    try:
+        for s in leak_selectors(case):
+            if s["type"] == "username":
+                sels.setdefault("username", {}).setdefault(s["value"], s["origin"])
+    except Exception:  # noqa: BLE001 — a broken selector read never blocks the frontier
+        pass
+    subject, cdir = subject_type(case), os.path.abspath(_case_dir(case))
+    for leg in AUTO_LEGS:
+        if subject in (leg.get("not_for") or ()):
+            continue
+        for v, origin in sorted((sels.get(leg.get("on")) or {}).items()):
+            if v.startswith("-"):      # page-supplied text must never read as a command option
+                continue
+            key = f"{leg['id']}:{v}"
+            argv = [str(a).replace("{v}", v).replace("{case}", cdir) for a in leg["argv"]]
+            lead = {"tool": leg["id"], "value": v, "key": key, "cost": "free",
+                    "run": [{"op": leg["op"], "argv": argv}], "auto": True,
+                    "why": f"{leg.get('why') or leg['id']} ({origin})"}
+            for k in ("free_only_argv", "touches_target"):
+                if leg.get(k):
+                    lead[k] = leg[k]
+            leads.setdefault(("auto", key), lead)
+
+
 def _censys_search_candidates(cdir, cands, seed_apexes, deferred=None):
     """Frontier seeds from cases/<id>/censys_search.json — hostnames Censys saw serving one of the
     estate's EXACT leaf certificates. An exact cert SHA-256 match is an owner link (the same standard
@@ -2043,7 +2118,7 @@ def frontier(case, max_new=8):
     collected = collected_hosts(cdir)
     consumed = {h.lower() for h in st.get("consumed", [])}
     seed_apexes = {_frontier_apex(h) for h in collected} | {_frontier_apex(h) for h in consumed}
-    cands, leads, enr = {}, {}, {}
+    cands, leads, enr, auto_sels = {}, {}, {}, {}
     deferred = _new_deferred()
     _SUBS.clear()
     leaves = []
@@ -2079,8 +2154,10 @@ def frontier(case, max_new=8):
         _metered_leads_from_raw(obj, leads)
         if host not in tiers:
             _enrichment_leads_from_raw(obj, enr)
+            _note_auto_selectors(obj, host, hops.get(host, _unknown_hop(hops, depth)), auto_sels)
     _leak_leads(case, enr)
     _person_profile_leads(case, enr)          # no-op unless scope.json subject_type == person
+    _auto_tool_leads(case, enr, auto_sels)
     # MO-neighbour: seed ONLY from the CLASSIFIED case-wide file (Phase B), never from the raw
     # per-host discovery block — a same_mo / unrelated co-tenant must not grow the estate.
     _mo_same_registrant_candidates(cdir, cands, seed_apexes, deferred)

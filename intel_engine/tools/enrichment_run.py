@@ -7,6 +7,7 @@ its successful calls again. The caller supplies spend posture; no producer displ
 is ever interpreted as a command.
 """
 import argparse
+import functools
 import hashlib
 import json
 import os
@@ -37,7 +38,17 @@ SCRIPTS = {
     # @handle → numeric id + creation date (read-only resolve on the research session; a numeric
     # id is dated offline). Free; no session → `unavailable`, the lead stays open.
     "telegram": os.path.join(ROOT, "WebPivot", "tools", "wp_telegram.py"),
+    # automatic legs (tools/kb/references/auto_legs.json) — keyless, type-matched, leads only
+    "threat-check": os.path.join(ROOT, "..", "scripts", "osint", "reputation_check.py"),
+    "msftrecon": os.path.join(ROOT, "..", "scripts", "osint", "msft_recon.py"),
+    "traffic": os.path.join(ROOT, "..", "scripts", "osint", "traffic_rank.py"),
+    "username": os.path.join(ROOT, "..", "scripts", "osint", "username_enum.py"),
+    "search-pivot": os.path.join(ROOT, "tools", "search_pivot.py"),
+    "sellers": os.path.join(ROOT, "WebPivot", "tools", "wp_sellers.py"),
+    "app-developer": os.path.join(ROOT, "WebPivot", "tools", "wp_appdev.py"),
+    "api-map": os.path.join(ROOT, "WebPivot", "tools", "wp_apimap.py"),
 }
+_AUTO_OPS = frozenset(leg["op"] for leg in case_state.AUTO_LEGS)
 METERED = {"email-deep", "intelx", "hudsonrock"}   # spend-gated legs held under free-only/no_spend/defer.
 # Lead classes that act from the analyst's own account: never run on discovery. The runner holds
 # them (`held`, policy awaiting_approval, lead stays open) until a run names the class in
@@ -169,7 +180,7 @@ def _ledger_delta(ledger, before):
     return rows
 
 
-def _call(op, argv, case_dir, hide_env=None):
+def _call(op, argv, case_dir, hide_env=None, free_only=False):
     cmd = [sys.executable, SCRIPTS[op], *argv]
     if op == "email-deep":
         cmd += ["--case", case_dir]
@@ -177,6 +188,8 @@ def _call(op, argv, case_dir, hide_env=None):
     for name in hide_env or ():
         env[name] = ""
     env["WP_CASE_DIR"] = case_dir
+    if free_only:
+        env["CTI_FREE_ONLY"] = "1"
     wp = os.path.join(ROOT, "WebPivot", "tools")
     if wp not in sys.path:
         sys.path.insert(0, wp)
@@ -185,6 +198,8 @@ def _call(op, argv, case_dir, hide_env=None):
     ledger = api_usage._log_path()
     before = os.path.getsize(ledger) if os.path.isfile(ledger) else 0
     timeout = wp_timeouts.resolve_call_timeout()
+    if op in _AUTO_OPS:          # a stuck free service must not hold up the rest of the case
+        timeout = min(timeout, int(case_state.AUTO_LIMITS["leg_seconds"]))
     try:
         r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=timeout)
         result = {"returncode": r.returncode, "stdout": r.stdout, "stderr": r.stderr[-1000:]}
@@ -460,6 +475,8 @@ def _judge(op, result, memo=None, argv=None):
         return ("ran" if count else "empty"), _cld_summary(data), memo
     if op == "telegram":
         return _judge_telegram(data) + (memo,)
+    if op in _AUTO_JUDGES and not data.get("error"):
+        return _AUTO_JUDGES[op](data) + (memo,)
     if data.get("error") or data.get("skipped"):
         reason = data.get("error") or data.get("skipped")
         return "retry", _short(reason), memo
@@ -491,6 +508,81 @@ def _judge(op, result, memo=None, argv=None):
         n = len(data.get("numeric_suffix_hints") or [])
         return ("ran" if n else "empty"), f"numeric-suffix hints={n} (hypotheses)", memo
     return "ran", f"{op} completed", memo
+
+
+# ---- automatic legs: (outcome, summary). A service that did not answer is `retry`, never `empty`.
+def _judge_threat(d):
+    if not any(isinstance(s, dict) and s.get("status") == "ok" for s in (d.get("sources") or {}).values()):
+        return "retry", "threat-check: no feed answered"
+    signals = [str(s) for s in d.get("signals") or []]
+    return ("ran" if signals else "empty"), _short(
+        f"threat-check {d.get('verdict')} ({d.get('confidence')}): " + ("; ".join(signals) or "no signal"))
+
+
+def _judge_msft(d):
+    tenant = d.get("tenant") or {}
+    if tenant.get("tenant_id"):
+        others = [x for x in (d.get("tenant_domains") or {}).get("domains") or [] if x != d.get("domain")]
+        return "ran", _short(f"{d.get('verdict')}; tenant {tenant['tenant_id']}"
+                             + (f"; other tenant domains: {', '.join(others)}" if others else ""))
+    return "empty", _short(d.get("verdict") or "no tenant resolved")
+
+
+def _judge_traffic(d):
+    row = (d.get("results") or [{}])[0].get("tranco") or {}
+    if row.get("status") != "ok":
+        return "retry", _short(f"traffic rank: {row.get('status') or 'no answer'}")
+    return (("ran", f"Tranco rank #{row.get('latest_rank')}") if row.get("ranked")
+            else ("empty", "not in the Tranco top 1M"))
+
+
+def _judge_username(d):
+    rows = [r for r in d.get("results") or [] if isinstance(r, dict)]
+    found = [str(r.get("platform")) for r in rows if r.get("exists") is True]
+    unknown = [str(r.get("platform")) for r in rows if r.get("exists") is None]
+    tail = f"; no answer from {', '.join(unknown)}" if unknown else ""
+    if found:
+        return "ran", _short(f"handle exists on {', '.join(found)} (not proof of the same person){tail}")
+    if rows and len(unknown) == len(rows):
+        return "retry", "username: no platform answered"
+    return "empty", _short(f"handle not found on {len(rows) - len(unknown)} platform(s){tail}")
+
+
+def _judge_search(d):
+    rows = [r for r in d.get("executed") or [] if isinstance(r, dict)]
+    answered = [r for r in rows if r.get("via")]
+    if not answered:
+        return "retry", _short("search: no query was answered — " + str(
+            (rows[0].get("free_failed") if rows else "") or "nothing executed"))
+    hosts = d.get("found_hosts") or []
+    text = f"search: {len(answered)}/{len(rows)} queries answered, {len(hosts)} host(s)"
+    return ("ran" if hosts else "empty"), _short(text + (f": {', '.join(hosts)}" if hosts else ""))
+
+
+def _judge_sellers(d):
+    rows = {k: v for k, v in (d.get("results") or {}).items() if isinstance(v, dict)}
+    return (("ran", _short("; ".join(
+        f"{k}: {v.get('name') or 'name withheld'} {v.get('domain') or ''}".strip() for k, v in rows.items())))
+        if rows else ("empty", "publisher not in Google's sellers.json"))
+
+
+def _judge_app(d):
+    dev = d.get("developer") or {}
+    if not dev:
+        return "empty", _short(d.get("note") or "no developer record")
+    return "ran", _short("app developer: " + ", ".join(
+        str(dev[k]) for k in ("name", "legal_name", "email", "phone", "website") if dev.get(k)))
+
+
+def _judge_apimap(d):
+    hosts = [f"{b.get('host')} ({b.get('relation')})" for b in d.get("backends") or []]
+    return (("ran", _short(f"page calls {len(hosts)} backend(s): {', '.join(hosts)}")) if hosts
+            else ("empty", "the page made no API call while loading"))
+
+
+_AUTO_JUDGES = {"threat-check": _judge_threat, "msftrecon": _judge_msft, "traffic": _judge_traffic,
+                "username": _judge_username, "search-pivot": _judge_search, "sellers": _judge_sellers,
+                "app-developer": _judge_app, "api-map": _judge_apimap}
 
 
 _TG_ABSENT = ("UsernameNotOccupied", "UsernameInvalid", "No user has", "Nobody is using")
@@ -866,11 +958,24 @@ def _ledger_auto_approval(case, lead):
                      "%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
 
 
+def _target_held(passive, hostile):
+    """Why a leg that loads the investigated site must wait, or '' when it may run."""
+    if passive:
+        return "passive"
+    if hostile:
+        import wp_common  # noqa: F401 — installs the egress pool, which proxy_active() reads
+        import wp_netguard
+        if not wp_netguard.proxy_active():
+            return "hostile_no_proxy"
+    return ""
+
+
 def run_case(case, free_only=False, passive=False, call=None, defer_metered=False, reopen_legacy=False,
-             leak_only=False, approve=()):
+             leak_only=False, approve=(), hostile=False):
     """Run eligible leads once; checkpoint results and close only accounted-for legs.
 
-    `passive` is an egress posture flag and does not block third-party enrichment. Non-executable
+    `passive` never blocks third-party lookups; it holds only a leg that loads the investigated
+    site (`touches_target`), which `hostile` allows through a proxy alone. Non-executable
     dork/secret query leads remain open for the slash-command agent to execute and review.
     `leak_only` runs just the leak fan-out leads (the harness's round-1 step). Every run ends by
     writing the per-selector leak coverage table (enrichment/leak_coverage.json). Leads carrying
@@ -889,7 +994,8 @@ def run_case(case, free_only=False, passive=False, call=None, defer_metered=Fals
     if ambiguous:
         print(f"   enrichment: {len(ambiguous)} legacy held/unavailable lead(s) are runnable now but "
               "cannot be distinguished from manual analyst closure; pass --reopen-legacy to reopen")
-    invoke = call or _call
+    no_metered = bool(hold or defer_metered)
+    invoke = call or functools.partial(_call, free_only=no_metered)
     results = []
     approve = set(approve or ())
     auto_classes = _auto_classes(case) - approve
@@ -902,6 +1008,9 @@ def run_case(case, free_only=False, passive=False, call=None, defer_metered=Fals
             continue
         key = lead["key"]
         ops = _lead_ops(lead)
+        if no_metered and lead.get("free_only_argv"):
+            run = [{**step, "argv": [*step["argv"], *lead["free_only_argv"]]} for step in run]
+        blocked = _target_held(passive, hostile) if lead.get("touches_target") else ""
         policy, rc, t0 = "", None, time.monotonic()
         if lead.get("approval") in auto_classes:
             _ledger_auto_approval(case, lead)
@@ -911,6 +1020,11 @@ def run_case(case, free_only=False, passive=False, call=None, defer_metered=Fals
             summary = (f"held: awaiting analyst approval — runs on the research account only after "
                        f"`enrich <case> --approve {lead['approval']}`")
             awaiting.setdefault(lead["approval"], []).append(lead.get("value") or key)
+        elif blocked:
+            reason, policy = "held", blocked
+            summary = ("held: this lookup loads the investigated site — "
+                       + ("not in a passive run" if blocked == "passive"
+                          else "the case is hostile and no proxy is set"))
         elif defer_metered and any(op in METERED for op in ops):
             reason, policy = "held", "defer_metered"
             summary = "held: default loop defers metered enrichment; rerun full/keyed collection"

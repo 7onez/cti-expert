@@ -402,7 +402,8 @@ def cmd_open(a):
         _censys_certs_once(case_dir, raw_files)
 
     # 1c) subdomain enumeration — ONCE per apex per case via the installed passive tools
-    #     (subfinder / amass / assetfinder / findomain, subfinder keyed from the skill-owned config).
+    #     (subfinder / assetfinder / findomain, subfinder keyed from the skill-owned config; amass
+    #     only on request — it leaves an engine running).
     #     never under --no-collect; keyless-only under a no-spend scope or --free-only.
     #     A .onion never goes to the enumerators: subfinder & co. query clearnet APIs for it and the
     #     DNS-verify step resolves every name through the system resolver (skipped_policy 'onion').
@@ -488,7 +489,8 @@ def cmd_open(a):
     # 5) Execute structured identity/exposure leads before the generated assessment.
     # --no-collect is a zero-egress handoff; its caller invokes `enrich` afterward.
     if not getattr(a, "no_collect", False) and not getattr(a, "no_enrich", False):
-        _run_enrichment(a.case, free_only=getattr(a, "free_only", False))
+        _run_enrichment(a.case, free_only=getattr(a, "free_only", False),
+                        passive=getattr(a, "passive", False))
 
     # 5) cluster intelligence assessment (ICD-203) -> cases/<case>/assessment.md
     if not a.no_report:
@@ -540,15 +542,56 @@ def cmd_open(a):
           f"(hand-written; this loop's render stays in loop_assessment.md)")
 
 
+def _case_steps(case, free_only=False):
+    """The case-level collection steps `open` runs, for a case the harness collected: subdomain
+    enumeration of the seed apexes, the one Censys certificate search, GrayHatWarfare exposure and
+    the related-site classification. The frontier reads what they write. Each is idempotent per
+    case, honours no_spend / free_only itself and never raises. One wall-clock budget covers them
+    all (auto_legs.json), so a stuck enumerator cannot stall an unattended run."""
+    import time
+    import case_state as cs
+    sys.path.insert(0, WP)
+    import wp_timeouts
+    case_dir = os.path.join(ROOT, "cases", case)
+    raw_files = _all_raw(case_dir)
+    if not raw_files:
+        return
+    free_only = free_only or _case_no_spend(case_dir)
+    hops, depth = cs._hops_and_depth(cs.load_state(case))
+    tiers = cs.tier_hosts(case_dir)
+    own = [h for h in _case_hosts(case_dir)
+           if h not in tiers and not cs.is_leaf(h, hops, depth) and not cs.never_seed(cs._frontier_apex(h))
+           and not collect_core.wp_exhaust.is_onion_host(h)]
+    seeds = [h for h in own if hops.get(h, cs._unknown_hop(hops, depth)) == 0]
+    saved = os.environ.get(wp_timeouts.DEADLINE_ENV)
+    deadline = time.time() + int(cs.AUTO_LIMITS["case_steps_seconds"])
+    os.environ[wp_timeouts.DEADLINE_ENV] = repr(min(deadline, wp_timeouts.phase_deadline() or deadline))
+    try:
+        if not free_only:
+            _censys_certs_once(case_dir, raw_files)
+        _subenum_once(case_dir, seeds, free_only=free_only)
+        if _ghw_fire(case_dir, free_only=free_only):
+            _write_ghw_exposure(case_dir, case, own)
+        _write_mo_neighbours(case_dir, case)
+    finally:
+        if saved is None:
+            os.environ.pop(wp_timeouts.DEADLINE_ENV, None)
+        else:
+            os.environ[wp_timeouts.DEADLINE_ENV] = saved
+
+
 def _run_enrichment(case, free_only=False, passive=False, defer_metered=False,
-                    reopen_legacy=False, leak_only=False, approve=()):
+                    reopen_legacy=False, leak_only=False, approve=(), case_steps=False, hostile=False):
     if _refuse_closed(case):     # `enrich <case>` (CLI / case_enrich) spends: a closed case never does
         return
     _load_env()   # CLI/MCP enrich path never enters cmd_open/cmd_loop; without this the root
                   # .env keys (the /apikeys setup) are invisible and every keyed lead reads unavailable
     os.environ["INTEL_CASE"] = case   # (#23) standalone `enrich <case>` never calls _export_run_env
+    if case_steps and not leak_only:
+        _case_steps(case, free_only=free_only)
     import enrichment_run
     enrichment_run.run_case(case, free_only=free_only, passive=passive,
+                            hostile=hostile or _case_hostile(case),
                             defer_metered=defer_metered, reopen_legacy=reopen_legacy,
                             leak_only=leak_only, approve=approve)
 
@@ -643,7 +686,7 @@ def _subenum_once(case_dir, hosts, timeout=None, free_only=False, jobs=4):
         tools = wp_subenum.which_tools()
         no_spend = free_only or _case_no_spend(case_dir)
         if not tools and not wp_subenum._ghw_on(no_spend):
-            print("   subdomain enumeration: no enumerator installed (subfinder/amass/assetfinder/findomain) — skipped")
+            print("   subdomain enumeration: no enumerator installed (subfinder/assetfinder/findomain) — skipped")
             return
         apexes = sorted({_cs._frontier_apex(h) for h in hosts if h and "." in h})
         todo = [a for a in apexes if a and not re.fullmatch(r"[\d.]+", a)
@@ -2408,11 +2451,16 @@ def main():
     o.add_argument("--classification", default="UNCLASSIFIED//FOR OFFICIAL USE ONLY",
                    help="classification banner for the assessment")
     o.set_defaults(func=cmd_open)
-    e = sub.add_parser("enrich", help="run matching case identity/exposure legs (no host re-fetch)")
+    e = sub.add_parser("enrich", help="run the case-level steps and every matching lookup "
+                                      "(no host is collected again)")
     e.add_argument("case")
     e.add_argument("--free-only", action="store_true")
     e.add_argument("--passive", action="store_true",
-                   help="third-party only; does not imply no metered credits")
+                   help="third-party only: nothing loads the investigated site; does not imply "
+                        "no metered credits")
+    e.add_argument("--hostile", action="store_true",
+                   help="hostile target: a lookup that loads the investigated site runs only "
+                        "through a proxy (a hostile case scope sets this by itself)")
     e.add_argument("--reopen-legacy", action="store_true",
                    help="reopen old skipped/unavailable closures without runner evidence; "
                         "use only after reviewing analyst-owned closure decisions")
@@ -2426,7 +2474,8 @@ def main():
     e.set_defaults(func=lambda a: _run_enrichment(a.case, free_only=a.free_only,
                                                   passive=a.passive,
                                                   reopen_legacy=a.reopen_legacy,
-                                                  leak_only=a.leak_only, approve=a.approve))
+                                                  leak_only=a.leak_only, approve=a.approve,
+                                                  case_steps=True, hostile=a.hostile))
 
 
     lp = sub.add_parser("loop", help="resumable convergence feedback loop (collect→assess→chase gaps)")
