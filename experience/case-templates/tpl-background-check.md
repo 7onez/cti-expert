@@ -36,10 +36,9 @@ A comprehensive investigation workflow for researching individuals.
 
 **Search Queries:**
 ```
-/scan "{{full_name}}" {{location}}
-/dorking "{{full_name}}" {{location}} (profile OR directory)
-/dorking "{{full_name}}" intitle:"{{location}}"
-/verify identity "{{full_name}}" --location {{location}}
+/query "{{full_name}} {{location}} (profile OR directory)"
+/query "{{full_name}} intitle:{{location}}"
+Cross-check identity across at least two independent public sources.
 ```
 
 **Expected Findings:**
@@ -76,31 +75,30 @@ If no matches found:
 
 1. **Professional Networks**
 ```
-/dorking "{{full_name}}" LinkedIn
-/dorking "{{full_name}}" {{location}} site:linkedin.com/in
-/scan "{{full_name}}" --platform linkedin
+/query "{{full_name}} LinkedIn"
+/query "{{full_name}} {{location}} site:linkedin.com/in"
 ```
 
 2. **Social Media**
 ```
-/dorking "{{full_name}}" (Twitter OR X) {{location}}
-/dorking "{{full_name}}" Facebook profile
-/dorking "{{full_name}}" Instagram {{location}}
-/dorking "@{{full_name}}" - site:twitter.com
+/query "{{full_name}} (Twitter OR X) {{location}}"
+/query "{{full_name}} Facebook profile"
+/query "{{full_name}} Instagram {{location}}"
+/query "site:twitter.com {{full_name}}"
 ```
 
 3. **Specialized Platforms**
 ```
-/dorking "{{full_name}}" GitHub OR Stack Overflow
-/dorking "{{full_name}}" Medium OR Substack
-/dorking "{{full_name}}" YouTube channel
-/dorking "{{full_name}}" Pinterest OR TikTok
+/query "{{full_name}} GitHub OR Stack Overflow"
+/query "{{full_name}} Medium OR Substack"
+/query "{{full_name}} YouTube channel"
+/query "{{full_name}} Pinterest OR TikTok"
 ```
 
 4. **Forum/Community Presence**
 ```
-/dorking "{{full_name}}" OR "{{username}}" (forum OR reddit)
-/dorking "{{full_name}}" site:quora.com
+/query "{{full_name}} OR {{username}} forum OR reddit"
+/query "site:quora.com {{full_name}}"
 ```
 
 **Expected Findings:**
@@ -132,24 +130,24 @@ For each profile found, check:
 
 **Employment Verification:**
 ```
-/dorking "{{full_name}}" "{{claimed_employer}}"
-/dorking "{{full_name}}" {{location}} "worked at" OR "employed"
-/scan "{{full_name}}" --employment-history
-/follow "{{full_name}}" --colleagues {{claimed_employer}}
+/query "{{full_name}} {{claimed_employer}}"
+/query "{{full_name}} {{location}} worked at OR employed"
+/query "{{full_name}} employment history"
+/query "{{full_name}} {{claimed_employer}} colleague"
 ```
 
 **Education Verification:**
 ```
-/dorking "{{full_name}}" "{{claimed_school}}" alumni OR graduate
-/dorking "{{full_name}}" site:alumni.{{school_domain}}
-/dorking "{{full_name}}" "class of" {{graduation_year}}
+/query "{{full_name}} {{claimed_school}} alumni OR graduate"
+/query "site:alumni.{{school_domain}} {{full_name}}"
+/query "{{full_name}} class of {{graduation_year}}"
 ```
 
 **Professional Credentials:**
 ```
-/dorking "{{full_name}}" "{{certification}}" license OR certified
-/dorking "{{full_name}}" site:{{professional_association}}.org
-/scan "{{full_name}}" --certifications
+/query "{{full_name}} {{certification}} license OR certified"
+/query "site:{{professional_association}}.org {{full_name}}"
+/query "{{full_name}} certification license"
 ```
 
 **Credential Red Flags:**
@@ -171,28 +169,29 @@ For each profile found, check:
 **Search Strategy:**
 ```
 # Comprehensive search
-/scan "{{full_name}}" --comprehensive
+/query "{{full_name}}"
 
 # Timeline reconstruction
-/chrono "{{full_name}}" --from {{earliest_year}}
+/timeline "{{full_name}}"   (start at {{earliest_year}} if known)
 
 # Connection mapping
-/follow "{{full_name}}" --discover-connections
+/crossref
+/graph
 
 # Content analysis
-/dorking "{{full_name}}" (blog OR article OR interview)
+/query "{{full_name}} (blog OR article OR interview)"
 ```
 
 **Footprint Components:**
 
 | Component | What to Find | Tools |
 |-----------|--------------|-------|
-| Profiles | All social accounts | /scan, /dorking |
-| Content | Posts, articles, comments | /dorking, /chrono |
-| Photos | Public images | Reverse image search |
-| Connections | Associates, colleagues | /follow |
-| Interests | Groups, forums, topics | Content analysis |
-| Timeline | Activity over time | /chrono |
+| Profiles | All social accounts | /query, /username |
+| Content | Posts, articles, comments | /query, /timeline |
+| Photos | Public images | /reverse-image |
+| Connections | Associates, colleagues | /crossref, /graph |
+| Interests | Groups, forums, topics | /query |
+| Timeline | Activity over time | /timeline |
 
 **Privacy Assessment:**
 ```
@@ -224,23 +223,23 @@ Low Exposure (privacy-conscious):
 
 **Public Records Search:**
 ```
-/dorking "{{full_name}}" {{location}} court OR lawsuit
-/dorking "{{full_name}}" arrest OR charged OR indictment
-/dorking "{{full_name}}" "sex offender" OR "criminal record"
-/scan "{{full_name}}" --public-records
+/query "{{full_name}} {{location}} court OR lawsuit"
+/query "{{full_name}} arrest OR charged OR indictment"
+/query "{{full_name}} sex offender OR criminal record"
+/query "{{full_name}} {{location}} public records"
 ```
 
 **News and Media:**
 ```
-/news "{{full_name}}" {{location}} --years 10
-/dorking "{{full_name}}" {{location}} news OR article
+/query "{{full_name}} {{location}} news"
+/query "{{full_name}} {{location}} news OR article"
 ```
 
 **Professional Standing:**
 ```
-/dorking "{{full_name}}" "disciplinary action" OR "sanctioned"
-/dorking "{{full_name}}" "barred" OR "suspended" OR "disbarred"
-/scan "{{full_name}}" --professional-standing
+/query "{{full_name}} disciplinary action OR sanctioned"
+/query "{{full_name}} barred OR suspended OR disbarred"
+/query "{{full_name}} professional standing"
 ```
 
 **Red Flag Categories:**
@@ -261,7 +260,7 @@ Low Exposure (privacy-conscious):
 
 **Timeline Data Sources:**
 ```
-/chrono "{{full_name}}" --auto-build
+/timeline "{{full_name}}"
 
 Sources analyzed:
   • Social media post dates
@@ -362,19 +361,19 @@ Gaps to Investigate:
 ### Report Export Options
 
 ```
-/intel-report generate background-check
+/report
 
 Formats available:
-  /intel-report export summary     → 1-page overview
-  /intel-report export detailed    → Full report (5-10 pages)
-  /intel-report export complete    → All raw data included
-  /intel-report export timeline    → Chronological view only
-  /intel-report export csv         → Spreadsheet format
-  /intel-report export pdf         → Professional PDF
+  /report brief                    → 1-page overview
+  /report html                     → Full interactive report
+  /report                          → All raw data included
+  /render timeline                 → Chronological view only
+  /report csv                      → Spreadsheet format
+  /report pdf                      → Professional PDF
 
 Privacy options:
-  /intel-report --redact-sensitive → Remove PII for sharing
-  /intel-report --legal-review     → Format for legal use
+  /redact [file]                   → Remove PII for sharing
+  /report legal                    → Format for legal use
 ```
 
 ### Report Sections
@@ -455,7 +454,7 @@ Recommended practices:
 ### Run Command
 
 ```
-/preset run background-check
+/template run background-check
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Person Background Check
@@ -481,7 +480,7 @@ Optional (improves results):
 
 Estimated time: 20-30 minutes
 
-[/ ethical-guidelines ] [/ cancel ]
+See /opsec before running.
 ```
 
 ### Execution Flow

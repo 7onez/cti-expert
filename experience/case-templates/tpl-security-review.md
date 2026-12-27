@@ -37,7 +37,7 @@ Depth:
   ( ) Full       30–45 min
   ( ) Surface     3–5 min
 
-/ethical-guidelines  |  /begin  |  /cancel
+/opsec
 ```
 
 ---
@@ -49,9 +49,9 @@ Depth:
 Registration data, DNS records, hosting, CDN.
 
 ```
-/sweep {{domain}} --whois
-/sweep {{domain}} --dns
-/sweep {{domain}} --hosting
+/sweep {{domain}}
+/dns-history {{domain}}
+/techstack {{domain}}
 ```
 
 | Check | Data Collected | Risk Signal |
@@ -73,9 +73,9 @@ Clear:     Long history · reputable registrar · DNSSEC
 Enumerate all subdomains and assess exposure per entry point.
 
 ```
-/sweep {{domain}} --subdomains
-/dork site:{{domain}} -www -mail -ftp
-/wildcard-check {{domain}}
+/subdomain {{domain}}
+/query "site:{{domain}} -www -mail -ftp"
+Wildcard DNS check: resolve a random subdomain (`dig +short abc123.{{domain}}`).
 ```
 
 Standard subdomain targets:
@@ -106,23 +106,23 @@ Systematic search for unintentionally exposed information.
 
 **Configuration and backup files:**
 ```
-/dork site:{{domain}} ext:env OR ext:config OR ext:ini
-/dork site:{{domain}} (backup.zip OR dump.sql OR .git)
-/dork site:{{domain}} ext:bak OR ext:old
+/query "site:{{domain}} ext:env OR ext:config OR ext:ini"
+/query "site:{{domain}} backup.zip OR dump.sql OR .git"
+/query "site:{{domain}} ext:bak OR ext:old"
 ```
 
 **Sensitive documents:**
 ```
-/dork site:{{domain}} filetype:pdf "confidential"
-/dork site:{{domain}} filetype:xls OR filetype:xlsx
-/dork site:{{domain}} "@{{domain}}" filetype:txt
+/query "site:{{domain}} filetype:pdf confidential"
+/query "site:{{domain}} filetype:xls OR filetype:xlsx"
+/query "site:{{domain}} @{{domain}} filetype:txt"
 ```
 
 **Vulnerability indicators:**
 ```
-/dork site:{{domain}} inurl:admin OR inurl:wp-admin
-/dork site:{{domain}} "error" "sql syntax"
-/dork site:{{domain}} intitle:"error" "stack trace"
+/query "site:{{domain}} inurl:admin OR inurl:wp-admin"
+/query "site:{{domain}} error sql syntax"
+/query "site:{{domain}} intitle:error stack trace"
 ```
 
 **Dork priority tiers:**
@@ -141,9 +141,8 @@ Systematic search for unintentionally exposed information.
 Identify stack versions for CVE matching.
 
 ```
-/tech-detect {{domain}}
-/sweep {{domain}} --server-version
-/sweep {{domain}} --third-party
+/techstack {{domain}}
+/vuln-check "{{detected_product}} {{detected_version}}"
 ```
 
 **Technology risk matrix:**
@@ -159,9 +158,13 @@ Identify stack versions for CVE matching.
 ### Phase 5 — Header & TLS Assessment
 
 ```
-/security-headers {{domain}}
-/ssl-check {{domain}}
-/certificate-info {{domain}}
+/techstack {{domain}}
+/cert-history {{domain}}
+/pssl {{domain}}
+Header check: `curl -sI https://{{domain}}` and review CSP, HSTS, X-Frame-Options,
+X-Content-Type-Options, Referrer-Policy and Permissions-Policy.
+TLS check: `openssl s_client -connect {{domain}}:443 -servername {{domain}}` for version,
+forward secrecy and certificate chain.
 ```
 
 **Headers checklist:**
@@ -257,10 +260,10 @@ Found a vulnerability in a system you don't own?
 ## Report Export
 
 ```
-/case-report export pdf --executive   — 1-page summary
-/case-report export pdf --technical   — full findings
-/case-report export csv               — vulnerability tracking sheet
-/case-report export remediation       — action items only
+/report brief   — 1-page summary
+/report pdf     — full findings
+/report csv     — vulnerability tracking sheet
+/report brief   — executive summary (action items)
 ```
 
 ---

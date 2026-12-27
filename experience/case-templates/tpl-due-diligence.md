@@ -54,9 +54,9 @@ Flags:
 | Name changes | Stable | Multiple recent changes |
 
 ```
-/sweep {{company_name}} --type registration
-/dork "{{company_name}}" ("registered" OR "incorporated" OR "Ltd")
-/dork "{{company_name}}" "business registration" {{region}}
+/sweep {{company_name}}
+/query "{{company_name}} (registered OR incorporated OR Ltd)"
+/query "{{company_name}} business registration {{region}}"
 ```
 
 A register that refuses or challenges the research egress is a manual search under
@@ -77,9 +77,10 @@ and interpolate. All three: `techniques/people-records-global.md` *Registry craf
 
 ```
 /sweep {{domain}}
-/dork site:{{domain}} "about us" OR "team" OR "contact"
-/dork "{{company_name}}" (LinkedIn OR Twitter)
-/chrono "{{domain}}" --years 5
+/query "site:{{domain}} about us OR team OR contact"
+/query "{{company_name}} LinkedIn OR Twitter"
+/timeline "{{domain}}"
+/archive-harvest {{domain}}
 ```
 
 ### Phase 3 — Key Personnel
@@ -96,8 +97,8 @@ and interpolate. All three: `techniques/people-records-global.md` *Registry craf
 
 ```
 /sweep "{{exec_name}}"
-/dork "{{exec_name}}" {{company_name}} LinkedIn
-/dork "{{exec_name}}" (lawsuit OR fraud OR scandal)
+/query "{{exec_name}} {{company_name}} LinkedIn"
+/query "{{exec_name}} lawsuit OR fraud OR scandal"
 ```
 
 Site names nobody? Run the stealth-company method — mailbox prediction with negative controls
@@ -110,9 +111,9 @@ deliverable.
 **Goal:** Surface active litigation, regulatory action, or financial distress.
 
 ```
-/dork "{{company_name}}" (lawsuit OR litigation OR "legal action")
-/dork "{{company_name}}" (SEC OR regulatory OR penalty)
-/dork "{{company_name}}" bankruptcy OR insolvency
+/query "{{company_name}} lawsuit OR litigation OR legal action"
+/query "{{company_name}} SEC OR regulatory OR penalty"
+/query "{{company_name}} bankruptcy OR insolvency"
 ```
 
 | Record | Normal | Concern |
@@ -127,10 +128,10 @@ deliverable.
 **Goal:** Assess customer sentiment, media tone, and industry standing.
 
 ```
-/dork "{{company_name}}" review OR rating
-/dork "{{company_name}}" scam OR fraud OR complaint
-/dork "{{company_name}}" site:bbb.org OR site:trustpilot.com
-/news "{{company_name}}" --sentiment
+/query "{{company_name}} review OR rating"
+/query "{{company_name}} scam OR fraud OR complaint"
+/query "{{company_name}} site:bbb.org OR site:trustpilot.com"
+/query "{{company_name}} news sentiment"
 ```
 
 | Source | Target Range | Risk Threshold |
@@ -145,9 +146,9 @@ deliverable.
 **Goal:** Validate funding claims and assess stability signals.
 
 ```
-/dork "{{company_name}}" (funding OR "Series" OR "raised")
-/dork "{{company_name}}" "annual report" OR revenue
-/dork "{{company_name}}" Crunchbase OR Pitchbook
+/query "{{company_name}} funding OR Series OR raised"
+/query "{{company_name}} annual report OR revenue"
+/query "{{company_name}} Crunchbase OR Pitchbook"
 ```
 
 | Indicator | Positive | Red Flag |
@@ -288,10 +289,10 @@ Each re-run records searched key + date, like the first.
 ## Report Export
 
 ```
-/case-report export pdf      — full structured PDF
-/case-report export csv      — findings table
-/case-report export json     — machine-readable, API-ready
-/case-report export actions  — priority action list only
+/report pdf      — full structured PDF
+/report csv      — findings table
+/report json     — machine-readable, API-ready
+/report brief    — executive summary (priority action list)
 ```
 
 ---
