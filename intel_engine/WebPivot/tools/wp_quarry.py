@@ -120,10 +120,11 @@ def _fail(kind, reason, status=None):
 class Session:
     """One MCP session. Re-initialises itself after the server forgets it (restart)."""
 
-    def __init__(self, url=None, key=None, opener=None):
+    def __init__(self, url=None, key=None, opener=None, label="Quarry"):
         self.url = url or quarry_url()
         self.key = key or quarry_key()
         self.opener = opener or urllib.request.urlopen
+        self.label = label         # the server's name in messages (wp_social opens THINKPOL's)
         self.session_id = None
         self._id = 0
         self.server = {}
@@ -222,7 +223,7 @@ class Session:
         elif self.list_changed:
             self.list_tools()
         if self.tools is not None and name not in self.tools:
-            return {"error": f"Quarry no longer exposes {name} (server "
+            return {"error": f"{self.label} no longer exposes {name} (server "
                              f"{self.server.get('version') or '?'}): its tool list changed",
                     "kind": "tool"}, None
         msg, err = self._rpc_call(name, arguments or {})

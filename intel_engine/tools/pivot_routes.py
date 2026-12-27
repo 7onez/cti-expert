@@ -263,6 +263,17 @@ def _filmot_configured():
     return WF.configured()
 
 
+# Social post search routes → wp_social (platforms per route: social_search.json `routes`).
+_SOCIAL_ROUTES = ("social.free", "social.paid", "thinkpol.search")
+
+
+def _social_gate(route):
+    def gate():
+        import wp_social as WSO
+        return WSO.route_configured(route)
+    return gate
+
+
 # Single-credential / session-bound corpus routes → the collector's own configured() gate. Without
 # the key or session the runner only answers `skipped`, so propose() must not offer the route at all.
 _ROUTE_GATES = {
@@ -277,6 +288,7 @@ _ROUTE_GATES = {
     "google.account": _ghunt_ready,
     "corp.opencorporates": _opencorporates_configured,
     **{r: _filmot_configured for r in _FILMOT_ROUTE_MODE},
+    **{r: _social_gate(r) for r in _SOCIAL_ROUTES},
 }
 
 
@@ -411,6 +423,10 @@ def query_for(route: str, type_: str, selector: str):
     if r in _FILMOT_ROUTE_MODE:
         import wp_filmot as WF
         return WF.phrase_query(t, sel)
+
+    if r in _SOCIAL_ROUTES:
+        import wp_social as WSO
+        return WSO.needle(t, sel)
 
     return None
 
@@ -995,6 +1011,15 @@ def _run_filmot(route, query, *, case="", free_only=False):
     return {"rows": WF.rows_for(res), "total": res.get("count")}
 
 
+def _run_social(route, query, *, case="", free_only=False):
+    """One social post search as a corpus route: rows are exact mentions only. `social.free` spends
+    nothing and runs under free_only; the other two are held."""
+    if free_only and route != "social.free":
+        return {"skipped": f"{route} is metered; free_only"}
+    import wp_social as WSO
+    return WSO.run_route(route, query, case=_cdir(case), free_only=free_only)
+
+
 def _cdir(case):
     c = str(case or "")
     if not c:
@@ -1376,6 +1401,8 @@ def run(route: str, query: str, *, case="", free_only: bool = False, hostile: bo
             return _run_ghw(r, q, case=case, free_only=free_only)
         if r in _FILMOT_ROUTE_MODE:
             return _run_filmot(r, q, case=case, free_only=free_only)
+        if r in _SOCIAL_ROUTES:
+            return _run_social(r, q, case=case, free_only=free_only)
         if r == "pgp.lookup":
             return _run_pgp(q)
         if r in ("corp.registry", "corp.opencorporates"):

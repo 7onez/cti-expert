@@ -182,6 +182,7 @@ selector in `/breach-deep` or `/intelx`.
 - Username → `/dork-sweep --telegram --docs` + `/docleak` (author-angle)
 - Email → `/dork-sweep --telegram --docs` on email + `@domain`
 - IP → `/dork-sweep` on rDNS-resolved hostname (skipped if no rDNS)
+- Handle / wallet / domain / phone / e-mail → **public social posts** (`/social-search`): the `/cti` loop runs `social.free` (Reddit, TikTok, YouTube) in every case, free-only ones included, and `social.paid` (X, Telegram, Facebook, Threads, LinkedIn) and `thinkpol.search` when their keys are set. Rows are mentions, never owner links
 - Domain/Org → **GrayHatWarfare exposure** (`/grayhatwarfare` — open buckets for the label, shortener-corpus hosts + historical long URLs, git committers on a self-hosted apex mail domain; keyless dork fallback) — auto-fired once per apex by `pipeline open` (loop: `--full` only) and rendered in the assessment's *Exposure (leak surface — not attribution)* section. A bucket carrying the brand label, a short link, a committer e-mail are things to READ, never a same-operator pivot and never a frontier seed.
 
 Adaptive fan-out: discovered emails → Telegram dork; discovered personnel → `/docleak`; discovered subdomains → filetype dork; discovered usernames → Telegram + doc sweep; discovered IPs → rDNS → dork-sweep.

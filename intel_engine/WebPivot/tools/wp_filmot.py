@@ -143,6 +143,12 @@ def web_urls(mode, query) -> list:
     return [tmpl.replace("{id}", quote(i.strip(), safe="")) for i in q.split(",") if i.strip()][:10]
 
 
+def backup_urls(links) -> list:
+    """The same links on Filmot's second domain, for when filmot.com does not load."""
+    host = WEB.get("backup_host")
+    return [u.replace("https://filmot.com/", f"https://{host}/", 1) for u in links] if host else []
+
+
 # ------------------------------------------------------------------------------- query building
 def phrase_query(type_, value):
     """A Filmot expression that finds a case selector written or spoken in a video, or None.
@@ -303,11 +309,11 @@ def search(mode, query=None, *, case=None, refresh=False, free_only=False, timeo
     links = web_urls(mode, query)
     if no_spend(free_only):
         return {**base, "skipped": "Filmot is metered (monthly credits); held under --free-only",
-                "web_urls": links}
+                "web_urls": links, "web_urls_backup": backup_urls(links)}
     key = filmot_key()
     if not key:
         return {**base, "skipped": "no FILMOT_API_KEY set (filmot.com/api-keys); open the links by hand",
-                "web_urls": links}
+                "web_urls": links, "web_urls_backup": backup_urls(links)}
     cdir = _case_dir(case)
     path = memo_path(cdir, mode, params) if cdir else ""
     if path and not refresh:

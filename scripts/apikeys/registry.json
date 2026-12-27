@@ -582,6 +582,44 @@
       "unlocks": "telegram_lookup / intel.py telegram: phone → Telegram account (confirm-gated contact import on the research account) and @user / t.me links → entity metadata. Also needs `pip install telethon` and `intel.py telegram login` run by the analyst"
     },
     {
+      "id": "monid",
+      "name": "Monid (social post search)",
+      "env": "MONID_API_KEY",
+      "aliases": [],
+      "category": "social",
+      "tier": "freemium",
+      "url": "https://app.monid.ai/access/api-keys",
+      "unlocks": "/social-search + the /cti loop's social.free / social.paid routes: free post search on Reddit, TikTok and YouTube and free public profiles (50 calls an hour, 200 a day), then paid search on X, Telegram, Facebook, Threads and LinkedIn. New accounts get $1 of credit without a card. `apikeys test` reads the balance (free). Mentions only, never attribution",
+      "test": {
+        "url": "https://api.monid.ai/v1/wallet/balance",
+        "header": {
+          "Authorization": "Bearer {key}"
+        },
+        "expect_status": 200
+      }
+    },
+    {
+      "id": "sociallistening",
+      "name": "SocialListeningAPI (social post search)",
+      "env": "SOCIALLISTENING_API_KEY",
+      "aliases": [],
+      "category": "social",
+      "tier": "freemium",
+      "url": "https://app.sociallisteningapi.com",
+      "unlocks": "/social-search: the paid fallback when Monid does not answer, plus Instagram account search and X profiles. 100 credits free at sign-up, then prepaid packs ($20 for 5,000). 1 credit a search; LinkedIn and Reddit comments 2, Facebook 7. No automated `test` probe: every call is billed. Mentions only, never attribution"
+    },
+    {
+      "id": "thinkpol",
+      "name": "THINKPOL (Reddit archive, deleted posts included)",
+      "env": "THINKPOL_API_KEY",
+      "aliases": [],
+      "extra": ["THINKPOL_MCP_URL", "THINKPOL_SEARCH_TOOL"],
+      "category": "social",
+      "tier": "paid",
+      "url": "https://think-pol.com/pricing",
+      "unlocks": "/social-search thinkpol + the /cti loop's thinkpol.search route: Reddit since 2005 with deleted posts, public Instagram and Threads. The API and MCP server need the Pro plan; THINKPOL_MCP_URL is the address THINKPOL gives you, THINKPOL_SEARCH_TOOL the search tool's name. Its terms exclude competing data providers. Without a key: links to its free lookup pages. Mentions only, never attribution"
+    },
+    {
       "id": "filmot",
       "name": "Filmot (YouTube transcript index)",
       "env": "FILMOT_API_KEY",

@@ -337,6 +337,10 @@ Reddit username → Spotify social link → Base58-encoded string → Spotify pl
 | Reddit User Analyser | https://reddit-user-analyser.netlify.app/ | No | Activity patterns, subreddit frequency, posting history, karma breakdown |
 | RedditMetis | https://redditmetis.com/ | No | Word clouds, activity heat maps, top subreddits, sentiment |
 | Reddit Comment Search | https://www.redditcommentsearch.com/ | No | Search all comments by a specific username |
+| `/social-search` | `intel.py social-search search "<text>" --platform reddit` | Free key for posts; comments keyless | Posts (Monid, free calls) and comments (PullPush archive, which lags by weeks and often does not answer) that carry a handle, wallet or domain |
+| THINKPOL lookups | https://think-pol.com/tools | No | Deleted and removed Reddit posts, user history. Open by hand: its terms forbid automating the website. The paid plan's MCP server runs through `/social-search thinkpol` |
+
+Reddit has announced that it closes its public API in March 2027, so tools that depend on it may stop.
 
 ### 12.2 Investigation Workflow
 
