@@ -167,7 +167,7 @@ loaded-skill convention.
 |---------|-------------|---------|
 | `/flow [type]` | Guided step-by-step case workflow **[model]** | `/flow person` |
 | `/template list` | Browse pre-built case templates **[model]** | `/template list` |
-| `/template run [name]` | Run a pre-built template | `/template run security-audit` |
+| `/template run [name]` | Run a pre-built template | `/template run security-review` |
 | `/novice` | Toggle simplified, low-jargon mode **[model]** | `/novice` |
 | `/terms` | OSINT term glossary **[model]** | `/terms` |
 | `/progress` | Current case phase and coverage **[model]** | `/progress` |

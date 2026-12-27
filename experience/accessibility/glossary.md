@@ -127,7 +127,7 @@ The server responsible for answering DNS queries for a domain.
 ## Search & Collection Terms
 
 **Dork (Search Dork)**
-A crafted search query using advanced operators to surface specific indexed data. See `techniques/search-operators.md`.
+A crafted search query using advanced operators to surface specific indexed data. See `handbook/operator-queries.md`.
 
 **Search Operator**
 A special keyword or symbol that modifies how a search engine interprets a query. `site:`, `filetype:`, `intitle:` are operators.

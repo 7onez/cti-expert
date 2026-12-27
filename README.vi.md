@@ -1081,6 +1081,7 @@ plantuml -tsvg -o assets workflow-case.puml workflow-apikeys.puml workflow-skill
 | `/filmot [mode] [query]` | Filmot — phụ đề/phụ đề tự động YouTube, tiêu đề (gồm video không công khai), tra cứu kênh và lịch sử đổi tên (cần key; chỉ là lần nhắc tới, không bao giờ quy kết) |
 | `/cld [target]` ⭐ | ChongLuaDao first-party cao cấp — xác minh URL/AI/IoC/breach/CVE; client chỉ kết nối tới CLD, CLD tải ở phía máy chủ (cần key) |
 | `/threat-check [target]` | Tình báo mối đe dọa cho IP/tên miền/URL/hash — nguồn không cần key, danh sách chặn Spamhaus (ZEN/AUTHBL/DBL/ZRD) khi có key, Spamhaus Intelligence API làm dự phòng |
+| `/free-feeds [target]` | Chỉ hai nguồn cục bộ: OpenPhish (tắt mặc định, `CTI_OPENPHISH_OPT_IN=1`) và Feodo Tracker — không hỏi nguồn uy tín khác |
 | `/breach-deep [email]` | Tra cứu dữ liệu rò rỉ đa nguồn |
 | `/breach-names [email]` | Tên và ngày các vụ rò rỉ từ XposedOrNot, không cần key (gửi địa chỉ cho bên thứ ba nên chỉ chạy khi bạn yêu cầu) |
 | `/tor-history [ip]` | IP này có phải là relay Tor vào ngày đó không (có / không / không rõ) |

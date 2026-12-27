@@ -208,4 +208,4 @@ VERIFICATION STATUS: [confirmed / probable / needs expansion]
 
 - `analysis/auto-branch-rules.md` — triggers that spawn cross-reference evaluation
 - `analysis/signature-catalog.md` — LINGUISTIC_SIGNATURES for content matching
-- `engine/subject-graph.md` — graph storage and traversal
+- `engine/subject-registry.md` — graph storage and traversal

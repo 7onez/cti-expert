@@ -268,5 +268,5 @@ Found a vulnerability in a system you don't own?
 ## Related Files
 
 - `experience/guided-flows/flow-domain-sweep.md` — interactive version
-- `techniques/domain-intelligence.md` — manual sweep techniques
-- `analysis/vulnerability-scoring.md` — CVSS scoring reference
+- `techniques/domain-advanced.md` — manual sweep techniques
+- `handbook/severity-tiers.md` — CVSS scoring reference

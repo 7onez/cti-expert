@@ -187,4 +187,4 @@ Auto-advance to results after 2 seconds unless `--no-advance` flag is set.
 
 - `experience/skill-tiers.md` — tier controls display format
 - `experience/guidance-system.md` — recovery during stalled phases
-- `engine/collection-engine.md` — source orchestration logic
+- `engine/pivot-orchestration.md` — source orchestration logic

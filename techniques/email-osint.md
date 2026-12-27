@@ -11,7 +11,7 @@
 
 Email OSINT maps an email address to platform registrations, breach exposure, professional presence, and identity signals. Use when a target email is known and you need to enumerate linked accounts, verify validity, or assess breach history.
 
-**Cross-references:** `email-forensics.md` (header/routing analysis), `breach-intel.md` (HIBP deep dive).
+**Cross-references:** `fx-email-header-analysis.md` (header/routing analysis), `fx-breach-discovery.md` (HIBP deep dive).
 **Key use cases:** Account discovery, breach correlation, identity verification, phishing source investigation.
 
 ---

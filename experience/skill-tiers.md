@@ -161,4 +161,4 @@ Specialist output:
 
 - `experience/layered-detail.md` — controls output depth per tier
 - `experience/guidance-system.md` — proactive hints by tier
-- `engine/command-router.md` — tier-aware command dispatch
+- `handbook/command-reference.md` — tier-aware command dispatch

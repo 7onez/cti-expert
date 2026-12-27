@@ -231,4 +231,4 @@ Results may be incomplete. Retry skipped sources: /retry-skipped
 
 - `experience/skill-tiers.md` — tier controls gate and hint frequency
 - `experience/case-progress.md` — progress display during active operations
-- `engine/error-handling.md` — error classification and routing
+- `handbook/tool-cascade-reference.md` — error classification and routing

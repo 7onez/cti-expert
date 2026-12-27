@@ -293,8 +293,8 @@ site:web.archive.org "{handle}" site:{platform}.com
 ## Cross-References
 
 - `analysis/drift-monitor.md` — triggers archive recovery on DRIFT_CRITICAL
-- `techniques/deletion-recovery.md` — multi-source recovery workflow
-- `engine/archive-cache.md` — local snapshot storage
+- `techniques/disk-forensics.md` — multi-source recovery workflow
+- `handbook/collection-preservation.md` — local snapshot storage
 
 ---
 

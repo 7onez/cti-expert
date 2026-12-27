@@ -172,5 +172,5 @@ Quality score and feedback state are persisted between sessions:
 
 - `validation/coverage-matrix.md` — coverage_score source
 - `validation/verification-checklist.md` — citation completeness data
-- `analysis/confidence-scoring.md` — trust_score definitions
+- `handbook/analytic-standards.md` — trust_score definitions
 - `experience/skill-tiers.md` — tier display rule context

@@ -301,6 +301,5 @@ Action:
 
 ## Related Files
 
-- `techniques/image-analysis.md` — manual image verification methods
-- `analysis/ai-detection.md` — AI-generated image signals
+- `techniques/fx-image-verification.md` — manual image verification methods and AI-generation checks
 - `experience/guidance-system.md` — risk alerts during the flow
