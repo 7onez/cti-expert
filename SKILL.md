@@ -1096,7 +1096,7 @@ Activate: `/flow person` · `/flow domain` · `/flow image`
 
 ### Case Templates
 
-`experience/case-templates/` contains pre-built starting configurations:
+`experience/case-templates/` contains pre-built starting configurations (all 12 in `tpl-index.md`):
 
 - `tpl-due-diligence.md` — Corporate partner vetting
 - `tpl-security-review.md` — Organization exposure audit
