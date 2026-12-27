@@ -163,7 +163,7 @@ Enables short-form aliases for all core commands:
 | `/define` | `/what-is` | Look up a term |
 | `/status` | `/whats-happening` | Show case status |
 | `/cancel` | `/stop` | Cancel current operation |
-| `/case-template` | `/guide` | Run a case template |
+| `/template` | `/guide` | Run a case template |
 
 ### Natural Language Input
 
