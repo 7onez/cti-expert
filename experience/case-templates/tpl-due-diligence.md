@@ -21,7 +21,7 @@
 ## Activation
 
 ```
-/case-template run due-diligence
+/template run due-diligence
 
 Inputs:
   Company name: _

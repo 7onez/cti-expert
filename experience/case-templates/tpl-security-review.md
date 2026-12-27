@@ -21,7 +21,7 @@
 ## Activation
 
 ```
-/case-template run security-review
+/template run security-review
 
 Target domain: _
 

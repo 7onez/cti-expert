@@ -1,6 +1,6 @@
 # Template Index
 
-Pre-built case workflows organized by domain. Run with `/case-template run [id]`.
+Pre-built case workflows organized by domain. Run with `/template run [id]` (aliases in `SKILL.md` §3).
 
 ---
 
@@ -43,14 +43,14 @@ Pre-built case workflows organized by domain. Run with `/case-template run [id]`
 ## Commands
 
 ```
-/case-template list                  — show this index
-/case-template list --category [x]  — filter by category
-/case-template info [id]             — show full template details
-/case-template run [id]              — execute template
-/case-template create                — build custom template
-/case-template edit [id]             — modify custom template
-/case-template export [id]           — save as YAML file
-/case-template import [file]         — load YAML template
+/template list                  — show this index
+/template list --category [x]  — filter by category
+/template info [id]             — show full template details
+/template run [id]              — execute template
+/template create                — build custom template
+/template edit [id]             — modify custom template
+/template export [id]           — save as YAML file
+/template import [file]         — load YAML template
 ```
 
 ---
@@ -58,7 +58,7 @@ Pre-built case workflows organized by domain. Run with `/case-template run [id]`
 ## Template Detail View
 
 ```
-/case-template info due-diligence
+/template info due-diligence
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Company Due Diligence
@@ -91,7 +91,7 @@ Phases:
   6. Financial indicators
   7. Risk scoring and report
 
-Run: /case-template run due-diligence
+Run: /template run due-diligence
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 
@@ -113,7 +113,7 @@ Run: /case-template run due-diligence
 ## Custom Template Builder
 
 ```
-/case-template create
+/template create
 
 Name (kebab-case): _
 Description: _
@@ -167,12 +167,12 @@ When a search implies a workflow, the system prompts:
 
 ```
 You searched for a company name.
-Run a full due diligence case?  /case-template run due-diligence
+Run a full due diligence case?  /template run due-diligence
 ```
 
 ```
 You uploaded an image.
-Run an image authenticity check?  /case-template run image-check
+Run an image authenticity check?  /template run image-check
 ```
 
 ---
@@ -180,9 +180,9 @@ Run an image authenticity check?  /case-template run image-check
 ## Pause and Resume
 
 ```
-/case-template pause
+/template pause
   → Saves state at current phase
-  → Resume: /case-template resume
+  → Resume: /template resume
   → View partial results: /results partial
 ```
 
