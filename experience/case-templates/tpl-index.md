@@ -1,6 +1,7 @@
 # Template Index
 
-Pre-built case workflows organized by domain. Run with `/template run [id]` (aliases in `SKILL.md` §3).
+Pre-built case workflows organized by domain. Run with `/template run [id]` (aliases in `SKILL.md` §3). Each
+template ships as `experience/case-templates/tpl-<id>.md`; the tables below are the catalog.
 
 ---
 
@@ -190,6 +191,7 @@ Run an image authenticity check?  /template run image-check
 
 ## Related Files
 
+- All twelve template files: `experience/case-templates/tpl-<id>.md` (the IDs in the tables above)
 - `experience/case-templates/tpl-due-diligence.md` — full due diligence spec
 - `experience/case-templates/tpl-security-review.md` — full security review spec
 - `experience/guided-flows/` — interactive step-by-step versions

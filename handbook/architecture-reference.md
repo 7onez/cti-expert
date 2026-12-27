@@ -84,7 +84,16 @@ cti-expert/
 │   │   ├── tpl-index.md        Template index and descriptions
 │   │   ├── tpl-due-diligence.md Due diligence case template
 │   │   ├── tpl-security-review.md Security audit case template
-│   │   └── tpl-background-check.md Background check case template
+│   │   ├── tpl-background-check.md Background check case template
+│   │   ├── tpl-vendor-verify.md Supplier verification template
+│   │   ├── tpl-executive-profile.md Leadership research template
+│   │   ├── tpl-dating-verify.md Online connection check template
+│   │   ├── tpl-tenant-screen.md Rental applicant review template
+│   │   ├── tpl-breach-check.md Data exposure check template
+│   │   ├── tpl-app-security.md Application analysis template
+│   │   ├── tpl-image-check.md Image authenticity check template
+│   │   ├── tpl-source-verify.md News source assessment template
+│   │   └── tpl-content-trace.md Content origin trace template
 │   ├── tutorial.md             First-time onboarding guide (/onboard)
 │   ├── feedback-system.md      Investigation quality feedback loops
 │   └── accessibility/          Glossary and accessibility settings
