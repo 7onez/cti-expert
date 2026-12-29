@@ -1258,7 +1258,7 @@ if [[ "$OS" == "linux" ]] && [[ "$(pkg_mgr)" != none ]]; then
       else
         log_fail "texlive-xetex" "sudo apt install texlive-xetex texlive-latex-recommended texlive-fonts-recommended fonts-noto-core lmodern"
       fi
-      $SUDO apt-get install -y fonts-noto-cjk &>/dev/null 2>&1 && log_ok "fonts-noto-cjk (CN report glyphs)" || log_skip "fonts-noto-cjk (optional; CN glyphs in PDF)"
+      $SUDO apt-get install -y fonts-noto-cjk texlive-lang-chinese &>/dev/null 2>&1 && log_ok "fonts-noto-cjk + texlive-lang-chinese (CN report glyphs)" || log_skip "fonts-noto-cjk texlive-lang-chinese (optional; CN glyphs in PDF)"
       ;;
     dnf|yum)
       pkg_install_raw fontconfig &>/dev/null 2>&1 && log_ok "fontconfig (fc-list)" || log_skip "fontconfig"

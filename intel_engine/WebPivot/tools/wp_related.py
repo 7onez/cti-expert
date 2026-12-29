@@ -114,8 +114,8 @@ def ct_gap_lines(summaries):
             unq = sorted(k for k, v in (s.get("sources") or {}).items()
                          if str(v.get("status")).startswith("skipped")
                          or v.get("status") in ("failed", "degraded"))
-            out.append(f"Certificate history for {h}: {s.get('completeness_line')}"
-                       + (f" (unqueried / failed: {', '.join(unq)})" if unq else "") + ".")
+            out.append(f"Certificate history for {h}: {s.get('completeness_line')}."
+                       + (f" Not searched: {', '.join(unq)}." if unq else ""))
     return out
 
 

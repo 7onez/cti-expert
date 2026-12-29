@@ -214,10 +214,10 @@ def attack_mapping(rows, C) -> str:
          "tried without evidence of success; *inferred* that it is the analyst's reading of indirect evidence. "
          "*Limits* states what the mapping does not establish.", "",
          "| MAP | Technique | Tactic | Status | Limits | Evidence |",
-         "|:-:|:------------|:--------|:----|:------------|:------|"]
+         "|:---:|:--------------|:---------|:------:|:-------------|:--------------|"]
     for r in rows:
         tech = f"{r.get('technique_id')}" + (f" — {C.text(r.get('technique'))}" if r.get("technique") else "")
-        tactic = C.text(r.get("tactic")) + (f" · {C.text(r.get('chain'))}" if r.get("chain") else "")
+        tactic = C.text(r.get("tactic")) + (f", {C.text(r.get('chain'))}" if r.get("chain") else "")
         L.append(f"| {C.text(r.get('id'))} | {tech} | {tactic} | **{_words(r.get('status'))}** | "
                  f"{C.text(r.get('limits'))} | {C.refs(r.get('evidence'))} |")
     return "\n".join(L)
@@ -241,7 +241,7 @@ def open_questions(rows, C) -> str:
     owner = any(r.get("owner") for r in rows)
     L = ["## Open questions", "", "What the evidence could not settle, the decision each one holds up, and what would settle it.", "",
          "| OQ | Question | Decision at stake | Sources needed | Window |" + (" Owner |" if owner else ""),
-         "|:-:|:----------------|:------------|:------------|:--------|" + (":----|" if owner else "")]
+         "|:----:|:----------------|:------------|:------------|:--------|" + (":----|" if owner else "")]
     for r in rows:
         ws, we = r.get("window_start"), r.get("window_end")
         window = f"{_ts(ws) if ws else '…'} to {_ts(we) if we else '…'}" if (ws or we) else "—"
@@ -259,7 +259,7 @@ def roadmap(rows, C) -> str:
         group = [r for r in rows if r.get("priority") == p]
         if not group:
             continue
-        L += [f"## {PRIORITY_HEAD[p]}", "", "| Action | Owner | Done when |", "|:--------------------|:----|:------------|"]
+        L += [f"## {PRIORITY_HEAD[p]}", "", "| Action | Owner | Done when |", "|:------------------|:------|:------------|"]
         L += [f"| {C.text(r.get('action'))} | {C.text(r.get('owner'))} | {C.text(r.get('done_when'))} |" for r in group]
         L.append("")
     return "\n".join(L).rstrip()
@@ -271,8 +271,22 @@ def sources_checked(rows, C) -> str:
     zero = sum(1 for r in rows if r.get("status") == "zero")
     L = [f"Every source queried for this case — {len(rows)} source/selector pair(s), {zero} with no results. "
          "A source that returned nothing is a result: it bounds what the report can claim. "
-         "*Hits* is the number of records a source returned where that was recorded.", "",
-         "| Source | Selector | Calls | Hits | Status | First (UTC) | Last (UTC) |",
+         "*Hits* is the number of records a source returned where that was recorded.", ""]
+    if len(rows) > 40:                          # one line per source and result; every selector is still named
+        groups: dict = {}
+        for r in rows:
+            groups.setdefault((r.get("source_class") or r.get("source"), r.get("status")), []).append(r)
+        for (src, status), rs in sorted(groups.items(), key=lambda kv: (str(kv[0][0]), -len(kv[1]))):
+            hits = [r["hits"] for r in rs if isinstance(r.get("hits"), int)]
+            calls = sum(r.get("calls") or 0 for r in rs)
+            first, last = min(_ts(r.get("first")) for r in rs), max(_ts(r.get("last")) for r in rs)
+            names = [str(r.get("selector") or "") for r in rs]
+            names = ["whole case" if n in ("", "(case)") else C.code(re.sub(r"^domain:", "", n)) for n in names]
+            L += [f"**{C.text(src)}**, {STATUS_LABEL.get(status, C.text(status)).strip('*')}: {len(rs)} selector{'s' if len(rs) > 1 else ''}, "
+                  f"{calls} call{'s' if calls != 1 else ''}" + (f", {sum(hits)} hits" if hits and sum(hits) else "")
+                  + f", {first} to {last} UTC.", "", ", ".join(names), ""]
+        return "\n".join(L).rstrip()
+    L += ["| Source | Selector | Calls | Hits | Status | First (UTC) | Last (UTC) |",
          "|:--------|:------------|:-:|:-:|:--------|:------|:------|"]
     for r in rows:
         sel = r.get("selector") or ""
@@ -687,7 +701,7 @@ def threat_score_line(ts, C) -> str:
         posture = C.text(posture)
     if posture:
         bits.append(f"posture {posture}")
-    return ("**Threat score (analyst lead, not attribution):** " + " · ".join(bits)
+    return ("**Threat score (analyst lead, not attribution):** " + ", ".join(bits)
             + " — from the case's actor scoring.")
 
 

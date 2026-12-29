@@ -59,6 +59,7 @@ from wp_refs import ref_path, load_ref  # noqa: E402
 _ORIGIN_FALLBACK = {
     "edge_asns": {"AS13335": "cloudflare", "AS54113": "fastly", "AS20940": "akamai"},
     "edge_org_markers": ["cloudflare", "fastly"],
+    "edge_server_markers": ["cdn", "cloudflare"],
     "parking_markers": ["sedo"],
     "ambiguous_asns": {"AS57724": "ddos_guard"},
     "ambiguous_org_markers": ["ddos-guard"],
@@ -86,6 +87,7 @@ _ORIGIN_FALLBACK = {
 _REF = load_ref(ref_path(__file__, "origin_history.json"), _ORIGIN_FALLBACK)
 EDGE_ASNS = {str(k).upper(): str(v) for k, v in dict(_REF["edge_asns"]).items()}
 EDGE_ORG_MARKERS = tuple(str(m).lower() for m in _REF["edge_org_markers"])
+EDGE_SERVER_MARKERS = tuple(str(m).lower() for m in _REF["edge_server_markers"])
 PARKING_MARKERS = tuple(str(m).lower() for m in _REF["parking_markers"])
 AMBIGUOUS_ASNS = {str(k).upper(): str(v) for k, v in dict(_REF["ambiguous_asns"]).items()}
 AMBIGUOUS_ORG_MARKERS = tuple(str(m).lower() for m in _REF["ambiguous_org_markers"])
@@ -416,7 +418,7 @@ def build(lr, result=None, host=None):
                      "sources": sorted(a["sources"]), "first_seen": a["first"], "last_seen": a["last"],
                      "live": ip in live, "asn": a["asn"], "org": a["org"],
                      "names": sorted(a["names"])[:8]})
-    rows = mark_ad_edges(rows)
+    rows = mark_header_edges(mark_ad_edges(rows), result)
     return _finish({"sources_read": [s for s in SOURCES if s in read]}, rows)
 
 
@@ -430,6 +432,42 @@ def _finish(blk, rows, sort=True):
             "counts": counts}
 
 
+def _edge_server(names):
+    """The delivery network these Server headers name, when every one of them does (edge_server_markers), else ''."""
+    named = [str(n) for n in names if any(_has_marker(str(n).lower(), m) for m in EDGE_SERVER_MARKERS)]
+    return named[0] if named and len(named) == len(names) else ""
+
+
+def mark_header_edges(rows, result):
+    """An `origin` row that answered with a delivery network's Server header is its edge, not the origin:
+    smaller networks publish no address ranges and rent addresses from ordinary carriers. A header speaks
+    only for the address it came from: the page opened live for the addresses the host has now, the public
+    scans for the ones they reached. An address known from history alone may be the server behind the edge."""
+    result = result or {}
+    # a page recovered from an archive carries the header of that day, not of the address the host has now
+    own = None if (result.get("meta") or {}).get("recovered_via") else (
+        (result.get("artifacts") or {}).get("server_headers") or {}).get("server")
+    scans = (result.get("related_urlscan") or {}).get("servers") or []
+    out = []
+    for r in rows:
+        server = _edge_server([own] if own and r.get("live") else
+                              scans if "urlscan_scans" in (r.get("sources") or []) else [])
+        out.append(dict(r, status="cdn", provider=server, why=f"it answers as server '{server}', a delivery-network edge")
+                   if server and r.get("status") == "origin" else r)
+    return out
+
+
+def edge_addresses(obj):
+    """Addresses of one collected domain that belong to a delivery network, a parking service or nobody:
+    two sites that share one of them share a supplier, not an operator."""
+    out, host = set(), str(((obj or {}).get("meta") or {}).get("host") or "").lower()
+    for p in (obj or {}).get("pivots") or []:
+        if isinstance(p, dict) and p.get("kind") == "domain":
+            blk = block_for(p.get("live_results") or {}, obj, host)
+            out |= {r["ip"] for r in blk.get("ips") or [] if r.get("status") not in COLLECTABLE}
+    return out
+
+
 def block_for(lr, result=None, host=None):
     """The stored block when the collector wrote one, else computed from the raw blocks (older raws).
     A stored block gets the ad-edge rule re-applied, so a raw collected before it existed (or under
@@ -437,7 +475,7 @@ def block_for(lr, result=None, host=None):
     blk = (lr or {}).get("origin_history") if isinstance(lr, dict) else None
     if isinstance(blk, dict) and isinstance(blk.get("ips"), list):
         rows = [r for r in blk["ips"] if isinstance(r, dict)]
-        marked = mark_ad_edges(rows)
+        marked = mark_header_edges(mark_ad_edges(rows), result)
         return _finish(blk, marked, sort=False) if marked != rows else blk
     return build(lr, result, host)
 

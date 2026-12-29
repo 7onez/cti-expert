@@ -130,6 +130,29 @@ def _key():
     return None
 
 
+def _registry_domain(host):
+    """The name a registry holds for `host`: its registrable domain; an IP as it is. None for a site
+    on a shared platform (`shop.weebly.com`): the only registration there is the platform's, and
+    attaching it would give every site on the platform the same owner."""
+    host = (host or "").strip().lower().rstrip(".")
+    if re.fullmatch(r"[\d.]+", host) or ":" in host:
+        return host
+    root = host
+    try:
+        from wp_common import _registrable
+        root = _registrable(host) or host
+        kb_tools = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                 os.pardir, os.pardir, "tools", "kb"))
+        if kb_tools not in sys.path:
+            sys.path.append(kb_tools)
+        from noise_filters import is_shared_infra_apex  # noqa: WPS433 — the ONE shared-platform list
+        if root != host and is_shared_infra_apex(root):
+            return None
+    except Exception:  # noqa: BLE001 — a missing list must not lose the lookup
+        pass
+    return root
+
+
 def whois_configured():
     """True when a WhoisXML key is present — the spend gate every metered WHOIS caller checks
     (`… and not free_only`) before it verifies anything."""
@@ -507,14 +530,10 @@ def whois_current(domain, timeout=30, keep_raw=True):
     the '_raw' key so the complete record is archived for later reference, not just
     the normalized fields we happen to surface today."""
     key = _key()
-    if not key:
+    apex = _registry_domain(domain)
+    if not key or not apex:
         return None
-    try:
-        from wp_common import _registrable
-        apex = _registrable(domain) or domain
-    except Exception:  # noqa: BLE001
-        apex = domain
-    _memo_key = f"current|{apex.lower()}"
+    _memo_key = f"current|{apex}"
     try:
         import wp_casememo
         _cached = wp_casememo.get("whoisxml", _memo_key)
@@ -614,11 +633,9 @@ def whois_history(domain, mode="purchase", timeout=40, keep_raw=True, current_cr
     (facts, never owner links, edges, frontier seeds or IOCs).
     With keep_raw (default), the full unmodified history response is kept under '_raw'.
     """
-    try:
-        from wp_common import _registrable
-        apex = _registrable(domain) or domain
-    except Exception:  # noqa: BLE001
-        apex = domain
+    apex = _registry_domain(domain)
+    if not apex:
+        return None
     _reuse_records = None
     try:
         import wp_quarry_reuse as _qr
@@ -1005,7 +1022,12 @@ def _cld_vn_whois(domain, timeout=25):
 def whois_summary_keyless(domain, timeout=25, keep_raw=True):
     """Keyless combined block in the whois_summary() shape: for a `.vn` host CLD WHOIS is tried
     FIRST (WhoisXML/RDAP have no .vn coverage), then RDAP, then port-43 fallback; empty history
-    (reverse/history need the licensed WhoisXML API). None only if every path fails."""
+    (reverse/history need the licensed WhoisXML API). None only if every path fails.
+    A registry only knows the registrable domain, so `login.example.com` is asked as `example.com`
+    (_registry_domain; RDAP and port-43 answer "not found" for a subdomain)."""
+    domain = _registry_domain(domain)
+    if not domain:
+        return None
     cur = _cld_vn_whois(domain, timeout=min(timeout, 30))
     if not cur:
         cur = rdap_lookup(domain, timeout=timeout, keep_raw=keep_raw)
@@ -1032,7 +1054,7 @@ def whois_summary(domain, history_mode="purchase", timeout=40, keep_raw=True):
     keyless RDAP (+ port-43) so registration data lands on every domain regardless. With keep_raw
     (default) the complete unmodified API responses are archived under out['raw'] = {current, history}
     so later analysis can mine fields we don't normalize today."""
-    if not _key():
+    if not _key() or not _registry_domain(domain):
         return whois_summary_keyless(domain, timeout=min(timeout, 30), keep_raw=keep_raw)
     # current + history are two INDEPENDENT WhoisXML calls (the long pole of enrichment). Run them
     # concurrently to ~halve WHOIS latency per host. Same two API calls, same credits/egress — only

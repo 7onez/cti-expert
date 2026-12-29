@@ -15,7 +15,7 @@ Archify's architecture type targets small, sparse maps (BLUEPRINT_LIMITS). A den
 CTI estate (one operator, a hundred hosts) is first folded to APEX level — every
 host under its registrable domain — and the long tail of low-value apexes into one
 "+N more apexes" node, so the Blueprint reads as the operator's estate map while the
-report's Network Graph and Editorial views keep the full host list.
+report's Network graph and Figures views keep the full host list.
 
 Public API:
     select_ir(data: dict, mode: "auto"|"force"|"full") -> (dict | None, note: str)
@@ -181,13 +181,13 @@ def _node_size(subjects):
 
 
 def _sublabel(s):
-    """Explicit `sublabel` (set by collapse_estate) wins; else `<Type> · <conf>%`."""
+    """Explicit `sublabel` (set by collapse_estate) wins; else `<Type>, <conf>%`."""
     if s.get("sublabel"):
         return str(s["sublabel"])
     t = _lc(s.get("type"))
     sub = TYPE_LABEL.get(t, (s.get("type") or "Entity"))
     conf = s.get("confidence")
-    return ("%s · %d%%" % (sub, int(conf))) if isinstance(conf, (int, float)) else str(sub)
+    return ("%s, %d%%" % (sub, int(conf))) if isinstance(conf, (int, float)) else str(sub)
 
 
 def _hub(subjects, connections):
@@ -348,10 +348,10 @@ def _cards(data, subjects, connections, sev_by_subject, collapse=None):
     if collapse:
         graph = ["%d hosts across %d apexes, shown at apex level" % (collapse["hosts"], collapse["apexes"])]
         if collapse["folded_apexes"]:
-            graph.append("%d apexes · %d hosts folded into one node" % (collapse["folded_apexes"], collapse["folded_hosts"]))
+            graph.append("%d apexes, %d hosts folded into one node" % (collapse["folded_apexes"], collapse["folded_hosts"]))
         graph.append("%d relationships" % len(connections))
     else:
-        graph = ["%d entities · %d relationships" % (len(subjects), len(connections))]
+        graph = ["%d entities, %d relationships" % (len(subjects), len(connections))]
     primary = case.get("subject")
     if primary:
         graph.append("Primary subject: %s" % primary)
@@ -410,7 +410,7 @@ def collapse_estate(data, max_nodes=None):
     """Apex-level copy of the report JSON for a dense estate.
 
     Every `domain` subject is folded into a node for its registrable apex (label =
-    apex, sublabel = `Estate · N hosts`, confidence = best member, severity tag =
+    apex, sublabel = `Estate, N hosts`, confidence = best member, severity tag =
     worst member). If the apexes still exceed the node budget left after the
     non-domain subjects, the lowest-ranked apexes (rank: worst finding, host count,
     confidence) are folded into a single `+N more apexes` node. Findings and
@@ -461,7 +461,7 @@ def collapse_estate(data, max_nodes=None):
         best = max(_conf(m) for m in members)
         new_subjects.append({
             "id": sid, "type": "domain", "label": apex,
-            "sublabel": ("Estate · %d hosts" % len(members)) if len(members) > 1 else "Domain",
+            "sublabel": ("Estate, %d hosts" % len(members)) if len(members) > 1 else "Domain",
             "confidence": best if best >= 0 else None,
             "notes": "Hosts: " + ", ".join(hosts),
         })
@@ -536,7 +536,7 @@ def build_architecture_ir(data, collapse=None):
 
 
 def _apex_note(stats, rels):
-    return "%d of %d apexes shown for %d hosts (%d apexes · %d hosts folded) · %d relationships" % (
+    return "%d of %d apexes shown for %d hosts (%d apexes, %d hosts folded), %d relationships" % (
         stats["shown_apexes"], stats["apexes"], stats["hosts"],
         stats["folded_apexes"], stats["folded_hosts"], rels)
 
@@ -555,7 +555,7 @@ def select_ir(data, mode="auto"):
     if ir is None:
         return None, "no subjects to map"
     comps, rels, _ = density(ir)
-    full = "%d entities · %d relationships" % (comps, rels)
+    full = "%d entities, %d relationships" % (comps, rels)
     if mode == "full":
         return ir, full
     if mode == "force":
@@ -569,12 +569,12 @@ def select_ir(data, mode="auto"):
     if fits_blueprint(ir):
         return ir, full
     # Archify targets small, sparse maps. Fold the estate to apex level and let the report's
-    # Editorial figure + Network Graph carry the full host list.
+    # Figures and Network graph views carry the full host list.
     folded, stats = collapse_estate(data)
     fir = build_architecture_ir(folded, collapse=stats) if folded else None
     if fir is None or not fits_blueprint(fir):
-        return None, ("graph too dense for Blueprint even at apex level (%s) — see Editorial & Network "
-                      "Graph, or CTI_ARCHIFY=force for the widest apex-level map" % full)
+        return None, ("graph too dense for Blueprint even at apex level (%s) — see the Figures and Network "
+                      "graph views, or CTI_ARCHIFY=force for the widest apex-level map" % full)
     return fir, "apex level: " + _apex_note(stats, density(fir)[1])
 
 

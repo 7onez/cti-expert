@@ -52,6 +52,21 @@
     ]
   },
 
+  "cjk_families": {
+    "_comment": "Chinese, Japanese and Korean characters. None of the families above covers them, so without this list a page title or a registrar name in Chinese prints as empty boxes. Used only when the report holds such text.",
+    "values": [
+      "Noto Serif CJK SC",
+      "Source Han Serif SC",
+      "Noto Sans CJK SC",
+      "Source Han Sans SC",
+      "Songti SC",
+      "PingFang SC",
+      "SimSun",
+      "Microsoft YaHei",
+      "WenQuanYi Zen Hei"
+    ]
+  },
+
   "mono_metrics": {
     "_comment": "How monospace is sized against the body serif. Scale is applied via fontspec: 'MatchLowercase' matches x-heights so code does not tower over surrounding prose, and is the sane default. A NUMBER (e.g. 0.86) is used verbatim instead if you prefer explicit control - monospace faces are wide, and a 64-character hash in a narrow table cell fits better slightly reduced.",
     "scale": "MatchLowercase"

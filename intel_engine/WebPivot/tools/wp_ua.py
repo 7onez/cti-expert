@@ -23,12 +23,14 @@ changing how it reaches the network. `wp_common` re-exports both names from here
 Stdlib only. Importable from any component (`sys.path` must hold this directory).
 """
 import sys
+from urllib.parse import urlparse
 
-__all__ = ["DEFAULT_UA", "UA_POOL"]
+__all__ = ["DEFAULT_UA", "UA_POOL", "service_ua"]
 
 # Conservative minimum: ONE current Android Chrome string — rotation is off, the policy holds.
 _UA_FALLBACK = {"ua_pool": ["Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 "
-                            "(KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"]}
+                            "(KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"],
+                "service_ua": {}}
 
 try:
     from wp_refs import load_ref, ref_path
@@ -41,3 +43,12 @@ except Exception as _e:  # noqa: BLE001 — a missing loader degrades to the fal
 UA_POOL = [u for u in (_UA_REF.get("ua_pool") or []) if isinstance(u, str) and u.strip()] \
     or list(_UA_FALLBACK["ua_pool"])
 DEFAULT_UA = UA_POOL[0]
+
+_SERVICE_UA = {str(h).lower(): u for h, u in (_UA_REF.get("service_ua") or {}).items()
+               if isinstance(u, str) and u.strip()}
+
+
+def service_ua(url: str):
+    """The tool User-Agent a listed API host needs (`fetch_profile.json -> service_ua`), else None."""
+    host = (urlparse(url).hostname or "").lower()
+    return next((u for h, u in _SERVICE_UA.items() if host == h or host.endswith("." + h)), None)

@@ -139,7 +139,19 @@
       "serp_ads": "web search advertising",
       "traffic_rank": "popularity ranking",
       "impersonation_hunt": "lookalike-domain search",
-      "misp_search": "threat-sharing platform"
+      "misp_search": "threat-sharing platform",
+      "misp": "threat-sharing platform",
+      "breach_names": "breach index",
+      "osintindustries": "account-existence search",
+      "sociallistening": "social-post search",
+      "github": "code-hosting commit history",
+      "certkit": "certificate search",
+      "certindex": "certificate search",
+      "circl_pssl": "certificate archive",
+      "hunterhow": "web-scan index",
+      "scanmalware": "page-source search",
+      "publicwww": "page-source search",
+      "serpapi": "web search"
     }
   },
 

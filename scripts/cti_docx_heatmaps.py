@@ -12,6 +12,7 @@ matplotlib.use("Agg")
 
 import os
 import re
+import sys
 import glob
 import json
 import datetime as _dt
@@ -72,7 +73,9 @@ def _parse_ymd(value):
 def collect_registrations(json_data, case_dir=None):
     """[(domain, (year, month))] for malicious/operator domains. whois sidecar first,
     then timeline 'registered' events, then any subject created/first_seen field."""
-    domains = set(_domains(json_data))
+    # hosts that were collected but not attributed are not the estate's registrations
+    related = _case_json(case_dir, "clusters.json").get("related_hosts") or []
+    domains = {d for d in _domains(json_data, cap=None) if not any(h == d or h.endswith("." + d) for h in related)}
     # roles by label to filter out the impersonated brand / victims
     role_by_label = {}
     for s in json_data.get("subjects", []) or []:
@@ -112,7 +115,7 @@ def collect_registrations(json_data, case_dir=None):
         if str(s.get("type", "")).lower() != "domain":
             continue
         dom = (s.get("label") or "").strip()
-        if dom in regs:
+        if dom in regs or dom not in domains:
             continue
         ym = _parse_ymd(s.get("whois_created") or s.get("created")
                         or s.get("first_seen") or s.get("registered"))
@@ -185,6 +188,15 @@ def _attr_map(json_data, case_dir=None, cap=DOMAIN_CAP):
                 if frm in attrs and to and re.match(
                         r"^(favicon|css_hash|js_bundle|indicator|ip|cert|dom_skeleton|comment):", to):
                     attrs[frm].add(to)
+    # the records that join each cluster: the matrix must show the link the report relies on
+    for k in _case_json(case_dir, "clusters.json").get("clusters") or []:
+        for b in k.get("binding_indicators") or []:
+            for d in b.get("domains_in_cluster") or []:
+                if d in attrs:
+                    attrs[d].add(str(b.get("indicator") or "").replace("indicator:", "", 1))
+    edges = {f"ip:{ip}" for ip in _edge_addresses(case_dir)}
+    for d in attrs:
+        attrs[d] -= edges
     # §2.5 false-positive control: an attribute the report itself excludes from the IOC set
     # (ioc_exclude) or that the reference ledger marks benign (a saturated favicon, a provider SPF
     # include) must not appear as a "correlation" — the figure would contradict the text.
@@ -194,6 +206,24 @@ def _attr_map(json_data, case_dir=None, cap=DOMAIN_CAP):
             attrs[d] = {t for t in attrs[d] if t.lower() not in excluded
                         and t.partition(":")[2].lower() not in excluded}
     return attrs
+
+
+def _case_json(case_dir, name):
+    try:
+        return json.load(open(os.path.join(case_dir, name), encoding="utf-8")) or {}
+    except (OSError, TypeError, ValueError):
+        return {}
+
+
+def _edge_addresses(case_dir):
+    """Addresses that the case's own hosting record calls a delivery-network edge (wp_origin_history)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "intel_engine", "WebPivot", "tools"))
+    try:
+        from wp_origin_history import edge_addresses
+    except Exception:  # noqa: BLE001
+        return set()
+    return set().union(*(edge_addresses(_case_json(case_dir, os.path.join("raw", os.path.basename(p))))
+                         for p in glob.glob(os.path.join(case_dir or "", "raw", "*.json"))), set())
 
 
 def _excluded_tokens(json_data, case_dir=None):
@@ -240,6 +270,8 @@ def build_cooccurrence(json_data, case_dir=None, cap=DOMAIN_CAP):
 
 def _attr_label(token):
     kind, _, val = token.partition(":")
+    if kind == "string":                        # an analyst's own selector: its value already says what it is
+        return val if len(val) <= 28 else val[:27] + "\u2026"
     pretty = {"ns": "nameserver", "registrant_email": "registrant email", "registrant_phone": "registrant phone",
               "registrant": "registrant", "registrar": "registrar",
               "css_hash": "CSS", "js_bundle": "JS bundle", "favicon": "favicon",
