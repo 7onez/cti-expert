@@ -579,20 +579,21 @@ backing **T2:** op / **T1:** tool or marker, the rails and an example.
 | `/breach-names [email]` | Breach names and dates from XposedOrNot; sends the address to a third party |
 | `/c2pa [file]` | Content Credentials (C2PA) of an image or video, read locally |
 | `/free-feeds [target]` | Local OpenPhish (opt-in) and Feodo Tracker feeds only |
-| `/webpivot [url]` | Web-infra pivoting — extract page artifacts |
+| `/webpivot [url]` | Extract page artifacts |
 | *(automatic — no flag)* | Four layers run on every collection |
 | `/capabilities` | Which optional API keys are configured |
 | `/impersonate [domain]` | Hunt lookalike / typosquat domains of a seed |
 | `/search-pivot [indicator]` | Multi-engine search-engine pivot |
 | `/censys [mode] [value]` | Censys Platform — the server-side view |
-| `/intelx [selector]` | Intelligence X — search ONE strong selector |
-| `/osint-industries [type] [selector]` | OSINT Industries account existence for ONE selector |
+| `/intelx [selector]` | Intelligence X, ONE strong selector |
+| `/osint-industries [type] [selector]` | Account existence for ONE selector |
 | `/filmot [mode] [query]` | Search YouTube subtitles, titles, channel history |
 | `/social-search [text]` | Social posts carrying a selector; free sources first |
+| `/discord [id\|invite\|text]` | Discord account, invite or server lookup |
 | `/api-map [url]` | Backends a page calls while loading |
 | `/anyrun [indicator]` | ANY.RUN TI Lookup — READ-ONLY |
 | `/webamon [domain\|url]` | Webamon scan corpus and kit fingerprints |
-| `/cert-pivot [domain]` | Cert-fingerprint pivot — hosts serving the same cert |
+| `/cert-pivot [domain]` | Hosts serving the same cert |
 | `/sensitive-paths [list]` | Classify a Wayback/URL list for exposed paths |
 | `/email-hygiene [email]` | Grade an email domain 0–100 + A–F |
 | `/vuln-check [query]` | CVE/vulnerability lookup (CIRCL + NVD) |

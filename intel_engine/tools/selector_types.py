@@ -43,6 +43,9 @@ _BARE_DOMAIN_RE = re.compile(
 _URL_SCHEME_RE = re.compile(r'^[a-zA-Z][a-zA-Z0-9+.\-]*://')
 _HASH_HEX_RE = re.compile(r'^[a-f0-9]{32}$|^[a-f0-9]{40}$|^[a-f0-9]{64}$', re.I)
 _PHONE_SHAPE_RE = re.compile(r'^\+?[0-9()\-\s]{6,20}$')
+# NOT in intel.py: a Discord ID. Longer than any phone number (E.164 stops at 15 digits), so it must
+# never reach the phone lookups; intel.py's `cti` driver sends it to `discord` instead.
+_SNOWFLAKE_RE = re.compile(r'^[1-9][0-9]{16,19}$')
 _WALLET_SHAPE_RE = re.compile(
     r'^(bc1[a-z0-9]{20,}|[13][a-zA-Z0-9]{25,34}|0x[a-fA-F0-9]{40}|T[a-zA-Z0-9]{25,34})$')
 # NOT in intel.py: the same shape with a punycode TLD (`xn--p1ai` = .рф). DNS / crt.sh / urlscan
@@ -435,7 +438,7 @@ def classify(raw, hint=None) -> str:
     if _WALLET_SHAPE_RE.match(v):
         return "wallet"
 
-    if _PHONE_SHAPE_RE.match(v) and sum(c.isdigit() for c in v) >= 6:
+    if _PHONE_SHAPE_RE.match(v) and sum(c.isdigit() for c in v) >= 6 and not _SNOWFLAKE_RE.match(v):
         return "phone"
 
     if _is_telegram(v):

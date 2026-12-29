@@ -221,6 +221,28 @@
         "free_fallback": "THINKPOL's free lookup pages, returned as links to open by hand (its terms forbid automating the website)",
         "signup": "https://think-pol.com/pricing"
       },
+      "CORDCAT_API_KEY": {
+        "service": "CordCat",
+        "aliases": [],
+        "companion": [],
+        "metered": false,
+        "impact": "medium",
+        "unlocks": "Discord ID against 500M+ breach records (exposed e-mail and IP with ASN and country), FiveM records, EU DSA sanctions and the number of indexed servers the account is in; one server-list reveal or name search a day on the free plan",
+        "without_it": "a Discord ID gives the public profile, creation date and public-server records only; no breach exposure",
+        "free_fallback": "25 lookups a day by hand on cord.cat without an account; the key itself is free (1,000 lookups a day)",
+        "signup": "https://cord.cat/register"
+      },
+      "DISDOG_API_KEY": {
+        "service": "DisDog",
+        "aliases": [],
+        "companion": [],
+        "metered": true,
+        "impact": "low",
+        "unlocks": "a Discord account's past names, servers, messages, voice time, linked accounts, Roblox, guns.lol and FiveM records, and username to ID (the API needs the Hound or Alpha plan)",
+        "without_it": "no message, server or past-name history for ordinary accounts",
+        "free_fallback": "10 searches a day by hand on dis.dog with a free account",
+        "signup": "https://dis.dog/pricing"
+      },
       "FILMOT_API_KEY": {
         "service": "Filmot",
         "aliases": [],

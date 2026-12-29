@@ -1950,17 +1950,23 @@ _ONION_RE = re.compile(r'^(?:[a-z0-9-]+\.)*(?:[a-z2-7]{56}|[a-z2-7]{16})\.onion$
 # the search-engine/corpus pivot of the string: no clearnet collector, DNS, WHOIS or subenum.
 _SELECTOR_OP = {"email": "email-deep", "phone": "phone", "ip": "pivot-extract",
                 "hash": "hash-id", "wallet": "crypto-balance", "onion": "search-pivot",
-                "other": "search-pivot"}
+                "discord": "discord", "other": "search-pivot"}
 
 
 def _classify_selector(raw):
     """Selector kind for the `cti` driver's routing: domain/url -> the deterministic pipeline;
     anything else -> the type-matched dispatcher op (mirrors reference.py._infer_type's ordering:
     IP before colon/keyword, since IPv6 also contains ':'). A .onion (bare or as a URL host) is
-    `onion` — never `domain` — so it never reaches the clearnet collector, DNS or WHOIS."""
+    `onion` — never `domain` — so it never reaches the clearnet collector, DNS or WHOIS. A Discord
+    ID (17-20 digits, longer than any phone number), invite or profile link is `discord`."""
     v = (raw or "").strip()
     if _ONION_RE.match(collect_core.host_of(v).rstrip(".") if _URL_SCHEME_RE.match(v) else v.rstrip(".")):
         return "onion"
+    if WP not in sys.path:
+        sys.path.insert(0, WP)
+    import wp_discord
+    if wp_discord.parse_target(v)[0] in ("id", "user", "server", "invite"):
+        return "discord"
     if _URL_SCHEME_RE.match(v):
         return "domain"
     try:
@@ -2270,6 +2276,9 @@ def cmd_cti(a):
     if "binary" in summary:
         if getattr(a, "quarry", False):
             print("   quarry: skipped — the seed is a binary file, not a web estate")
+    elif kind == "discord":
+        if getattr(a, "quarry", False):
+            print("   quarry: skipped — the seed is a Discord object, not a web estate")
     elif not _cti_in_harness():
         qres = _cti_quarry_stage(a, case, target, free_only=free_only, passive=passive)
         if qres is not None:
@@ -2295,7 +2304,8 @@ def cmd_cti(a):
     # the default engine.
     # The deterministic pipeline below is the fallback: `--pipeline` / `--quick`, a call from inside
     # a harness phase (no recursion), or no usable LLM backend before anything was collected.
-    if _cti_harness_eligible(a, quick):
+    # A Discord ID or invite has no typed route there: it is one direct lookup.
+    if kind != "discord" and _cti_harness_eligible(a, quick):
         hres = _cti_via_harness(case, case_dir, target, deep=deep, passive=passive,
                                 free_only=free_only, depth=getattr(a, "depth", None),
                                 review=bool(getattr(a, "review", False)))
@@ -2323,7 +2333,12 @@ def cmd_cti(a):
         cmd_open(oargs)
     else:
         op = _SELECTOR_OP.get(kind, "search-pivot")
-        res = _run_dispatch_op(op, [target])
+        opargs = [target]
+        if kind == "discord":            # the answers are kept under cases/<case>/discord/
+            opargs = ["lookup", target, "--case", case_dir] + (["--free-only"] if free_only else [])
+        res = _run_dispatch_op(op, opargs)
+        if kind == "discord":
+            print((res.stdout or "").strip())
         summary["collected_via"] = op
         if getattr(res, "returncode", 0) not in (0, None):
             summary["open_leads"].append(f"{op} exited {res.returncode}: {(res.stderr or '')[:200]}")
@@ -2367,7 +2382,7 @@ def cmd_cti(a):
         fr = cs.frontier(case, max_new=8)
         summary["open_leads"] = _open_leads(fr)
 
-    summary["next"] = (["harness"] if not summary["converged"] else []) + ["report"]
+    summary["next"] = (["harness"] if not summary["converged"] and kind != "discord" else []) + ["report"]
     summary["leak_coverage"] = _leak_coverage_summary(case_dir)
     print(json.dumps(summary, sort_keys=True))
     # Ask only a human at a terminal, and only AFTER the JSON line. A non-interactive caller already

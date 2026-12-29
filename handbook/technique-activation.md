@@ -18,6 +18,7 @@ The matrix below lists what a complete case covers. It does not say who runs it:
   |---|---|
   | Domain (seed or first-round owner link) | `/threat-check` in scam mode, `/msftrecon`, SPF/DMARC spoofability, `/traffic` |
   | Seed domain, also | web search on the domain, `/api-map` on the live page |
+  | Discord invite linked from a case site | `/discord invite`, free sources only: the server, its age and who made the invite. The server can be a third party's |
   | IP address | `/threat-check` (includes the Tor relay note) |
   | Confirmed handle | `/username`, web search on the handle |
   | SHA-256 file hash | `/threat-check` |

@@ -47,6 +47,7 @@ SCRIPTS = {
     "sellers": os.path.join(ROOT, "WebPivot", "tools", "wp_sellers.py"),
     "app-developer": os.path.join(ROOT, "WebPivot", "tools", "wp_appdev.py"),
     "api-map": os.path.join(ROOT, "WebPivot", "tools", "wp_apimap.py"),
+    "discord": os.path.join(ROOT, "WebPivot", "tools", "wp_discord.py"),
 }
 _AUTO_OPS = frozenset(leg["op"] for leg in case_state.AUTO_LEGS)
 METERED = {"email-deep", "intelx", "hudsonrock"}   # spend-gated legs held under free-only/no_spend/defer.
@@ -580,9 +581,24 @@ def _judge_apimap(d):
             else ("empty", "the page made no API call while loading"))
 
 
+def _judge_discord(d):
+    if d.get("status") == "not_found":
+        return "empty", "Discord invite unknown to Discord and to the invite index (expired or never real)"
+    if d.get("status") != "ok":
+        return "retry", _short(d.get("skipped") or "Discord invite: no source answered")
+    srv = d.get("server") or {}
+    if not srv.get("id"):
+        return "empty", "Discord invite to a group chat or a friend request, not to a server"
+    by = (d.get("inviter") or {}).get("username")
+    state = {True: "live", False: "dead"}.get(d.get("live"), "state unknown")
+    return "ran", _short(f"Discord invite ({state}) → server {srv.get('name')} [{srv['id']}], created "
+                         f"{str(srv.get('created_at'))[:10]}, {srv.get('members')} members"
+                         + (f"; invite made by {by}" if by else ""))
+
+
 _AUTO_JUDGES = {"threat-check": _judge_threat, "msftrecon": _judge_msft, "traffic": _judge_traffic,
                 "username": _judge_username, "search-pivot": _judge_search, "sellers": _judge_sellers,
-                "app-developer": _judge_app, "api-map": _judge_apimap}
+                "app-developer": _judge_app, "api-map": _judge_apimap, "discord": _judge_discord}
 
 
 _TG_ABSENT = ("UsernameNotOccupied", "UsernameInvalid", "No user has", "Nobody is using")

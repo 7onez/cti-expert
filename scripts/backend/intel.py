@@ -228,6 +228,7 @@ DISPATCH = {
     "filmot":        ("WebPivot/tools/wp_filmot.py",           []),  # YouTube subtitles/titles/channel history (metered; --case memo)
     "social-search": ("WebPivot/tools/wp_social.py",           []),  # public social posts, free first (paid calls metered; --case memo)
     "api-map":       ("WebPivot/tools/wp_apimap.py",           []),  # backends a page calls while loading (one page load)
+    "discord":       ("WebPivot/tools/wp_discord.py",          []),  # Discord account / invite / server (keyless first; --case memo)
     "breach-deep":   ("../scripts/osint/deep_profile.py",    ["--mode", "breach"]),
     "cld":           ("../scripts/cld/cld_api.py",           []),  # Feeds + Shield, route by selector
     "wifi":          ("../scripts/osint/wifi_ssid.py",       []),  # WiGLE (keyed; discloses gap)
@@ -422,6 +423,7 @@ BLURB = {
     "filmot": "Filmot YouTube index: subtitles|titles <expr> (who says/shows a handle, wallet, domain, phone on video; unlisted included), channel-lookup, channel <UC…> (profile + rename history), channel-videos, videos, discover — metered credits, --case memo, links when keyless; mentions only, never attribution",
     "social-search": "public social posts carrying a selector: search <text> [--platform reddit,tiktok,youtube,x,telegram,facebook,threads,linkedin,instagram] [--tier free|paid|auto], profile <handle>, thinkpol <text>, catalog <words>, inspect / run <provider> <endpoint>, status — free sources first; mentions only, never attribution",
     "api-map": "backend servers and paths a page calls while it loads (one page load in the browser, nothing clicked or replayed, values stripped) — kit leads, never attribution",
+    "discord": "Discord lookup: lookup <id|invite|@name|text>, user <id> [--reveal --sections names,voice], invite <code|url> (dead ones too), server <id|invite>, name <username>, search <text> (Disdex, Disboard + directories), status — keyless Discord, Disdex, JAPI, Lanyard; CORDCAT_API_KEY adds breach IP/ASN/country, DISDOG_API_KEY names/servers/messages; leads only, never attribution",
     "breach-deep": "same chain, breach-weighted; --free-only holds every metered send",
     "cld": "ChongLuaDao Feeds + Shield. `route <selector>` fires only the endpoints that match",
     "wifi": "WiGLE SSID geolocation (needs a WiGLE account; discloses the gap without one)",
