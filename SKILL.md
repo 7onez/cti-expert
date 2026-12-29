@@ -319,17 +319,18 @@ APK is served off-site (a CDN, a file-locker), its signing cert / backend links 
 **A configured ANYRUN_API_KEY authorizes automatic submission of complete downloaded binaries in
 spending runs.** `--free-only`, `scope.json` `no_spend`, and the loop's default free-only mode suppress
 uploads; `loop --full` permits them. A case-local `anyrun/submissions.json` records attempts and
-task UUIDs by SHA-256; an ambiguous POST result is not retried on resume. This is outbound and
-irreversible: the operator may see a public task and rotate its infrastructure. Leave the key unset
-or use a no-spend run when that disclosure is unacceptable.
+task UUIDs by SHA-256; an ambiguous POST result is not retried on resume. **In auto mode (the `/cti`
+default) these tasks are PUBLIC**: anyone can see them, and the operator may rotate its
+infrastructure. Say so when you report one. `--review` keeps them private; leave the key unset or
+use a no-spend run to send nothing.
 
 `/anyrun` remains **lookup-only**. Direct `anyrun_submit` (T1) / `bp_anyrun.py submit` calls still
 require a per-submission risk briefing and analyst confirmation. The automatic pipeline is the
 explicit key-configured exception: it calls the same `bp_anyrun.submit(confirm=True)` after static
-analysis and spend/egress checks. The sandbox client's remaining gates apply unchanged:
+analysis and spend/egress checks. The sandbox client's remaining gates:
 
-1. **Private by default, public refused.** Privacy defaults to `owner`; `public` is refused even
-   with `confirm` unless `allow_public` is separately authorised — per call, or as the analyst's
+1. **Outside auto mode: private by default, public refused.** Privacy defaults to `owner`; `public`
+   is refused even with `confirm` unless `allow_public` is authorised — per call, or as the analyst's
    standing `ANYRUN_ALLOW_PUBLIC=1` in the gitignored `.env`. With that set, a plan that *cannot*
    go private (`denied`) is downgraded to a public task **explicitly** — the result carries
    `public_task`, `downgraded_from`, `public_authorized_by` — never silently, and never when the
@@ -360,7 +361,6 @@ or the post-submit privacy check. Uploads are **outbound and irreversible**:
 - **Operators watch for their own samples.** The standard response is to rotate the backend,
   revoke the signing key and re-skin the front — destroying the infrastructure the case is built
   on, often days before a takedown or referral can land.
-- **It cannot be recalled.** Deleting a task does not un-publish what was already seen.
 - A URL detonation **fetches the live target** from published sandbox egress: the operator learns
   it was sandboxed, and a "clean" verdict may be the decoy served to datacenter IPs.
 

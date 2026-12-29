@@ -8,6 +8,8 @@ the map, and the rules that keep the two from drifting.
 
 **cti-expert's own** (the collector + presentation + docs):
 - `SKILL.md` — the single skill entrypoint (there is exactly one SKILL.md in the repo)
+- `README.md` — the one-page introduction. The full user reference is `docs/guide.md` and the version history is
+  `CHANGELOG.md`; all three exist in English, Vietnamese and Chinese. New features go into the guide and the changelog
 - `scripts/` — collectors (`scripts/webpivot/`), the backend dispatcher (`scripts/backend/`), report generators,
   `register.sh` (Claude Code) + `register_agents.py` (`/cti` for every other coding agent)
 - `scripts/generate-cti-brief.py` (the executive brief beside a full report: md/pdf/docx/html, `--lang vi`)

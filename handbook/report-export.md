@@ -230,7 +230,7 @@ Archify's architecture type draws small maps (≤ 12 nodes · 18 edges,
 automatically: every host under its registrable domain (PSL-aware, `Estate · N
 hosts`), the long tail of apexes into one `+N more apexes` node, apexes carrying a
 finding ranked first, the operator hub placed mid-row with its spokes above and
-below. The full host list stays in the Network Graph and Editorial views. The
+below. The full host list stays in the Network graph and Figures views. The
 `CTI_ARCHIFY` env var selects the mode and the generator prints the outcome on its
 `Blueprint (Archify):` line — quote that line back to the analyst:
 
@@ -241,7 +241,7 @@ below. The full host list stays in the Network Graph and Editorial views. The
 | `0` | never embedded |
 
 It also renders two print-ready figures shared across HTML, **PDF** and **DOCX**:
-an **Editorial** view — the entity map and infrastructure topology drawn as
+a **Figures** view — the entity map and infrastructure topology drawn as
 [Diagram Design](https://github.com/cathrynlavery/diagram-design) editorial SVG
 (burnt-tangerine accent on 1–2 focal nodes, hairlines, no shadows), inlined as
 vector in HTML/PDF and rasterized via **cairosvg** for DOCX; and, only when a case
@@ -367,7 +367,7 @@ Every narrative report **always** auto-saves the **base data bundle** (.md + .js
 
 **Diagram tradecraft:** [`output/visuals/diagram-patterns.md`](../output/visuals/diagram-patterns.md) — compile-check a Mermaid diagram before presenting it, and pick the right diagram type per CTI question (attack → sequence, lifecycle → state, handoffs → swimlane, infra → graph).
 
-The **interactive HTML report** (the primary human-facing deliverable, and the `--yolo`/guided-auto default) renders all of these as live, explorable visuals — a draggable/zoomable 2D force-directed entity graph, infrastructure topology, an event timeline, and SVG charts (pie/bar/gauge/donut) — alongside the ASCII versions in the `.md`.
+The **interactive HTML report** (the primary human-facing deliverable, and the `--yolo`/guided-auto default) renders all of these as live, explorable visuals — a draggable/zoomable network graph grouped round its hubs, infrastructure topology, an event timeline, and SVG charts (events over time, entities by type, findings by severity and confidence) — alongside the ASCII versions in the `.md`.
 
 **IntelGraph — use it whenever a case has a graph.** For any multi-node case
 (`/case`, `/pipeline`, `/harness`, or a `/report` with an entity/infra graph),
