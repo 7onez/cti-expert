@@ -139,21 +139,24 @@ single file. **Stdlib only — no external dependencies.**
 
 - **Self-contained & OFFLINE** — all CSS/JS inlined; no CDN, fonts, scripts, or network calls. Safe for air-gapped / classified handling; leaks no "report-opened" telemetry.
 - **Zero toolchain to view** — opens in any browser, on any OS.
-- Charts, the 2D force-directed entity graph, topology, timeline and the indicator extraction all run client-side in vanilla JS/SVG (no D3 / Chart.js).
+- The charts, network graph, topology, timeline and indicator extraction all run client-side in vanilla JS/SVG (no D3 / Chart.js). The line icons are inlined SVG from Lucide (see `THIRD_PARTY_NOTICES.md`), never emoji.
 
 ### What's included
 
 | Element | Rendering |
 |---------|-----------|
 | Classification banner | Top + bottom, colored by OPEN / INTERNAL / RESTRICTED / CONFIDENTIAL |
-| Overview | KPI cards, exposure gauge, finding-type pie, severity bars, indicators-by-role, traffic/geo (if `visitor_stats`) |
-| Entities | Profile cards by type with role chips (actor / victim / infra / …), confidence, aliases |
-| Findings | Severity-colored cards; sortable; severity filter; source links |
-| Network graph | Draggable / zoomable 2D force-directed graph; click node → detail drawer; filter by type; search-highlight |
-| Topology | Org → domain → host tiers |
-| Timeline | Interactive event timeline |
+| Overview | Executive summary, a small network graph, events over time, entities by type, findings by severity and confidence, most connected entities, key findings, indicators by role, traffic/geo (if `visitor_stats`) |
+| Entities | Sortable table: type, role (actor / victim / infra / …), links, first seen, confidence; click → detail drawer with aliases and findings |
+| Findings | List with severity, confidence, related entity and source link; filter by severity |
+| Analysis | The written sections of the house report, when the case has them |
+| Network graph | Entities grouped round their hubs, the case subject marked; drag, zoom, full screen; pointing at an entity lights up its links; click → detail drawer; filter by type; search-highlight; line style shows confirmed / probable / possible |
+| Figures | The print figures of the PDF and Word files, when the case has them |
+| Topology | Org → domain → host tiers; sites grouped by the record they share |
+| Timeline | Events per day, week or month, then the list by month |
 | Indicators & Selectors | Grouped: network IOCs, contacts, identities, social, messaging, financial, geo + attribution; copy / copy-all; defang toggle |
 | Sources / Gaps / Recommendations / Caveats | Tables and lists |
+| Evidence | Captured pages with date and source |
 | Search · menus · themes · print | Global search, category nav, dark/light toggle, print-to-PDF stylesheet |
 
 ### Optional enrichment fields (backward-compatible)
