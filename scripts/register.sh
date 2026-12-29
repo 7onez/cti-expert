@@ -168,10 +168,17 @@ done
 if [ "$missing" = 0 ]; then ok "all commands resolve"
 elif [ "$DRY" = 1 ]; then warn "$missing command(s) not linked yet (dry run)"
 else err "$missing command(s) did not resolve in $CMD_DIR"; fi
-if [ -x "$REPO/.venv/bin/python" ] || [ -x "$REPO/.venv/Scripts/python.exe" ]; then
-  ( cd "$REPO" && "${PYR[@]}" scripts/backend/backend.py status 2>/dev/null | head -1 | sed 's/^/  /' ) || true
+# The packages live in the shared venv install.sh builds, or in the clone's own .venv.
+packages=""
+for c in "$REPO/.venv/bin/python" "$REPO/.venv/Scripts/python.exe" \
+         "$HOME/.claude/skills/.venv/bin/python" "$HOME/.claude/skills/.venv/Scripts/python.exe"; do
+  if [ -x "$c" ]; then packages="$c"; break; fi
+done
+if [ -n "$packages" ]; then
+  ok "Python packages found"
+  ( cd "$REPO" && "$packages" scripts/backend/backend.py status 2>/dev/null | head -1 | sed 's/^/  /' ) || true
 else
-  warn "no .venv - run: uv venv && uv pip install -r requirements.txt"
+  warn "Python packages not installed - run: bash scripts/install.sh"
 fi
 
 if [ "$FAIL" = 1 ]; then

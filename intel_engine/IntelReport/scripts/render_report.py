@@ -386,6 +386,7 @@ def swap_vector_figures(body_lines, resource_dir):
 _TYPO_FALLBACK = {
     "serif_families": ["Noto Serif", "Georgia", "Times New Roman"],
     "sans_families": ["Noto Sans", "Helvetica Neue", "Arial"],
+    "cjk_families": ["Noto Serif CJK SC", "Noto Sans CJK SC", "Songti SC", "SimSun"],
     "mono_families": ["Source Code Pro", "Menlo", "DejaVu Sans Mono"],
     "mono_metrics": {"scale": "MatchLowercase"},
     "highlight": {"color_hex": "F5E27A", "max_chars": 90},
@@ -402,6 +403,7 @@ PANDOC_FROM = "markdown+yaml_metadata_block+pipe_tables+grid_tables+mark+autolin
 SERIF_PREF = _TYPO["serif_families"]
 SANS_PREF = _TYPO["sans_families"]
 MONO_PREF = _TYPO["mono_families"]
+CJK_PREF = _TYPO["cjk_families"]
 MONO_SCALE = (_TYPO.get("mono_metrics") or {}).get("scale") or "MatchLowercase"
 HL_COLOR = (_TYPO.get("highlight") or {}).get("color_hex") or "F5E27A"
 HL_MAX_CHARS = int((_TYPO.get("highlight") or {}).get("max_chars") or 90)
@@ -465,7 +467,34 @@ def pick_fonts(lang=DEFAULT_LANG):
     return serif, sans, mono
 
 
-def build_defs_and_cover(m, tmpdir, resource_dir="."):
+_CJK_RE = re.compile(r"[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]")
+
+
+def cjk_fallback(text):
+    """LaTeX that sets Chinese, Japanese and Korean characters in an installed CJK family, wherever they
+    appear (a page title, a registrar's name, a code span). '' when the report has none of them, or when
+    this machine cannot set them (warned: those characters then print as boxes)."""
+    if not _CJK_RE.search(text or ""):
+        return ""
+    allf = installed_families()
+    font = next((f for f in CJK_PREF if f in allf), "SimSun" if sys.platform.startswith("win") else None)
+    try:                                       # xeCJK loads ctexhook, which some distributions package apart from it
+        package = not subprocess.run(["kpsewhich", "xeCJK.sty", "ctexhook.sty"], capture_output=True).returncode
+    except OSError:
+        package = False
+    if not (font and package):
+        sys.stderr.write("WARNING: the report holds Chinese, Japanese or Korean text that this machine cannot set, so it prints "
+                         "as boxes. Install a CJK font and the LaTeX packages xeCJK and ctex: `apt install fonts-noto-cjk texlive-lang-chinese`, "
+                         "or `brew install --cask font-noto-serif-cjk-sc` and `tlmgr install xecjk ctex`.\n")
+        return ""
+    sans = font.replace("Serif", "Sans") if font.replace("Serif", "Sans") in allf else font
+    # Quotation marks, dashes and the ellipsis stay in the body font: xeCJK would set them full width everywhere.
+    return ("\\usepackage{xeCJK}\n\\xeCJKsetup{CJKspace=true}\n"
+            "\\xeCJKDeclareCharClass{Default}{\"2018,\"2019,\"201C,\"201D,\"2013,\"2014,\"2026,\"00B7}\n"
+            "\\setCJKmainfont{%s}\n\\setCJKsansfont{%s}\n\\setCJKmonofont{%s}\n" % (font, sans, sans))
+
+
+def build_defs_and_cover(m, tmpdir, resource_dir=".", text=""):
     """Write defs.tex (header/footer macros) and cover.tex (title page).
 
     The document ALWAYS displays m['ref'] (the external report reference), never
@@ -497,6 +526,7 @@ def build_defs_and_cover(m, tmpdir, resource_dir="."):
         _scale = MONO_SCALE
         _scale = str(_scale) if not isinstance(_scale, str) else _scale
         fh.write("\\setmonofont{%s}[Scale=%s]\n" % (mono, _scale))
+        fh.write(cjk_fallback(text))
         # The ==highlight== colour. See references/typography.json for why this is a
         # colour box and not the soul package (soul drops Vietnamese diacritics).
         fh.write("\\definecolor{hlmark}{HTML}{%s}\n" % HL_COLOR)
@@ -530,6 +560,7 @@ def build_defs_and_cover(m, tmpdir, resource_dir="."):
 {\headingfont\large\color{muted} %s\par}
 \vfill
 {\headingfont\color{ink}\begin{tabular}{@{}l l@{}}
+\hiderowcolors
 %s
 \textbf{%s} & %s \\
 \textbf{%s} & %s \\
@@ -722,12 +753,12 @@ def render_pdf(body, stem, m, resource_dir):
     (so ![](fig.png) still resolves)."""
     tmp = tempfile.mkdtemp(prefix="intelreport_")
     try:
-        defs, cover = build_defs_and_cover(m, tmp, resource_dir)
+        with open(body, encoding="utf-8") as _b:
+            _body_text = _b.read()
+        defs, cover = build_defs_and_cover(m, tmp, resource_dir, _body_text + str(m.get("title")) + str(m.get("subtitle")))
         # Font-coverage pre-flight: a missing glyph silently becomes a tofu box.
         try:
-            with open(body, encoding="utf-8") as _b:
-                _body_text = _b.read()
-            warn_missing_glyphs(_body_text, pick_fonts(m.get("lang") or DEFAULT_LANG)[0])
+            warn_missing_glyphs(_CJK_RE.sub("", _body_text), pick_fonts(m.get("lang") or DEFAULT_LANG)[0])
             warn_long_highlights(_body_text)
         except Exception:                       # noqa: BLE001 — advisory, never blocks a render
             pass
@@ -768,7 +799,7 @@ def render_docx(body, stem, m, resource_dir):
     # rest of the document control (version · dates · effort · client) rides on the date line —
     # page 1, like the PDF cover. (abstract is not used: pandoc heads it "Abstract".)
     rows = engagement_rows(m)
-    rest = " · ".join(f"{lbl}: {val}" for k, lbl, val in rows if k != "author")
+    rest = ", ".join(f"{lbl}: {val}" for k, lbl, val in rows if k != "author")
     cmd = ["pandoc", body, "-o", out,
            "--from", PANDOC_FROM,
            "--number-sections", "--toc", "--toc-depth=%d" % m.get("toc_depth", 3),
@@ -786,7 +817,14 @@ def render_docx(body, stem, m, resource_dir):
             cmd += ["-M", f"author={val}"]
     if os.path.isfile(REFERENCE_DOCX):
         cmd += ["--reference-doc", REFERENCE_DOCX]
-    return out if run(cmd) else None
+    if not run(cmd):
+        return None
+    try:
+        from docx_polish import polish         # paper, column widths, running marks, contents list
+        polish(out, m["classification"] or "", m.get("ref") or "")
+    except Exception as e:                     # the pandoc file is complete: a layout pass never costs the report
+        sys.stderr.write(f"WARNING: Word layout pass skipped: {e}\n")
+    return out
 
 
 def print_glossary(lang=None):

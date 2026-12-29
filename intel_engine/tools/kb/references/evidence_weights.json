@@ -74,18 +74,24 @@
     ]
   },
   "relation_labels": {
-    "_comment": "Short human labels for the shared-artifact classes, used on graph edges. Edit to change what a reader sees without touching the projection logic.",
+    "_comment": "Short human labels for the shared-artifact classes, used on graph edges and in the house report. Edit to change what a reader sees without touching the projection logic. A relation that is not listed is shown by its own name without the verb.",
     "entries": {
-      "registered_by": "registrant",
-      "uses_analytics": "analytics-ID",
-      "uses_verification": "verif-token",
+      "registered_by": "registrant record",
+      "uses_analytics": "analytics ID",
+      "uses_pixel": "advertising pixel",
+      "uses_verification": "verification token",
+      "uses_txt_verification": "DNS verification token",
       "uses_favicon": "favicon",
       "uses_contact": "contact",
+      "shows_email": "e-mail address",
+      "hosted_on": "server address",
+      "subdomain_of": "parent domain",
+      "registered_via_privacy_customer": "privacy-service customer number",
       "uses_theme": "theme",
       "same_template": "template",
-      "same_inline_css": "css",
-      "same_comment": "comment",
-      "uses_nameserver": "NS"
+      "same_inline_css": "style sheet",
+      "same_comment": "page comment",
+      "uses_nameserver": "name server"
     }
   },
   "confidence_probabilities": {

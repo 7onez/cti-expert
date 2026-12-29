@@ -54,6 +54,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import collections
 import datetime as dt
 import glob
 import ipaddress
@@ -123,6 +124,7 @@ import house_report_dossier as hrd  # noqa: E402
 import house_report_charts as hrg  # noqa: E402
 import house_report_sections as hrs  # noqa: E402
 import report_sections  # noqa: E402
+from noise_filters import org_name_parts  # noqa: E402 — the ONE reader of a company's legal form
 from evidence_import import grades_in_text  # noqa: E402 — split Admiralty grades ('B2 (website: A1)')
 import house_report_exposure_charts as hrxc  # noqa: E402
 try:  # registrar/privacy-proxy classifier for the Registrant-eras table (best-effort)
@@ -213,6 +215,20 @@ def load_case(case_dir: str, mask_personas: bool = False) -> dict:
         dom = os.path.basename(p)[:-5].lower()
         if dom in c["hosts"] or dom in estate_apexes:
             c["whois"][dom] = _load_json(p, {}) or {}
+    for p in c["raw"]:                         # no whois/ file: the collection's own registration record
+        host = os.path.basename(p)[:-5].lower()
+        if host not in c["whois"] and _registrable_apex(host) not in c["whois"]:
+            w = ((_load_json(p, {}) or {}).get("artifacts") or {}).get("whois")
+            if isinstance(w, dict) and w.get("created"):
+                c["whois"][host] = dict(w, name_servers=[str(n).rstrip(".") for n in w.get("name_servers") or []])
+    for w in c["whois"].values():              # clientHold and "client hold" are one status; a record holds a list or one string
+        st = w.get("status") or []
+        parts = ",".join(str(s) for s in (st if isinstance(st, list) else [st]) if s).split(",")
+        parts = [re.sub(r"\s*\(?https?://\S*", "", s).strip() for s in parts]      # port 43 adds the explanation page
+        w["status"] = list(dict.fromkeys(re.sub(r"(?<=[a-z])(?=[A-Z])", " ", s).lower() for s in parts if s))
+    c["registrar_names"] = registrar_names(c["whois"].values())
+    for w in c["whois"].values():
+        w["registrar"] = c["registrar_names"].get(w.get("registrar"), w.get("registrar"))
     sh = os.path.join(case_dir, "shared.txt")
     c["shared"] = parse_shared(open(sh, encoding="utf-8").read()) if os.path.exists(sh) else []
     c["benign"] = load_benign()
@@ -498,7 +514,7 @@ def _class_cell(src: str, host: str, hosts=()) -> str:
     return f"{src} {links[0][0]}" if links else f"{src} (no public copy)"
 
 
-def condense_timeline_ledger(md: str, events: dict | None = None) -> tuple:
+def condense_timeline_ledger(md: str, events: dict | None = None, held: set | None = None) -> tuple:
     """case_timeline markdown -> (body correlations, appendix ledger table).
 
     Body: the non-empty temporal findings as tables with one judgment sentence each — never the
@@ -507,7 +523,7 @@ def condense_timeline_ledger(md: str, events: dict | None = None) -> tuple:
     working, Rule 13) with the explanatory tail of each 'What' cell dropped."""
     if not md and not events:
         return "", ""
-    tbl = ["| When (UTC) | Host | Observation | Source (grade) |", "|:--:|:------------|:------------------|:------|"]
+    tbl = ["| When (UTC) | Host | Observation | Source (grade) |", "|:-------:|:-------------|:------------------------|:--------------|"]
     for ln in md.splitlines():
         m = re.match(r"\|\s*(\d{4}-\d{2}-\d{2}[^|]*)\|\s*([^|]*)\|\s*([^|]*)\|\s*([^|]*)\|(?:\s*([^|]*)\|)?", ln)
         if not m or "collected by us" in m.group(3):
@@ -524,7 +540,7 @@ def condense_timeline_ledger(md: str, events: dict | None = None) -> tuple:
         cell = f"{src} {own[0]}" if own else _class_cell(src, m.group(2))
         tbl.append(f"| {m.group(1).strip()[:10]} | {m.group(2).strip()} | {_md_escape(what)} | {_md_escape(cell)} |")
     ledger = "\n".join(tbl) if len(tbl) > 2 else ""
-    return hrx.temporal_correlations_md(md, _md_escape, events), ledger
+    return hrx.temporal_correlations_md(md, _md_escape, events, held), ledger
 
 
 def parse_judgments(section: str) -> list:
@@ -536,7 +552,7 @@ def parse_judgments(section: str) -> list:
         m = re.match(r"\d+\.\s+\*\*(.+?)\*\*\s*(.*)", it, re.S)
         if not m:
             continue
-        title, body = m.group(1).strip(" .—-"), " ".join(m.group(2).split())
+        title, body = m.group(1).strip(" .—-"), re.sub(r"^[\s—–-]+", "", " ".join(m.group(2).split()))
         g = grades_in_text(body, "(")           # a split grade keeps its labelled parts
         conf = re.search(r"(assessed|likely|possible|cannot rule out|unattributed)\s*/?\s*(high|moderate|low)?", title + " " + body, re.I)
         out.append({"title": scrub(title), "body": scrub(body), "grade": g[-1] if g else "",
@@ -647,64 +663,181 @@ _SECTORS = [
 ]
 
 
+_NO_SECTOR = "Corporate / consumer brands"
+
+
 def _sector(domain: str) -> str:
     label = domain.split(".")[0]
     for name, rx in _SECTORS:
         if rx.search(label):
             return name
-    return "Corporate / consumer brands"
+    return _NO_SECTOR
+
+
+def registrar_names(records) -> dict:
+    """{name as recorded: name to print}: registries and registrars write one company in different ways.
+    Two names are one company when only case, punctuation or the legal form differs, or when one is a
+    single-word code made of the other's letters and both records carry the same abuse mailbox. The
+    spelling seen most often is printed; a shared mailbox alone never renames a registrar."""
+    spelt: dict = {}                           # bare name -> Counter of its spellings
+    boxes: dict = {}                           # abuse mailbox -> bare names
+    codes = set()
+    for w in records:
+        name = str(w.get("registrar") or "")
+        words, _forms = org_name_parts(name)
+        bare = "".join(words)
+        if bare:
+            spelt.setdefault(bare, collections.Counter())[name] += 1
+            boxes.setdefault(str(w.get("registrar_abuse_email") or "").lower(), set()).add(bare)
+            codes |= {bare} if len(words) == 1 else set()
+    boxes.pop("", None)
+
+    def full(bare):
+        def spelt_out(name):
+            rest = iter(name)
+            return all(ch in rest for ch in bare)              # the letters of the code, in their order
+        return max((o for names in boxes.values() if bare in codes & names for o in names if spelt_out(o)), key=len, default=bare)
+
+    printed = {b: max(names.items(), key=lambda kv: (kv[1], len(kv[0])))[0] for b, names in spelt.items()}
+    return {n: printed[full(b)] for b, names in spelt.items() for n in names}
+
+
+def _multi_clusters(c: dict) -> list:
+    return [k for k in (c["clusters"].get("clusters") or []) if not k.get("singleton")]
+
+
+_REL_LABELS = report_sections.load_ref(os.path.join(report_sections.KB_TOOLS, "references", "evidence_weights.json"),
+                                       {"relation_labels": {"registered_by": "registrant record"}})["relation_labels"]
+
+
+def _rel_word(rel: str) -> str:
+    """What two domains share, in words: the label of the relation, else its name without the verb."""
+    return _REL_LABELS.get(rel) or re.sub(r"^(?:uses|shares|shared|shows|same|serves|ships)_", "", rel).replace("_", " ")
+
+
+def _listed(items) -> str:
+    """'A', 'A and B', 'A, B and C'."""
+    items = list(items)
+    return " and ".join([", ".join(items[:-1]), items[-1]] if len(items) > 1 else items)
+
+
+def _bound_by(c: dict) -> str:
+    """What joined the clustered domains, in words, from the clusters' own binding indicators."""
+    rels = [r for k in _multi_clusters(c) for b in (k.get("binding_indicators") or []) for r in (b.get("rels") or [])]
+    return "shared " + (_listed(dict.fromkeys(_rel_word(r) for r in rels)) or "indicators")
+
+
+# never named as left out: the registrant has its own, wider bound, and the report says once that the others are no link
+_NO_LINK_RELS = {"registered_by", "uses_nameserver", "same_template", "same_inline_css", "same_comment", "same_bundle"}
+
+
+def common_identifiers_md(c: dict) -> str:
+    """The identifiers that sit on more domains than the partition counts (clusters.json max_prevalence).
+    A report that says "no link" must name them, or it denies what its own register lists."""
+    limit = c["clusters"].get("max_prevalence") or 0
+    found = []
+    for s in c["shared"] if limit else []:
+        kind, value, excluded = _artifact(c, s)
+        if (s["kb_wide"] or s["count"]) > limit and not excluded and s["rel"] not in _NO_LINK_RELS:
+            value = re.sub(r"^\w+:(?:certificate )?", "", value) if kind == "indicator" else value
+            found.append(f"the {_rel_word(s['rel'])} `{_md_escape(value)}` on {s['count']} domains")
+    if not found:
+        return ""
+    return mask_third_parties(
+        f" {'One identifier is' if len(found) == 1 else f'{len(found)} identifiers are'} too common for this count, which takes "
+        f"only values seen on {limit} domains or fewer in all collected data: {_listed(found)}. Appendix A gives the grade.")
+
+
+def _cluster_label(k: dict) -> str:
+    """One group's box in the estate figure: how many domains, and the record that joins them."""
+    b = (k.get("binding_indicators") or [{}])[0]
+    kind, _, value = str(b.get("indicator") or "").replace("indicator:", "", 1).partition(":")
+    rel = _listed(dict.fromkeys(_rel_word(r) for r in b.get("rels") or [])) or "shared indicator"
+    value = re.sub(r"^certificate ", "", value) if kind in ("string", "cert") else ""   # never a name or a mailbox
+    return f"{k.get('size', 0)} domains<br/>{rel}" + (f"<br/>{value if len(value) <= 30 else value[:29] + '…'}" if value else "")
+
+
+def estate_groups(c: dict, domains: list) -> tuple:
+    """(kind, [(label, [domain, …]), …]) — the middle rank of the estate figure. "sector" when the
+    domain labels name one; otherwise "date": by registration day, week or month, the finest step
+    that keeps the figure to eight groups."""
+    by: dict = {}
+    for d in domains:
+        by.setdefault(_sector(d), []).append(d)
+    made: dict = {}
+    for d in domains:
+        w = c["whois"].get(d) or c["whois"].get(_registrable_apex(d)) or {}
+        try:
+            made[d] = dt.date.fromisoformat(str(w.get("created") or "")[:10])
+        except ValueError:                       # unknown, or in the registry's own form ("01-May-2024")
+            made[d] = None
+    if set(by) != {_NO_SECTOR} or not all(made.values()):
+        return "sector", sorted(by.items(), key=lambda kv: -len(kv[1]))
+    day = lambda x: x                                                                     # noqa: E731
+    week = lambda x: x - dt.timedelta(days=x.weekday())                                   # noqa: E731
+    month = lambda x: x.replace(day=1)                                                    # noqa: E731
+    name = lambda x: f"{x.day} {MONTHS[x.month - 1][:3]} {x.year}"                        # noqa: E731
+    for step, label in ((day, name), (week, lambda x: f"Week of {name(x)}"), (month, lambda x: f"{MONTHS[x.month - 1]} {x.year}")):
+        groups: dict = {}
+        for d in domains:
+            groups.setdefault(step(made[d]), []).append(d)
+        if len(groups) <= 8:
+            break
+    return "date", [(label(k), v) for k, v in sorted(groups.items())]
 
 
 def fig_sector_graph(c: dict, rep_dir: str, title: str) -> str | None:
-    """persona -> sector -> domains: a three-rank figure the hub-and-spoke IntelGraph render cannot
-    give (one hub -> N leaves is always one strip). Authored from clusters.json + the registrant record;
+    """persona -> group -> domains: a three-rank figure the hub-and-spoke IntelGraph render cannot
+    give (one hub -> N leaves is always one strip). Authored from clusters.json + the registration record;
     rendered by IntelGraph's Mermaid renderer so it shares the house theme."""
-    cl = [k for k in (c["clusters"].get("clusters") or []) if not k.get("singleton")]
-    if not cl:
-        return None
-    domains = sorted(d for k in cl for d in (k.get("domains") or []))
+    domains = sorted(d for k in _multi_clusters(c) for d in (k.get("domains") or []))
     if len(domains) < 3:
         return None
     ops = [o for o in c["operators"] if o.get("case") == c["case"]] or c["operators"][:1]
-    persona = (ops[0].get("operator") if ops else None) or "registrant record"
+    persona = (ops[0].get("operator") if ops else None) or "One operator"
     try:
         sys.path.insert(0, os.path.join(ROOT, "IntelGraph", "scripts"))
         from theme import mermaid_init  # noqa: WPS433
-        init = mermaid_init({"nodeSpacing": 22, "rankSpacing": 70})
+        init = mermaid_init({"nodeSpacing": 14 if len(domains) > 30 else 22, "rankSpacing": 26 if len(domains) > 30 else 70})
     except Exception:  # noqa: BLE001
         init = "%%{init: {\"flowchart\": {\"curve\": \"basis\", \"nodeSpacing\": 22, \"rankSpacing\": 70}}}%%"
-    by = {}
-    for d in domains:
-        by.setdefault(_sector(d), []).append(d)
+    split = _multi_clusters(c) if len(_multi_clusters(c)) > 1 else []
+    kind, groups = ("cluster", [(k, sorted(k.get("domains") or [])) for k in
+                                sorted(split, key=lambda k: (c["seed"] not in (k.get("domains") or []), -k.get("size", 0)))]) \
+        if split else estate_groups(c, domains)
+    bound = _bound_by(c)
+    wide = 5 if split else 4
     q = lambda t: t.replace('"', "'")  # noqa: E731
     lines = [init, "flowchart LR",
-             f'  P["👤 {q(persona)}<br/>registrant record on {len(domains)} domains"]',
+             # separate groups get no common root: a shared box would claim that one operator runs all of them
+             *([] if split else [f'  P["{q(persona)}<br/>{len(domains)} domains"]']),
              "  classDef persona fill:#5a1a1a,stroke:#b00020,color:#ffffff,font-weight:bold;",
              "  classDef sector fill:#3b5566,stroke:#22333f,color:#ffffff;",
              "  classDef dom fill:#f2f2f2,stroke:#d9d3c7,color:#1f1d1a;",
              "  classDef seed fill:#b0790f,stroke:#8c6a0f,color:#ffffff,font-weight:bold;",
-             "  class P persona;"]
-    for si, (sector, ds) in enumerate(sorted(by.items(), key=lambda kv: -len(kv[1]))):
+             *([] if split else ["  class P persona;", "  style P stroke-width:2px;"])]
+    for si, (sector, ds) in enumerate(groups):
         sid = f"S{si}"
-        lines.append(f'  {sid}["{q(sector)}<br/>{len(ds)} domains"]')
-        lines.append(f"  class {sid} sector;")
-        lines.append(f'  P -->|"registrant e-mail + phone"| {sid}')
+        lines.append(f'  {sid}["{q(_cluster_label(sector))}"]' if split else
+                     f'  {sid}["{q(sector)}<br/>{len(ds)} domain{"s" if len(ds) > 1 else ""}"]')
+        lines.append(f"  class {sid} {'persona' if split and c['seed'] in ds else 'sector'};")
+        if not split:
+            lines.append(f'  P -->|"{q(bound)}"| {sid}' if kind == "sector" or not si else f"  P --> {sid}")
         lines.append(f'  subgraph G{si}[" "]')
         lines.append("    direction TB")
-        # grid the leaves: rows of up to 4 so a 15-domain sector is 4 rows, not one 15-wide rank
-        for ri in range(0, len(ds), 4):
-            row = ds[ri:ri + 4]
+        # grid the leaves: a 15-domain sector is 4 rows, not one 15-wide rank
+        for ri in range(0, len(ds), wide):
+            row = ds[ri:ri + wide]
             for d in row:
                 nid = "D" + re.sub(r"[^A-Za-z0-9]", "_", d)
                 lines.append(f'    {nid}["{q(d)}"]')
                 lines.append(f"    class {nid} {'seed' if d == c['seed'] else 'dom'};")
             if ri:
-                prev = ds[ri - 4:ri]
+                prev = ds[ri - wide:ri]
                 for a_, b_ in zip(prev, row):
                     lines.append(f"    D{re.sub(r'[^A-Za-z0-9]', '_', a_)} ~~~ D{re.sub(r'[^A-Za-z0-9]', '_', b_)}")
         lines.append("  end")
         lines.append(f"  {sid} --> G{si}")
-    lines.append("  style P stroke-width:2px;")
     mmd = os.path.join(rep_dir, "estate_sectors.mmd")
     open(mmd, "w", encoding="utf-8").write("\n".join(lines) + "\n")
     stem = os.path.join(rep_dir, "estate_sectors")
@@ -723,14 +856,6 @@ def _dot_escape(s: str) -> str:
 def _wrap(s: str, width: int = 34) -> str:
     import textwrap
     return "\\n".join(textwrap.wrap(s, width=width)[:3])
-
-
-def _icd_word(conf: str, level: str) -> str:
-    conf, level = (conf or "").lower(), (level or "").lower()
-    if "inconclusive" in level or "unattributed" in level:
-        return "roughly even chance / unattributed"
-    return {"high": "almost certain (95–99%)", "moderate": "likely (55–80%)",
-            "low": "roughly even chance (45–55%)"}.get(conf, "likely")
 
 
 def _alt_parts(alt) -> tuple[str, str, str]:
@@ -761,8 +886,7 @@ def fig_attribution_chain(c: dict, rep_dir: str) -> str | None:
         # keep the strongest rungs / grades; strip the source suffix and the id
         body = strip_urls(re.sub(r"^E\d+\s*\[[^\]]*\]\s*", "", e).split(" — ")[0])
         rung = re.search(r"rung (\d+)", e)
-        grade = re.search(r"\[([A-F][1-6])", e)
-        strong = (rung and int(rung.group(1)) <= 8) or (grade and grade.group(1)[0] in "AB")
+        strong = (rung and int(rung.group(1)) <= 8) or _evidence_grade(e)[:1] in ("A", "B")
         if strong and "rejected" not in e.lower():
             support.append("- " + _wrap(scrub(body, escape=False), 40))
     support = support[:6] or ["- (see Evidence ledger)"]
@@ -770,15 +894,15 @@ def fig_attribution_chain(c: dict, rep_dir: str) -> str | None:
     rejected, open_alts = [], []
     for alt in a.get("alternatives") or []:
         head, status, _why = _alt_parts(alt)
-        s = f"{head} — {status}"
-        if "REJECTED" in s.upper() and "CANNOT" not in s.upper():
-            rejected.append("x " + _wrap(head, 36))
-        elif "CANNOT RULE OUT" in s.upper():
+        s = (status or head).upper()                          # a plain string carries its status in its text
+        if "CANNOT RULE OUT" in s or "PARTIAL" in s:          # partly rejected is still open
             open_alts.append(_wrap(head, 34))
+        elif "REJECTED" in s:
+            rejected.append("x " + _wrap(head, 36))
     rejected = rejected[:5]
 
     verdict = (a.get("attribution_level") or "unattributed").split(";")[0].strip()
-    verdict_lbl = f"{verdict.upper()}\\n{_icd_word(a.get('confidence'), verdict)}"
+    verdict_lbl = f"{verdict.upper()}" + (f"\\nconfidence: {a['confidence']}" if a.get("confidence") else "")
     ops = [o.get("operator", "") for o in c["operators"]]
     if ops and "unattributed" not in verdict.lower():
         tail = "Operator record\\n" + _wrap(ops[0], 36) + "\\n(persona; principal not named)"
@@ -799,12 +923,16 @@ def fig_attribution_chain(c: dict, rep_dir: str) -> str | None:
     lines.append(f'  verdict [label="{_dot_escape(verdict_lbl)}", fillcolor="{BRICK}", fontcolor="{PAPER}"];')
     lines.append(f'  tail    [label="{_dot_escape(tail)}", style="filled,dashed", fillcolor="{PAPER}", fontcolor="{SLATE}", color="{STEEL}"];')
     lines.append("  seed -> support;")
-    lines.append('  support -> verdict [label="conjunction, not any single artifact"];')
+    lines.append("  support -> verdict;")
     if rejected:
-        lines.append('  reject -> verdict [style=dashed, label="excluded from the cluster"];')
+        lines.append("  reject -> verdict [style=dashed];")
         lines.append("  {rank=same; support; reject;}")
-    open_lbl = "; ".join(open_alts[:2]) if open_alts else "no independent corroborator of identity"
-    lines.append(f'  verdict -> tail [label="{_dot_escape(open_lbl)}"];')
+    if open_alts:
+        lines.append(f'  open    [label="{_dot_escape("STILL OPEN" + chr(92) + "n" + (chr(92) + "n").join("? " + o for o in open_alts[:3]))}", '
+                     f'style="filled,dashed", fillcolor="{PAPER}", fontcolor="{SLATE}", color="{STEEL}"];')
+        lines.append("  open -> tail [style=dashed];")
+        lines.append("  {rank=same; verdict; open;}")
+    lines.append("  verdict -> tail;")
     lines.append("}")
 
     dot_path = os.path.join(rep_dir, "attribution_chain.dot")
@@ -841,6 +969,8 @@ def fig_timeline(c: dict, rep_dir: str, observed: str) -> tuple:
         d = _load_json(rp, {}) or {}
         arts = d.setdefault("artifacts", {}) if isinstance(d.get("artifacts"), dict) else {}
         side = c["whois"].get(host) or {}
+        if isinstance(arts.get("whois"), dict) and arts["whois"].get("registrar") in c["registrar_names"]:
+            arts["whois"] = dict(arts["whois"], registrar=c["registrar_names"][arts["whois"]["registrar"]])
         if not arts.get("whois") and side:
             arts["whois"] = side
             d["artifacts"] = arts
@@ -884,32 +1014,72 @@ def source_class(indicator: str) -> tuple:
     }.get(kind, ("public web-scan data", "B3"))
 
 
+def _imported_links(case: str) -> dict:
+    """indicator -> the analyst's imported link record (relation, grade, rung, public source) of this case."""
+    out: dict = {}
+    try:
+        with open(os.path.join(KB, "relationships", "edges.jsonl"), encoding="utf-8") as fh:
+            for line in fh:
+                e = json.loads(line) if line.strip() else {}
+                if e.get("source") == "analyst_import" and e.get("admiralty") and case in (e.get("cases") or [e.get("case")]):
+                    out.setdefault(str(e.get("dst")), e)
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+def _artifact(c: dict, s: dict) -> tuple:
+    """(kind, value, excluded) of one shared.txt row. Excluded (§2.5): marked benign, or far more common than this case."""
+    ind = s["indicator"]
+    value = ind.split(":", 1)[1] if ":" in ind else ind
+    if value.startswith(("ip:", "ns:", "favicon:", "wp_theme:", "css_hash:", "js_bundle:", "dom_skeleton:", "comment:", "social:", "structure:")):
+        kind, value = value.split(":", 1)
+    else:
+        kind = ind.split(":")[0]
+    benign = ind.lower() in c["benign"] or value.lower() in c["benign"] or f"{kind}:{value}".lower() in c["benign"]
+    return kind, value, bool(benign or (s["kb_wide"] and s["kb_wide"] > 2 * s["count"]))
+
+
 def artifact_register(c: dict) -> str:
     """Shared artifacts with their source class and grade: the analyst's imported grade for the value
-    (report_sections finding_grades, split parts kept) when there is one, else the class default.
+    (the graded link itself, or report_sections finding_grades, split parts kept) when there is one,
+    else the class default.
     Rule 21: the Source cell carries the public page that re-checks the artifact on its first
     domain (`report_citations.source_links`: RDAP for registration data, crt.sh for certificates,
     the page itself for page artifacts); a class with no public copy (passive DNS, web-scan data)
     says "(no public copy)" rather than borrowing an unrelated link."""
     graded = (c.get("report_sections") or {}).get("finding_grades") or {}
+    links = _imported_links(os.path.basename(os.path.normpath(c.get("dir") or "")))
     rows = ["| Artifact | Value | Source (public class) | Admiralty | Domains | Status |",
             "|:------|:----------------|:----------|:--:|:--:|:--------|"]
     for s in c["shared"]:
         ind = s["indicator"]
-        value = ind.split(":", 1)[1] if ":" in ind else ind
-        if value.startswith(("ip:", "ns:", "favicon:", "wp_theme:", "css_hash:", "js_bundle:", "dom_skeleton:", "comment:", "social:", "structure:")):
-            kind, value = value.split(":", 1)
-        else:
-            kind = ind.split(":")[0]
+        kind, value, excluded = _artifact(c, s)
         cls, grade = source_class(ind)
         doms = [d for d in s.get("domains") or [] if d]
         src = _class_cell(cls, doms[0] if doms else "", c.get("hosts") or [])
         grade = graded.get(report_sections._norm(value)) or grade
-        benign = ind.lower() in c["benign"] or value.lower() in c["benign"] or f"{kind}:{value}".lower() in c["benign"]
-        prevalent = s["kb_wide"] and s["kb_wide"] > 2 * s["count"]
-        status = "excluded — shared / kit (§2.5)" if (benign or prevalent) else ("join key" if kind in ("email", "phone") else "corroborating")
+        status = "excluded — shared / kit (§2.5)" if excluded else ("join key" if kind in ("email", "phone") else "corroborating")
+        link = links.get(ind.split(":", 1)[1] if ind.startswith("indicator:") else ind)
+        if link and not excluded:                       # the analyst graded this very link: its record beats the class default
+            kind = _rel_word(link["rel"]) if link.get("rel") else kind
+            value = re.sub(r"^string:(?:certificate )?", "", value)
+            url = str(link.get("source_url") or "")
+            src = f"{url_class(url)} {url}" if _is_public_url(url) else src
+            grade = str(link["admiralty"])
+            status = "join key" if link.get("rung") == "owner" else status
         rows.append(f"| {kind} | `{_md_escape(value)}` | {_md_escape(src)} | {_md_escape(grade)} | {s['count']} | {status} |")
     return "\n".join(rows) if len(rows) > 2 else "_No shared artifacts recorded._"
+
+
+# `(B2)` is a grade where it closes a claim or its source; inside a sentence, or after "control", (C2) is not
+_CLOSING_GRADE_RE = re.compile(r"(?<!ontrol )\([A-F][1-6](?: \([^()]*\))?\)(?=[\s.:;]*(?:$|[—–-] ))")
+
+
+def _evidence_grade(e: str) -> str:
+    """The Admiralty grade of one evidence line (a split grade keeps its labelled parts), or ''."""
+    closing = _CLOSING_GRADE_RE.findall(strip_urls(e))
+    return (grades_in_text(e, "[") or grades_in_text(closing[-1] if closing else "", "(") or [""])[0]
 
 
 def evidence_ledger(c: dict) -> str:
@@ -924,9 +1094,11 @@ def evidence_ledger(c: dict) -> str:
     for i, e in enumerate(ev, 1):
         if not isinstance(e, str):
             e = json.dumps(e, ensure_ascii=False)
-        grade = (grades_in_text(e, "[") or [""])[0]   # a split grade keeps its labelled parts
+        grade = _evidence_grade(e)
         urls = [u for u in dict.fromkeys(_URL_RE.findall(e)) if _is_public_url(u)]
         body = strip_urls(re.sub(r"^E\d+\s*\[[^\]]*\]\s*", "", e))
+        if grade:
+            body = body.replace(f" ({grade})", "", 1)   # it has its own column
         claim, src = (body.rsplit(" — ", 1) + [""])[:2] if " — " in body else (body, "")
         rebuilt = [] if urls else _rc.source_links(strip_secrets(claim), estate)
         src = (scrub(src) or "; ".join(dict.fromkeys(url_class(u) for u in urls))
@@ -948,12 +1120,13 @@ def cluster_enumeration(c: dict) -> str:
     for k in cl:
         if k.get("singleton"):
             continue
+        n = k.get("binding_total", len(k.get("binding_indicators") or []))
         out.append(f"**Cluster {k.get('id')}** — {k.get('size')} domains, bound by "
-                   f"{k.get('binding_total', len(k.get('binding_indicators') or []))} shared indicators.\n")
+                   f"{n} shared indicator{'' if n == 1 else 's'}.\n")
         out.append(", ".join(f"`{d}`" for d in k.get("domains") or []))
         out.append("")
-    _SIDECARS = {"harvest.indicators", "bachmai.gov.vn.impersonation"}
-    singles = [d for k in cl if k.get("singleton") for d in (k.get("domains") or []) if d not in _SIDECARS and "." in d]
+    sidecars = (".indicators", ".impersonation")  # raw/ files that are lists, not sites
+    singles = [d for k in cl if k.get("singleton") for d in (k.get("domains") or []) if "." in d and not d.endswith(sidecars)]
     if singles:
         out.append("Singletons (no same-operator edge): " + ", ".join(f"`{d}`" for d in singles))
     return "\n".join(out) or "_No cluster partition recorded._"
@@ -1005,16 +1178,29 @@ Probability words follow ICD-203: *almost no chance* (01–05%), *very unlikely*
 (95–99%). Confidence (low / moderate / high) describes the strength of the evidence; a probability
 word describes the event. We never combine the two in one clause."""
 
-METHOD_MD = """Collection followed standard open-source tradecraft against public source classes only.
-These were registration records (WHOIS, current and historic, and reverse lookups by registrant
-field), DNS and passive DNS / IP history, certificate transparency and public web-scan data. They
-also included the web archive, the live page as served to an ordinary visitor, and leak / paste
-corpora for the registrant selectors. Every artifact was tested against the false-positive controls
-before it could bind two domains. Shared or reseller hosting, managed-provider nameservers,
-commodity site templates and saturated favicons are recorded as information, never as operator
-links. A registrant name counts only where it co-occurs with the registrant e-mail or phone.
-Same-operator links are tagged with the rung of the pivot ladder they rest on (1 = registrant
-record … 10 = shared provider)."""
+
+def method_md(c: dict, live_hosts: int, copies: bool) -> str:
+    """The approach paragraph, written from what this case did: the source classes in its own query log
+    (a step of the pipeline is no source, has no public class and is left out), whether a page was opened
+    live or read from a public copy, and whether a leak source was asked."""
+    names = {scrub_vendors(str(r.get("source_class"))) for r in c.get("sources_checked") or []
+             if r.get("status") not in ("skipped", "error")}
+    names &= {*report_sections.SOURCE_CLASSES.values(), *(cls for _, cls in _rc.PUBLIC_CLASS)}
+    names |= {label for label, rx in (("certificate logs", r"//crt\.sh|certspotter\.com"), ("web archive", r"web\.archive\.org"))
+              if re.search(rx, c["analyst_md"])}      # sources the analyst read and cites, outside the query log
+    listed = ", ".join(sorted(names, key=str.lower))
+    leaks = (_load_json(os.path.join(c["dir"], "enrichment", "leak_coverage.json"), {}) or {}).get("rows") or []
+    asked = any(r.get("state") not in (None, "", "not_consulted") for r in leaks) or re.search(r"leak|breach|stealer", listed)
+    return " ".join(x for x in (
+        f"Collection used public sources only, among them: {listed}." if listed else "Collection used public sources only.",
+        f"{live_hosts} of the {len(c['raw'])} hosts were opened as an ordinary visitor would see them." if live_hosts else
+        "No suspect page was opened." + (" What a page showed comes from public scan or archive copies." if copies else ""),
+        "Leak and paste sources were searched for the selectors of this case." if asked else "No leak or paste source was searched.",
+        "Every artifact was tested against the false-positive controls before it could bind two domains.",
+        "Shared or reseller hosting, managed name servers, commodity site templates and common favicons are recorded "
+        "as information, never as operator links.",
+        "A registrant name counts only where it appears together with the registrant e-mail or phone.",
+        "Same-operator links are tagged with the rung of the pivot ladder they rest on (1 = registrant record … 10 = shared provider).") if x)
 
 
 _HANDLING_RE = re.compile(r"[^.]*\b(internal-only|must be masked|shareable export|handling note)[^.]*\.\s*", re.I)
@@ -1137,6 +1323,9 @@ CT_SOURCE_CLASS = {"crt.sh": "CT log search (full history)", "shodan-ctl": "CT m
                    "censys": "certificate index (sampled)",
                    "crt.name(aggregated)": "aggregated name index", "agniops(aggregated)": "aggregated name index"}
 
+CT_STATUS_WORDS = {"empty": "nothing found", "failed": "no answer", "capped": "cut off at its limit", "skipped-quota": "not asked",
+                   "skipped-no-key": "not asked", "skipped-free-only": "not asked"}      # the reader needs the result, not the setup
+
 
 def ct_related_md(c: dict):
     """(certificate-transparency completeness md, related-hosts md) for the estate. CT: one line per
@@ -1150,8 +1339,10 @@ def ct_related_md(c: dict):
         return "", ""
     results = [_load_json(rp, {}) or {} for rp in c.get("raw") or []]
     ct, related = ER.ct_and_related(results)
+    if 2 * len(ct) < len(results):         # few hosts were asked: only a search that failed is news, the rest is in Sources checked
+        ct = {h: s for h, s in ct.items() if s and s.get("completeness") not in ("full", "lag", None)}
     for s in ct.values():
-        s["sources"] = {f"{CT_SOURCE_CLASS.get(k, 'certificate source')} [{i}]": v
+        s["sources"] = {f"{CT_SOURCE_CLASS.get(k, 'certificate source')} [{i}]": {**v, "status": CT_STATUS_WORDS.get(v.get("status"), v.get("status"))}
                         for i, (k, v) in enumerate((s.get("sources") or {}).items(), 1)}
         s["completeness_line"] = scrub_vendors(s.get("completeness_line") or "")
     ct_md = "\n".join(ER.WR.ct_md(ct)).strip()
@@ -1249,10 +1440,12 @@ def compose(c: dict, figs: dict, classification: str, observed: str) -> str:
     # with a live_error (fetch failed) or recovered_via (served from an archive) is NOT live, even
     # when the collector printed "ok" — never assert a retrieval that did not happen.
     live_hosts = archived_hosts = 0
+    copies = any((e.get("source") or "live") != "live" for e in (figs.get("captures") or {}).values())
     for rp in c["raw"]:
         meta = (_load_json(rp, {}) or {}).get("meta") or {}
         if not meta.get("host"):
             continue
+        copies = copies or bool(meta.get("recovered_via"))
         if meta.get("live_error") or meta.get("recovered_via"):
             archived_hosts += 1
         else:
@@ -1305,7 +1498,7 @@ def compose(c: dict, figs: dict, classification: str, observed: str) -> str:
             L += [rs[key], ""]
 
     # II — Methodology
-    L += ["# Methodology", "", "## Approach", "", METHOD_MD, "",
+    L += ["# Methodology", "", "## Approach", "", method_md(c, live_hosts, copies), "",
           f"Findings are graded for the decision stated above: an *assessed* same-operator link is actionable; "
           f"a named individual is not asserted below *high confidence*. Current confidence: **{conf}**.", "",
           "## Confidence scales used", "", SCALES_MD, ""]
@@ -1332,8 +1525,8 @@ def compose(c: dict, figs: dict, classification: str, observed: str) -> str:
     L += ["# Scope and the seed", ""]
     L += ["| Field | Value |", "|:------|:----------------------------|",
           f"| Seed | `{seed}` |", f"| {brand_label} | {_md_escape(brand or '—')} |",
-          f"| Target class | {_md_escape(c['scope'].get('target_class') or '—')} |",
-          f"| Purpose | {_md_escape(c['scope'].get('purpose') or '—')} |",
+          f"| Target class | {_md_escape((c['scope'].get('target_class') or '—').replace('_', ' '))} |",
+          f"| Purpose | {_md_escape((c['scope'].get('purpose') or '—').replace('_', ' '))} |",
           f"| Claim under test | {_md_escape(scrub(c['scope'].get('claim') or a.get('premise') or '—'))} |",
           f"| Observed | {observed} |", ""]
     w = c["whois"].get(seed, {})
@@ -1381,32 +1574,39 @@ def compose(c: dict, figs: dict, classification: str, observed: str) -> str:
 
     # V — The cluster
     L += ["# The cluster", ""]
-    n = sum(k.get("size", 0) for k in (c["clusters"].get("clusters") or []) if not k.get("singleton"))
-    L += [f"The same-operator partition over the collected hosts yields **{c['clusters'].get('n_clusters', '—')} component(s)**; "
-          f"the operator cluster holds **{n} domains**. The relationship graph below keeps only edges that survived the "
-          f"false-positive controls; managed nameservers, registrar and template edges are dropped as noise.", ""]
+    groups = _multi_clusters(c)
+    n = sum(k.get("size", 0) for k in groups)
+    own = next((k.get("size", 0) for k in groups if c["seed"] in (k.get("domains") or [])), 0)
+    alone = len(c["hosts"]) - n
+    common = common_identifiers_md(c)
+    L += [(f"Same-operator links join **{n} of the {len(c['hosts'])} collected domains**"
+           + (f" in {len(groups)} separate groups. " + (f"The group of the seed holds **{own} domains**, and no same-operator link joins "
+                                                        "it to the others." if own else "The seed is in none of them.")
+              if len(groups) > 1 else ".")
+           + (f" {'The other domain has' if alone == 1 else f'The other {alone} domains have'} no such link." if alone > 0 else "")
+           + " Shared name servers, registrars and page templates do not count as links." if groups else
+           "No same-operator link was counted between the collected domains." if common else
+           "No same-operator link joins the collected domains.") + common, ""]
     if c.get("related_hosts"):
         rel = c["related_hosts"]
         by_apex: dict = {}
         for h in rel:
             by_apex.setdefault(_registrable_apex(h), []).append(h)
-        L += ["## Bounding hosts — collected, not attributed", "",
-              f"Collection also reached **{len(rel)} host(s) under {len(by_apex)} registration(s)** at the expansion "
-              f"depth: each is owner-linked to a host of the previous hop (a hosting or design vendor's other "
-              f"customers, a registrant's other projects), not to the operator. They bound the estate and are "
-              f"listed here once for completeness; they carry no dossier, no indicator and no attribution in this "
-              f"report. Their registrants are masked as third parties.", "",
-              "| Registration | Hosts reached | Hop |", "|---|---:|---:|"]
-        for apex in sorted(by_apex):
-            known = [c["hops"][h] for h in by_apex[apex] if h in (c.get("hops") or {})]
-            hop = min(known) if known else "—"
-            L += [f"| `{_md_escape(apex)}` | {len(by_apex[apex])} | {hop} |"]
-        L += [""]
+        one = len(by_apex) == 1
+        L += ["## Collected, not attributed", "",
+              f"Collection also reached {_listed('`' + _md_escape(a) + '`' for a in sorted(by_apex))}, where it stopped. "
+              f"{'It is' if one else 'Each is'} linked to a domain found one step earlier, and a link that far out can come from a "
+              f"shared supplier, so {'it has' if one else 'they have'} no profile and no attribution in this report. Registrant "
+              f"details are masked, because they may belong to third parties.", ""]
     if figs.get("relationship"):
-        cap = (f"The estate by impersonated sector — one registrant record (e-mail + phone) over {n} domains; "
-               f"the seed is highlighted. Sector is assigned from the domain label. Observed {observed}."
+        kind = estate_groups(c, sorted(d for k in _multi_clusters(c) for d in (k.get("domains") or [])))[0]
+        cap = ((f"The {n} linked domains in {len(groups)} separate groups. The box on the left names the record that joins "
+                f"each group; the seed is highlighted. Observed {observed}." if len(groups) > 1 else
+                f"The estate by {'impersonated sector' if kind == 'sector' else 'registration date'} — {n} domains joined by the "
+                f"{_bound_by(c)}; the seed is highlighted."
+                + (" Sector is assigned from the domain label." if kind == "sector" else "") + f" Observed {observed}.")
                if figs.get("relationship_kind") == "sector" else
-               f"Relationship graph — {n} domains, one origin; edges are same-operator (registrant record) and shared-infrastructure links. Observed {observed}.")
+               f"Relationship graph — {n} domains; edges are same-operator and shared-infrastructure links. Observed {observed}.")
         L += [f"![{cap}]({os.path.basename(figs['relationship'])})", ""]
     if figs.get("legend"):
         L += [f"![Legend — edge classes.]({os.path.basename(figs['legend'])})", ""]
@@ -1424,7 +1624,7 @@ def compose(c: dict, figs: dict, classification: str, observed: str) -> str:
     if figs.get("captures") or figs.get("captures_skipped"):
         L += [hrc.landing_pages_md(figs.get("captures") or {}, figs.get("capture_hosts") or c["hosts"], seed,
                                    figs.get("captures_skipped") or [], figs.get("rep_dir") or c["dir"],
-                                   _sector, _md_escape,
+                                   lambda h: _sector(h).replace(_NO_SECTOR, ""), _md_escape,
                                    created_of=lambda h: era_start_of(c, figs, h)), ""]
 
     # VI — Infrastructure lifecycle
@@ -1432,7 +1632,7 @@ def compose(c: dict, figs: dict, classification: str, observed: str) -> str:
     if hrg.card_map_md(figs.get("card_maps"), "suppliers", observed):
         L += [hrg.card_map_md(figs.get("card_maps"), "suppliers", observed), ""]
     if figs.get("timeline"):
-        L += [f"![Temporal view — registrations, hosting windows and certificate validity per domain. Observed {observed}.]({os.path.basename(figs['timeline'])})", ""]
+        L += [f"![The life of each domain in dated public records. Observed {observed}.]({os.path.basename(figs['timeline'])})", ""]
     if hrg.heatmaps_md(charts, observed):
         L += [hrg.heatmaps_md(charts, observed), ""]
     if charts and hrg.missing_md(charts):
@@ -1440,7 +1640,9 @@ def compose(c: dict, figs: dict, classification: str, observed: str) -> str:
     for key in ("incident_timeline", "attack_mapping"):
         if rs[key]:
             L += [rs[key], ""]
-    corr, dated_ledger = condense_timeline_ledger(figs.get("timeline_md", ""), figs.get("timeline_events"))
+    held = {h for h in c["hosts"] if any("hold" in str(s).lower() for s in
+            (c["whois"].get(h) or c["whois"].get(_registrable_apex(h)) or {}).get("status") or [])}
+    corr, dated_ledger = condense_timeline_ledger(figs.get("timeline_md", ""), figs.get("timeline_events"), held)
     if corr:
         L += ["## Temporal correlations", "", corr, ""]
     origin_md = origin_hosting_md(c)
@@ -1460,7 +1662,7 @@ def compose(c: dict, figs: dict, classification: str, observed: str) -> str:
     # VII — Attribution
     L += ["# Attribution", ""]
     if figs.get("attribution"):
-        L += [f"![The inference chain. Solid lines are the evidence relied on; the dashed box is what was tested and excluded. Observed {observed}.]({os.path.basename(figs['attribution'])})", ""]
+        L += [f"![The inference chain. Solid lines are the evidence relied on; dashed boxes hold what was tested and excluded, and what is still open. Observed {observed}.]({os.path.basename(figs['attribution'])})", ""]
     nominee = _nominee_uncertain(c)
     L += [f"## {'The registrant' if nominee else 'The operator'}", ""]
     mine = [o for o in c["operators"] if o.get("case") == case] or c["operators"][:1]
@@ -1471,9 +1673,9 @@ def compose(c: dict, figs: dict, classification: str, observed: str) -> str:
                   f"{len(o.get('domains') or [])} domains. A nominee/front explanation could not be ruled out "
                   "(see Alternative analysis); the operator behind this persona is NOT asserted.", ""]
         else:
-            L += [f"The estate is recorded against one registrant persona, **{_md_escape(o.get('operator'))}** — "
-                  f"{len(o.get('domains') or [])} domains, attribution *{o.get('confidence', '—')}*. The persona is the "
-                  f"WHOIS registrant record (e-mail, name, phone); it is not a verified real-world identity.", ""]
+            L += [f"The estate is recorded against one persona, **{_md_escape(o.get('operator'))}** — "
+                  f"{len(o.get('domains') or [])} domains, attribution *{o.get('confidence', '—')}*. A persona is whoever controls the "
+                  f"{_bound_by(c)}; it is not a verified real-world identity.", ""]
     elif nominee:
         L += ["A nominee/front explanation could not be ruled out (see Alternative analysis); the operator "
               "is not asserted.", ""]
@@ -1611,6 +1813,9 @@ def _render(md_path: str, rep_dir: str, stem: str, case: str, classification: st
     if no_figures:
         cmd.append("--no-figures")
     r = _run(cmd, timeout=600)
+    for line in (r.stderr or "").splitlines():       # e.g. a skipped Word layout: say so, the file is still written
+        if line.startswith("WARNING"):
+            sys.stderr.write(line + "\n")
     got = {ext: os.path.join(rep_dir, f"{stem}.{ext}") for ext in ("pdf", "docx")
            if os.path.exists(os.path.join(rep_dir, f"{stem}.{ext}"))}
     err = (r.stderr or r.stdout or "").strip()[-1200:] if (r.returncode != 0 or "pdf" not in got) else ""

@@ -333,7 +333,7 @@ def build_brief_docx(md_path, json_data, output_path, want_pdf, lang):
             vi_style_check(brief_md)
         words = dict(rb.FURNITURE.get("en") or {}, **(rb.FURNITURE.get(lang) or {}))
         case = dict(json_data.get("case") or {})
-        case["label"] = (str(case.get("label") or "") + str(words.get("title_suffix") or "")).strip(" —")
+        case["label"] = f"{case.get('label') or ''} — {words['label']}".strip(" —")
         build_docx(brief_md, {"case": case}, None, stem + "-BRIEF.docx", want_pdf, lang, heatmaps=False,
                    sections=False)
         missing = [p for p in [stem + "-BRIEF.docx"] + ([stem + "-BRIEF.pdf"] if want_pdf else [])

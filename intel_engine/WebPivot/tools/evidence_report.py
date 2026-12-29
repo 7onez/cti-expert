@@ -35,6 +35,9 @@ from typing import Optional
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # importable from anywhere
 from wp_refs import ref_path, load_ref    # noqa: E402 — reference DATA in references/*.json
 import wp_related as WR                    # noqa: E402 — CT completeness + "Related hosts (unverified)" contract
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.dirname(os.path.abspath(__file__))))), "scripts"))
+from cti_case_meta import NO_MARKING, assessment_marking  # noqa: E402 — the ONE reader of a case's marking
 
 # Standardized analyst Domain Summary table (domains/status/WHOIS/attribution) —
 # auto-prepended to every assessment. Lives at the project-root tools/ dir.
@@ -263,10 +266,16 @@ def _evidence_id(host: str, kind: str, value: str, case: str = "") -> str:
     return hashlib.sha256(raw.encode("utf-8", "ignore")).hexdigest()[:12]
 
 
+def _banner(classification: Optional[str]) -> str:
+    """The handling line on top and at the bottom: a given marking in the form cti_case_meta reads back
+    from assessment.md, else NO_MARKING, which it does not take for one."""
+    return f"Classification: {classification.strip().upper()}" if classification else NO_MARKING
+
+
 # =========================================================================== 1. CIA-standard report
 def render_cia_report(result: dict,
                       case: Optional[str] = None,
-                      classification: str = "UNCLASSIFIED//FOR OFFICIAL USE ONLY",
+                      classification: Optional[str] = None,
                       analyst: Optional[str] = None) -> str:
     """Render a pivot-extract `result` as a finished-intelligence assessment (Markdown).
 
@@ -287,7 +296,7 @@ def render_cia_report(result: dict,
     saturated_map = {id(p): _saturated_sources(p) for p in pivots}
 
     L: list = []
-    banner = classification.strip().upper()
+    banner = _banner(classification)
     L.append(banner)
     L.append("")
     L.append(f"# Intelligence Assessment — {host}")
@@ -1107,7 +1116,7 @@ def _ghw_lines(doc: Optional[dict], case: Optional[str] = None, max_urls: int = 
 
 def render_cluster_report(results: list,
                           case: Optional[str] = None,
-                          classification: str = "UNCLASSIFIED//FOR OFFICIAL USE ONLY",
+                          classification: Optional[str] = None,
                           analyst: Optional[str] = None,
                           graph: Optional[dict] = None,
                           kb_dir: Optional[str] = None,
@@ -1236,7 +1245,7 @@ def render_cluster_report(results: list,
     subclusters.sort(key=lambda c: (-len(c["types"]), -len(c["hosts"])))
 
     # --- 3. render ----------------------------------------------------------
-    banner = classification.strip().upper()
+    banner = _banner(classification)
     L = [banner, "", f"# Cluster Intelligence Assessment — {case or 'case'}"]
     subj = [f"**Domains assessed:** {n_total}"]
     if case:
@@ -1649,7 +1658,8 @@ def main():
     ap.add_argument("--analyst", default=None,
                     help="accepted for backward compat but IGNORED — the analyst name is never "
                          "stamped on a deliverable (opsec / attribution leak)")
-    ap.add_argument("--classification", default="UNCLASSIFIED//FOR OFFICIAL USE ONLY")
+    ap.add_argument("--classification", default=None,
+                    help="handling marking (default: the one already on --out, else TLP:AMBER)")
     ap.add_argument("-o", "--out", help="write the Markdown assessment here (else stdout)")
     a = ap.parse_args()
 
@@ -1673,12 +1683,11 @@ def main():
               file=sys.stderr)
         return
 
+    marking = a.classification or assessment_marking(a.out or "")
     if a.cluster or len(results) > 1:
-        md = render_cluster_report(results, case=a.case, classification=a.classification,
-                                   analyst=a.analyst)
+        md = render_cluster_report(results, case=a.case, classification=marking, analyst=a.analyst)
     else:
-        md = render_cia_report(results[0], case=a.case, classification=a.classification,
-                               analyst=a.analyst)
+        md = render_cia_report(results[0], case=a.case, classification=marking, analyst=a.analyst)
     if a.out:
         with open(a.out, "w", encoding="utf-8") as f:
             f.write(md)

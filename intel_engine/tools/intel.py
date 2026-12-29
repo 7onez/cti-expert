@@ -429,7 +429,7 @@ def cmd_open(a):
         import case_state as _cs
         _st = _cs.load_state(a.case)
         for h in hosts:
-            _st.setdefault("hops", {}).setdefault(_host(h).lower(), 0)
+            _st.setdefault("hops", {}).setdefault(_cs.host_key(_host(h)), 0)
         _cs.save_state(a.case, _st)
     except Exception as e:  # noqa: BLE001 — bookkeeping must never fail the pipeline
         print(f"   note: could not record seed hops in state.json ({e})")
@@ -512,7 +512,7 @@ def cmd_open(a):
                       f"(explicit opt-in; every other host stays current-WHOIS-only)")
             md = evidence_report.render_cluster_report(
                 results, case=a.case, analyst=a.analyst,
-                classification=a.classification, kb_dir=KB,
+                classification=a.classification or evidence_report.assessment_marking(assess_path), kb_dir=KB,
                 whois_history=whois_mode, whois_history_for=whois_for, ghw=_ghw_doc(case_dir))
             md += _enrichment_md(case_dir)
             if _is_loop_authored_md(assess_path):
@@ -797,8 +797,10 @@ _NON_HOST_STEMS = {"leak-sweep", "estate-seo-sweep", "shared-infra-note", "harve
 
 
 def _case_hosts(case_dir):
-    """The hosts THIS case has collected (from raw/*.json) — the scope for shared/components."""
-    return sorted({os.path.basename(p)[:-5].lower()
+    """The hosts THIS case has collected (from raw/*.json) — the scope for shared/components, spelled as
+    in the KB (case_state.host_key: no leading "www.")."""
+    from case_state import host_key
+    return sorted({host_key(os.path.basename(p)[:-5])
                    for p in _all_raw(case_dir)
                    if not p.endswith(".impersonation.json")
                    and os.path.basename(p)[:-5] not in _NON_HOST_STEMS})
@@ -1339,12 +1341,12 @@ def _render_assessment(case_dir, case, raw_files, fr, verdict, a, clusters=None,
     try:
         sys.path.insert(0, WP)
         import evidence_report
+        mdpath = os.path.join(case_dir, "assessment.md")
         md = evidence_report.render_cluster_report(
-            results, case=case, analyst=a.analyst, classification=a.classification, kb_dir=KB,
-            ghw=_ghw_doc(case_dir))
+            results, case=case, analyst=a.analyst, kb_dir=KB, ghw=_ghw_doc(case_dir),
+            classification=a.classification or evidence_report.assessment_marking(mdpath))
         md += _enrichment_md(case_dir)
         # Never clobber a hand-written assessment — the SAME rule assessment.json follows below.
-        mdpath = os.path.join(case_dir, "assessment.md")
         if _is_loop_authored_md(mdpath):
             with open(mdpath, "w", encoding="utf-8") as fh:
                 fh.write(md)
@@ -1520,17 +1522,19 @@ def _promote(fr, hops, depth):
     host resolved to (an attribute of the host, so its co-tenants land one hop further out). A
     candidate that would land beyond `depth` is not collected at all — it could only ever be a
     leaf's leaf. New apexes first, then the collected apexes' own live subdomains, then origin IPs."""
+    from case_state import host_key
     batch = []
     for apex in fr["pending"]:
         hop = int((fr["candidates"].get(apex) or {}).get("hop", 1))
         if hop > depth:
             continue
-        hops[apex.lower()] = min(hop, hops.get(apex.lower(), hop))
+        key = host_key(apex)
+        hops[key] = min(hop, hops.get(key, hop))
         batch.append(apex)
     for apex, subs in (fr.get("subdomains_pending") or {}).items():
         for s in subs:
             if s not in batch:
-                hops[s.lower()] = hops.get(apex.lower(), 0)
+                hops[host_key(s)] = hops.get(host_key(apex), 0)
                 batch.append(s)
     for ip in fr.get("ips_pending") or []:
         hop = int(((fr.get("origin_ips") or {}).get(ip) or {}).get("hop", depth))
@@ -1597,7 +1601,7 @@ def cmd_loop(a):
         for h in new:
             if h not in have:
                 st.setdefault("pending", []).append(h)
-            hops.setdefault(h.lower(), 0)               # analyst seeds are hop 0
+            hops.setdefault(cs.host_key(h), 0)          # analyst seeds are hop 0
         if st.get("status") in ("converged", "cold"):
             st["status"] = "expanding"          # new evidence reopens a finished case
     # reconcile against ground truth on disk (robust to a mid-round interrupt)
@@ -1611,8 +1615,8 @@ def cmd_loop(a):
     # its old behaviour (every host a seed) until the analyst seeds it.
     if hops:
         for h in sorted(collected):
-            if h.lower() not in hops:
-                hops[h.lower()] = hops.get(cs._frontier_apex(h), st["expansion_depth"])
+            if cs.host_key(h) not in hops:
+                hops[cs.host_key(h)] = hops.get(cs._frontier_apex(h), st["expansion_depth"])
     if not st["pending"] and not collected:
         sys.exit("no seeds — first run needs a domains file or comma list: "
                  "intel.py loop <case> seeds.txt")
@@ -2329,7 +2333,7 @@ def cmd_cti(a):
             screenshots=False, serp=False, serp_region=None, no_pssl=False, no_graph=False,
             operator=None, operator_links=None, min=2, timeout=20, free_only=free_only,
             passive=passive, no_enrich=True, force=False, archive=False, no_report=False,
-            analyst=None, classification="UNCLASSIFIED//FOR OFFICIAL USE ONLY")
+            analyst=None, classification=None)
         cmd_open(oargs)
     else:
         op = _SELECTOR_OP.get(kind, "search-pivot")
@@ -2366,7 +2370,7 @@ def cmd_cti(a):
             case=case, seeds=None, max_rounds=(6 if deep else 3), max_new=8,
             depth=(3 if deep else None), stale=2, jobs=4, timeout=20, render_extract=False,
             deep_archive=deep, no_deep_primary=False, full=deep, min=2, analyst=None,
-            classification="UNCLASSIFIED//FOR OFFICIAL USE ONLY")
+            classification=None)
         _saved_np = os.environ.get("INTEL_NO_PROMPT")
         os.environ["INTEL_NO_PROMPT"] = "1"      # the loop must not ask mid-cti (see next_actions)
         try:
@@ -2463,8 +2467,9 @@ def main():
     o.add_argument("--no-report", action="store_true",
                    help="skip the ICD-203 cluster assessment (default: write assessment.md)")
     o.add_argument("--analyst", default=None, help="analyst handle stamped on the assessment")
-    o.add_argument("--classification", default="UNCLASSIFIED//FOR OFFICIAL USE ONLY",
-                   help="classification banner for the assessment")
+    o.add_argument("--classification", default=None,
+                   help="marking of the case, written on the assessment and read by every report and "
+                        "export (default: the one already there, else TLP:AMBER)")
     o.set_defaults(func=cmd_open)
     e = sub.add_parser("enrich", help="run the case-level steps and every matching lookup "
                                       "(no host is collected again)")
@@ -2523,7 +2528,7 @@ def main():
                          "Validin + keyless sources run either way. Opt-in; spends credits per round.")
     lp.add_argument("--min", type=int, default=2, help="--shared cluster threshold")
     lp.add_argument("--analyst", default=None)
-    lp.add_argument("--classification", default="UNCLASSIFIED//FOR OFFICIAL USE ONLY")
+    lp.add_argument("--classification", default=None, help="marking of the case, as in `open`")
     lp.set_defaults(func=cmd_loop)
 
     c = sub.add_parser("clusters", help="partition a case into same-operator components (no collection)")

@@ -17,7 +17,7 @@ compose_brief(full_md, *, full_name, lang=None) -> str
     Admiralty / Source / Basis / Link columns, links (to their text), [n] citations, bare URLs,
     parenthesised Admiralty grades ('(B2)', '(A1 for the register; C2 for the link)'), figures
     (unless allowed), References, appendices and the glossary. Tables and lists are capped. The
-    frontmatter is the full report's (title + ' — Executive brief'), with `audience: executive`.
+    frontmatter is the full report's, with `audience: executive` (the cover then says what it is).
     A below-naming-bar candidate cannot appear unless the full report already carries it — the
     brief only copies.
 
@@ -67,7 +67,7 @@ _REF_FALLBACK = {
     "strip": {"grade_parenthesis": r"\s*\(\s*[A-F][1-6]\b(?:[^()]|\([^()]*\))*\)",
               "stop_headings": ["references", "glossary", "appendix"], "keep_figures": []},
     "furniture": {"en": {"found": "What we found", "limits": "Limits of the evidence",
-                         "recommend": "What we recommend", "title_suffix": " — Executive brief",
+                         "recommend": "What we recommend", "label": "Executive briefing",
                          "closing": "The full report, {full_name}, holds the evidence, sources and grades."}},
     "frontmatter_keys": ["case_id", "classification", "date", "basis", "lang"],
 }
@@ -161,7 +161,7 @@ def strip_apparatus(line: str) -> str:
     s = re.sub(r"`\s*`", "", s)
     s = re.sub(r"\(\s*[;,]?\s*\)", "", s)
     s = re.sub(r"[ \t]{2,}", " ", s)
-    s = re.sub(r" +([.,;:])", r"\1", s)
+    s = re.sub(r" +([.,;:])(?!\w)", r"\1", s)          # " ," but never " .top"
     return s.rstrip()
 
 
@@ -301,7 +301,7 @@ def compose_brief(full_md: str, *, full_name: str, lang=None) -> str:
     if not title:                   # a hand-written report: its first '# ' heading is the title
         _p, tops = _split_level(body, 1)
         title = (tops[0][0] if tops else "") or os.path.splitext(os.path.basename(str(full_name)))[0]
-    L = ["---", 'title: "%s"' % (title + words["title_suffix"]).replace('"', "'")]
+    L = ["---", 'title: "%s"' % title.replace('"', "'")]
     L += [f"{k}: {fm[k]}" for k in FM_KEYS if fm.get(k)]
     if lang != "en" and "lang" not in fm:
         L.append(f"lang: {lang}")

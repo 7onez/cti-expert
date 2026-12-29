@@ -48,8 +48,8 @@ _ICD203 = [
     ("Almost\ncertain", 97),
 ]
 _ADMIRALTY = [
-    "A \u00b7 Completely reliable", "B \u00b7 Usually reliable", "C \u00b7 Fairly reliable",
-    "D \u00b7 Not usually reliable", "E \u00b7 Unreliable", "F \u00b7 Cannot be judged",
+    "A  Completely reliable", "B  Usually reliable", "C  Fairly reliable",
+    "D  Not usually reliable", "E  Unreliable", "F  Cannot be judged",
 ]
 
 
@@ -73,6 +73,8 @@ def reliability_row(verified) -> int:
 def confidence_matrix_png(findings: list, subjects: list) -> bytes | None:
     """Two-axis confidence explainer: ICD-203 likelihood (x) vs Admiralty source reliability (y).
     The labelled grid IS the legend; each finding is plotted in its cell, coloured by severity."""
+    graded = [f for f in findings or [] if str(f.get("weight") or "INFO").upper() != "INFO"]
+    findings = graded or findings              # the collected observations are not findings: 200 of them hide the 18 that are
     if not findings:
         return None
     ncol, nrow = len(_ICD203), len(_ADMIRALTY)
@@ -93,21 +95,23 @@ def confidence_matrix_png(findings: list, subjects: list) -> bytes | None:
                  fontsize=10, color=COLORS_HEX["text"], pad=10)
 
     sub_verified = {s.get("id"): s.get("verified") for s in (subjects or [])}
-    rng = np.random.default_rng(7)          # fixed seed: the jitter is deterministic per case
-    seen, handles = {}, {}
+    order = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
+    cells, handles = {}, {}
     for f in findings:
-        col = likelihood_col(f.get("confidence", 0))
-        row = reliability_row(sub_verified.get(f.get("subject_id")))
-        k = (row, col)
-        seen[k] = seen.get(k, 0) + 1
-        jx = (rng.random() - 0.5) * 0.5 if seen[k] > 1 else 0.0
-        jy = (rng.random() - 0.5) * 0.5 if seen[k] > 1 else 0.0
+        letter = str(f.get("admiralty") or f.get("grade") or f.get("source_reliability") or "")[:1].upper()
+        row = "ABCDEF".index(letter) if letter and letter in "ABCDEF" else reliability_row(sub_verified.get(f.get("subject_id")))
+        k = (row, likelihood_col(f.get("confidence", 0)))
         sev = str(f.get("weight", "INFO")).upper()
-        color = SEVERITY_COLORS_HEX.get(sev, COLORS_HEX["muted"])
-        ax.scatter(col + jx, row + jy, s=150, color=color, edgecolor="white", linewidth=1.2, zorder=3)
-        handles.setdefault(sev, color)
+        cells.setdefault(k, {}).setdefault(sev, 0)
+        cells[k][sev] += 1
+        handles.setdefault(sev, SEVERITY_COLORS_HEX.get(sev, COLORS_HEX["muted"]))
+    for (row, col), by_sev in cells.items():     # one marker per severity, holding its count
+        sevs = sorted(by_sev, key=lambda x: order.index(x) if x in order else len(order))
+        for i, sev in enumerate(sevs):
+            x = col + (i - (len(sevs) - 1) / 2) * 0.24
+            ax.scatter(x, row, s=210, color=handles[sev], edgecolor="white", linewidth=1.2, zorder=3)
+            ax.text(x, row, str(by_sev[sev]), ha="center", va="center", fontsize=7.5, fontweight="bold", color="white", zorder=4)
     if handles:
-        order = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
         ax.legend(handles=[mpatches.Patch(color=handles[s], label=s) for s in order if s in handles],
                   title="Finding severity", fontsize=7, title_fontsize=7.5, loc="upper left",
                   bbox_to_anchor=(1.01, 1.0), frameon=False)
@@ -162,14 +166,22 @@ def cooccurrence_heatmap_png(built, attr_label=lambda t: t) -> bytes | None:
     domains, shared, mat = built
     if not domains or not shared:
         return None
-    fig, ax = plt.subplots(figsize=(max(6.0, 0.5 * len(shared) + 2.5), max(2.0, 0.34 * len(domains) + 1.2)), dpi=150)
+    labels = [_short(d) for d in domains]
+    if len(domains) > 30:                      # 48 identical rows say less than one row for 48 domains
+        same: dict = {}
+        for d, cells in zip(domains, mat):
+            same.setdefault(tuple(cells), []).append(d)
+        rows = sorted(same.items(), key=lambda kv: -len(kv[1]))
+        labels = [_short(ds[0]) if len(ds) == 1 else f"{len(ds)} domains, e.g. {_short(ds[0])}" for _, ds in rows]
+        mat = np.array([cells for cells, _ in rows])
+    fig, ax = plt.subplots(figsize=(max(6.0, 0.5 * len(shared) + 2.5), max(2.0, 0.34 * len(labels) + 1.2)), dpi=150)
     ax.imshow(mat, cmap="Blues", aspect="auto", vmin=0, vmax=1)
     ax.set_xticks(range(len(shared)))
     ax.set_xticklabels([attr_label(a) for a in shared], rotation=45, ha="right", fontsize=7)
-    ax.set_yticks(range(len(domains)))
-    ax.set_yticklabels([_short(d) for d in domains], fontsize=7)
+    ax.set_yticks(range(len(labels)))
+    ax.set_yticklabels(labels, fontsize=7)
     ax.set_xticks(np.arange(-.5, len(shared), 1), minor=True)
-    ax.set_yticks(np.arange(-.5, len(domains), 1), minor=True)
+    ax.set_yticks(np.arange(-.5, len(labels), 1), minor=True)
     ax.grid(which="minor", color="#d9dde2", linewidth=0.6)
     ax.tick_params(which="minor", length=0)
     ax.set_title("Domain \u00d7 shared-indicator correlation", fontsize=10, color=COLORS_HEX["text"], pad=8)
@@ -181,8 +193,10 @@ def cooccurrence_heatmap_png(built, attr_label=lambda t: t) -> bytes | None:
 def entity_map_png(data: dict) -> bytes | None:
     """Diagram Design editorial entity-relationship map, rasterized (needs cairosvg)."""
     try:
-        from cti_diagram_design import build_entity_svg, render_svg_to_png
+        from cti_diagram_design import GROUPED_FROM, build_entity_svg, render_svg_to_png
     except Exception:  # noqa: BLE001
+        return None
+    if len(data.get("subjects") or []) >= GROUPED_FROM:   # the house report's estate figure already shows the groups
         return None
     try:
         return render_svg_to_png(build_entity_svg(data), scale=2.0)

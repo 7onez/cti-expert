@@ -489,7 +489,7 @@ def capture_missing(case_dir: str, hosts: list, existing: dict, *, max_hosts: in
     server's state, not the page. Returns (new_entries: dict, skipped: list[(host, why)])."""
     created_of = created_of or (lambda h: None)
     todo = [h for h in hosts if h not in existing][:max_hosts]
-    skipped = [(h, "capture cap reached") for h in hosts[max_hosts:] if h not in existing]
+    skipped = [(h, "capture cap reached") for h in [h for h in hosts if h not in existing][max_hosts:]]
     # live captures that are near-empty are held provisional and re-rendered on a later build (see the
     # provisional block below) REGARDLESS of the archive flag; the archive stand-in that follows a
     # failed re-render is the only step `archives` gates.
@@ -625,10 +625,99 @@ def predates_registration(entry: dict, created: str | None) -> bool:
     return bool(when) and when < created[:10]
 
 
+SHEET_COLS, SHEET_ROWS = 5, 6       # one contact sheet fits one page
+SHEET_MIN = 6                       # fewer look-alikes than this keep a figure each
+
+
+def _look(path: str) -> tuple | None:
+    """The first screen as its commonest grey (the ground) and a 32×24 map of what stands off it. Two
+    pages that share a white ground and little else must not pass for copies of one page."""
+    try:
+        from PIL import Image, ImageChops
+        Image.MAX_IMAGE_PIXELS = None
+        im = Image.open(path).convert("L")
+        w, h = im.width, int(im.width * SHOWN_ASPECT)
+        im = im.crop((0, 0, w, min(im.height, h)))
+        ground = max(range(256), key=im.histogram().__getitem__)
+        ink = ImageChops.difference(im, Image.new("L", im.size, ground)).crop((0, 0, w, h))
+        return ground, list(ink.resize((32, 24), Image.BOX).getdata())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _same_look(a: tuple | None, b: tuple | None) -> bool:
+    """The same ground, and less than a fifth of what is on the page differs: copies of one page stay
+    below that with another code or language on them, other pages are far above it."""
+    if not a or not b or abs(a[0] - b[0]) > 12:
+        return False
+    return sum(abs(x - y) for x, y in zip(a[1], b[1])) < max(sum(a[1]), sum(b[1])) / 5
+
+
+def look_alikes(entries: dict, hosts: list) -> list:
+    """Hosts whose captures look the same, grouped in the given order: [[host, …], …]."""
+    groups: list = []
+    for h in hosts:
+        sig = _look(entries[h]["path"])
+        for g in groups:
+            if _same_look(sig, g[0]):
+                g[1].append(h)
+                break
+        else:
+            groups.append((sig, [h]))
+    return [g[1] for g in groups]
+
+
+def contact_sheet_png(entries: dict, hosts: list, dst: str) -> str | None:
+    """One picture holding the first screen of each host with its name and capture time under it."""
+    try:
+        from PIL import Image, ImageChops, ImageDraw, ImageFont
+        Image.MAX_IMAGE_PIXELS = None
+        cw, ch, pad, text = 440, 300, 20, 62
+        rows = -(-len(hosts) // SHEET_COLS)
+        sheet = Image.new("RGB", (pad + SHEET_COLS * (cw + pad), pad + rows * (ch + text + pad)), "white")
+        draw = ImageDraw.Draw(sheet)
+
+        def font(size):
+            for name in ("DejaVuSans.ttf", "Arial.ttf", "LiberationSans-Regular.ttf"):
+                try:
+                    return ImageFont.truetype(name, size)
+                except OSError:
+                    continue
+            return ImageFont.load_default(size)
+
+        name_f, time_f = font(24), font(20)
+        for i, h in enumerate(hosts):
+            x, y = pad + (i % SHEET_COLS) * (cw + pad), pad + (i // SHEET_COLS) * (ch + text + pad)
+            im = Image.open(entries[h]["path"]).convert("RGB")
+            im = im.crop((0, 0, im.width, min(im.height, int(im.width * SHOWN_ASPECT))))
+            ground = im.getpixel((im.width - 1, im.height - 1))
+            ink = ImageChops.difference(im, Image.new("RGB", im.size, ground)).getbbox()
+            if ink:                                       # a small page on an empty ground: come closer
+                w = max(ink[2] - ink[0], int((ink[3] - ink[1]) * cw / ch)) * 1.08
+                w = min(max(w, im.width * 0.45), im.width)
+                left = min(max((ink[0] + ink[2] - w) / 2, 0), im.width - w)
+                top = min(max(ink[1] - w * 0.03, 0), max(im.height - w * ch / cw, 0))
+                im = im.crop((int(left), int(top), int(left + w), int(min(top + w * ch / cw, im.height))))
+            im.thumbnail((cw, ch), Image.LANCZOS)
+            draw.rectangle((x, y, x + cw - 1, y + ch - 1), fill=ground)
+            sheet.paste(im, (x + (cw - im.width) // 2, y))
+            draw.rectangle((x, y, x + cw - 1, y + ch - 1), outline="#c8cdd3", width=2)
+            label = h
+            while draw.textlength(label, font=name_f) > cw and len(label) > 8:
+                label = label[:-2].rstrip("…") + "…"
+            draw.text((x, y + ch + 6), label, font=name_f, fill="#1f2933")
+            draw.text((x, y + ch + 34), (entries[h].get("captured_at") or "")[:16].replace("T", " "), font=time_f, fill="#616e7c")
+        sheet.save(dst, optimize=True, dpi=(300, 300))
+        return dst
+    except Exception:  # noqa: BLE001 — no PIL: the caller falls back to one figure per host
+        return None
+
+
 def landing_pages_md(entries: dict, hosts: list, seed: str, skipped: list, rep_dir: str,
                      sector_of, escape, created_of=None) -> str:
-    """The per-host figure blocks for §V, seed first, then the estate alphabetically. `created_of(host)`
-    returns the WHOIS creation date so a pre-registration archive copy is labelled as a prior owner's."""
+    """The figure blocks for §V, seed first, then the estate alphabetically; pages that look the same
+    share one contact sheet. `created_of(host)` returns the WHOIS creation date so a pre-registration
+    archive copy is labelled as a prior owner's."""
     created_of = created_of or (lambda h: None)
     order = [h for h in dict.fromkeys([seed] + sorted(hosts)) if h in entries]
     shown = [h for h in order if not _near_empty(entries[h]["path"])]
@@ -638,19 +727,29 @@ def landing_pages_md(entries: dict, hosts: list, seed: str, skipped: list, rep_d
     current = [h for h in shown if h not in prior]
     n_arch = sum(1 for h in current if (entries[h].get("source") or "live") != "live")
     if shown:
-        L += [f"Each estate host below was rendered in a headless desktop browser and captured as evidence; "
-              f"{len(current)} of {len(hosts)} pages rendered with content"
-              + (f", {n_arch} of them from a public web-scan or web-archive copy because the live page would "
-                 f"not render or rendered empty (each such caption says so and dates the copy)" if n_arch else "")
-              + (f". A further {len(prior)} archive cop{'y' if len(prior) == 1 else 'ies'} predate{'s' if len(prior) == 1 else ''} the "
-                 f"current registration and show{'s' if len(prior) == 1 else ''} a previous owner's site — evidence for drop-catching, not this "
-                 f"operator's content; {'it is' if len(prior) == 1 else 'they are'} shown last and not counted above" if prior else "")
-              + ". The capture time (UTC) is in each caption and the full-page SHA-256 in the evidence ledger "
-              "(Appendix B).", ""]
+        n_live = len(current) - n_arch
+        how = (f"{n_live} opened in a browser for this case and {n_arch} taken from public scan or archive copies" if n_live and n_arch else
+               "all opened in a browser for this case" if n_live else
+               "all taken from public scan or archive copies")
+        L += [f"Pictures exist for {len(current)} of {len(hosts)} hosts, {how}. Each is dated in UTC, and the evidence ledger "
+              f"(Appendix B) holds the SHA-256 of the original file."
+              + (f" A further {len(prior)} archive cop{'y' if len(prior) == 1 else 'ies'} predate{'s' if len(prior) == 1 else ''} the "
+                 f"current registration and show{'s' if len(prior) == 1 else ''} a previous owner's site. {'It is' if len(prior) == 1 else 'They are'} "
+                 f"evidence for drop-catching, not this operator's content, and {'is' if len(prior) == 1 else 'are'} shown last." if prior else ""), ""]
     else:
         L += ["No landing page with content could be captured for this build; the reasons are recorded "
               "below so the absence is a stated result, not a silent one.", ""]
-    for h in current + prior:
+    alike = [g for g in look_alikes(entries, current) if len(g) > SHEET_MIN]
+    sheets = []
+    for g in alike:                                       # the first stays a full figure, the rest share sheets
+        rest = g[1:]
+        for i in range(0, len(rest), SHEET_COLS * SHEET_ROWS):
+            part = rest[i:i + SHEET_COLS * SHEET_ROWS]
+            png = contact_sheet_png(entries, part, os.path.join(rep_dir, f"sheet_{len(sheets) + 1}.png"))
+            if png:
+                sheets.append((g[0], part, png))
+    grouped = {h for _, part, _ in sheets for h in part}
+    for h in [x for x in current + prior if x not in grouped]:
         e = entries[h]
         png, cropped = page_fit_png(e, rep_dir)
         when = (e.get("captured_at") or "")[:16].replace("T", " ") + " UTC"
@@ -661,17 +760,17 @@ def landing_pages_md(entries: dict, hosts: list, seed: str, skipped: list, rep_d
         if predates_registration(e, created):
             where = "public web-scan service" if src == "urlscan" else "web archive"
             cap = (f"`{h}`{who} as held by the {where} on {when} — BEFORE the current registrant era began "
-                   f"({created[:10]}): a previous registrant's page, not this operator's. The live page did not render "
-                   f"with content at build time.")
+                   f"({created[:10]}): a previous registrant's page, not this operator's.")
         elif src == "urlscan":
-            cap = f"Landing page of `{h}`{who} as recorded by a public web-scan service, scanned {when}; the live page did not render with content at build time."
+            cap = f"Landing page of `{h}`{who} as recorded by a public web-scan service on {when}."
         elif src == "wayback":
-            cap = f"Landing page of `{h}`{who} as archived by the web archive, snapshot {when}; the live page did not render with content at build time."
+            cap = f"Landing page of `{h}`{who} as held by the web archive, snapshot {when}."
         else:
             cap = f"Landing page of `{h}`{who}, captured {when}."
         if title:
             cap += f" Page title: \u201c{escape(title[:90])}\u201d."
-        cap += f" Sector by domain label: {sector_of(h)}."
+        if sector_of(h):
+            cap += f" Sector by domain label: {sector_of(h)}."
         if cropped:
             cap += " First screen of the full-page capture shown."
         if e.get("actions"):
@@ -679,14 +778,18 @@ def landing_pages_md(entries: dict, hosts: list, seed: str, skipped: list, rep_d
         # Host headings are navigation inside this section, not TOC entries (32 of them would be a
         # page of domain names); 70 % of the text block ≈ 9 cm tall, so two figures share a page.
         L += [f"### {h} {{.unnumbered .unlisted}}", "", f"![{cap}]({os.path.basename(png)}){{width=70%}}", ""]
+    for first, part, png in sheets:
+        L += ["### Pages that look the same {.unnumbered .unlisted}", "",
+              f"![{len(part)} pages with the same look as `{first}`, each with its capture time in UTC.]"
+              f"({os.path.basename(png)}){{width=100%}}", ""]
     notes = []
     if empty:
-        notes.append("Rendered but near-empty at capture time (an error line or an interstitial on a blank page; "
-                     "the capture is hashed in Appendix B): " + ", ".join(f"`{h}`" for h in empty) + ".")
+        notes.append("Blank or almost blank when captured (the file is hashed in Appendix B): "
+                     + ", ".join(f"`{h}`" for h in empty) + ".")
     if skipped:
         by_why: dict = {}
-        for h, why in skipped:
-            by_why.setdefault(why, []).append(h)
+        for h, why in skipped:                 # a passive case opens no page: the reader needs the result, not the setup
+            by_why.setdefault("no picture exists in public scans or archives" if "direct fetches are not allowed" in why else why, []).append(h)
         notes.append("Not captured: " + " ".join(
             f"{', '.join('`' + h + '`' for h in sorted(hs))} — {why}." for why, hs in by_why.items()))
     if notes:
@@ -699,7 +802,7 @@ def captures_ledger_md(entries: dict, created_of=None) -> str:
     if not entries:
         return ""
     rows = ["| When (UTC) | Host | Capture | Evidence link | SHA-256 (PNG) |",
-            "|:--:|:------------|:--------|:----------|:------------------|"]
+            "|:--------|:-----------|:---------|:------|:----------------------|"]
     for h in sorted(entries):
         e = entries[h]
         src = e.get("source") or "live"
