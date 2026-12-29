@@ -620,6 +620,33 @@
       "unlocks": "/social-search thinkpol + the /cti loop's thinkpol.search route: Reddit since 2005 with deleted posts, public Instagram and Threads. The API and MCP server need the Pro plan; THINKPOL_MCP_URL is the address THINKPOL gives you, THINKPOL_SEARCH_TOOL the search tool's name. Its terms exclude competing data providers. Without a key: links to its free lookup pages. Mentions only, never attribution"
     },
     {
+      "id": "cordcat",
+      "name": "CordCat (Discord ID exposure)",
+      "env": "CORDCAT_API_KEY",
+      "aliases": [],
+      "category": "social",
+      "tier": "freemium",
+      "url": "https://cord.cat/register",
+      "unlocks": "/discord user: breach records for a Discord ID (e-mail, IP with ASN and country), FiveM records, EU DSA sanctions, number of indexed servers. Free key: 1,000 lookups a day, 1 a second, and one server-list reveal or name search a day; Premium $2.50 a month lifts that. No automated `test` probe: every keyed call looks somebody up. Leads only, never attribution"
+    },
+    {
+      "id": "disdog",
+      "name": "DisDog (Discord account history)",
+      "env": "DISDOG_API_KEY",
+      "aliases": [],
+      "category": "social",
+      "tier": "paid",
+      "url": "https://dis.dog/pricing",
+      "unlocks": "/discord user, name and invite: past names, servers, messages, voice, linked accounts, Roblox, guns.lol, FiveM. The API needs Hound (EUR 5 for 30 days, 500 searches a day) or Alpha (EUR 15, unlimited), paid in crypto, no refunds; the free plan is website-only (10 a day). `apikeys test` reads the plan (free). Leads only, never attribution",
+      "test": {
+        "url": "https://api.dis.dog/v1/me",
+        "header": {
+          "Authorization": "Bearer {key}"
+        },
+        "expect_status": 200
+      }
+    },
+    {
       "id": "filmot",
       "name": "Filmot (YouTube transcript index)",
       "env": "FILMOT_API_KEY",

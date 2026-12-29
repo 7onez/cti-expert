@@ -22,14 +22,17 @@
     ]
   },
   "discord_lookup": {
-    "_comment": "Discord resolution. A numeric SNOWFLAKE id resolves to an account-creation timestamp (decoded locally by the tool, no network) plus username/avatar via these mirror sites; a bare username is NOT resolvable to an id, so for a username the tool falls back to the by_name dorks. by_id URLs take {id}; by_name dorks take {h}.",
+    "_comment": "Discord resolution. A numeric SNOWFLAKE id resolves to an account-creation timestamp (decoded locally by the tool, no network) plus username/avatar via these mirror sites (`intel.py discord user <id>` reads the live sources; discordlookup.com and lookup.guru are gone); a bare username is NOT resolvable to an id, so for a username the tool falls back to the by_name dorks. by_id URLs take {id}; by_name dorks take {h}.",
     "by_id": [
       {"label": "discord user (official)", "url": "https://discord.com/users/{id}"},
-      {"label": "discordlookup.com", "url": "https://discordlookup.com/user/{id}"},
-      {"label": "lookup.guru", "url": "https://lookup.guru/{id}"}
+      {"label": "disdex.io (servers, invites, name history)", "url": "https://disdex.io/user/{id}"},
+      {"label": "disdex.io, as a server ID", "url": "https://disdex.io/server/{id}"},
+      {"label": "disboard listing, as a server ID", "url": "https://disboard.org/server/{id}"},
+      {"label": "top.gg", "url": "https://top.gg/user/{id}"}
     ],
     "by_name": [
-      {"label": "discord username mention", "q": "\"{h}\" (discord OR discord.gg OR discord.com)"}
+      {"label": "discord username mention", "q": "\"{h}\" (discord OR discord.gg OR discord.com)"},
+      {"label": "discord server directories", "q": "\"{h}\" (site:disboard.org OR site:discadia.com OR site:discord.me OR site:top.gg OR site:discordservers.com)"}
     ]
   }
 }

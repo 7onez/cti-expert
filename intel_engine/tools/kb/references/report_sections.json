@@ -106,6 +106,7 @@
       "osint_industries": "account-existence search",
       "filmot": "video-transcript index",
       "social_search": "social-post search",
+      "discord_lookup": "chat-platform account and server index",
       "api_map": "page network capture",
       "username_enum": "username enumeration",
       "github_osint": "code-hosting profile",

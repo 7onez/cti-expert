@@ -115,14 +115,85 @@ has:images           # Posts with images
 
 ---
 
-## 5. Discord API Enumeration
+## 5. Discord Investigation
 
-Flags/data may be hidden in Discord server metadata not visible in normal UI.
+`/discord` (`intel.py discord`, MCP tool `discord_lookup`) asks the free sources first and never joins a server.
+
+| You have | Run | You get |
+|---|---|---|
+| Numeric ID | `discord user <id>` | Creation date, profile, live presence, public-server records with name history. With `CORDCAT_API_KEY`: breach records (e-mail, IP, ASN, country), FiveM records, EU DSA sanctions, number of indexed servers. With `DISDOG_API_KEY`: past names, servers, messages, linked accounts |
+| Invite link or code | `discord invite <url>` | Server name, ID, age, size, who made the invite. A **dead** invite still resolves when the index saw it alive, with the server's other invites |
+| Server ID | `discord server <id>` | Server record, change history, widget (channels, names online) |
+| Username | `discord name <name>` | Candidate accounts. Continue on the ID, never on the name |
+| Topic or brand | `discord search "<text>"` | Servers that name it: Disdex, then Disboard and other directories through a search engine, plus links |
+| Not sure | `discord lookup <anything>` | Picks the mode |
+
+Add `--case <id>` to keep the answers: invites die and names change. `--free-only` holds the paid source.
+`--reveal` spends CordCat's one free server-list reveal or name search of the day.
+
+### 5.1 Free and paid tools
+
+Prices and limits are the vendors' own, read on 29 December 2026. "Built in" means `/discord` uses it.
+
+| Tool | Cost | Good for | Built in |
+|---|---|---|---|
+| Discord invite and widget endpoints | Free, no key | The authoritative answer on a live invite | Yes |
+| [Disdex](https://disdex.io/api) | Free, no key | 2.9M public servers and 4.6M invites, dead ones included; people who made invites; change history | Yes |
+| [JAPI.rest](https://docs.japi.rest/) | Free, no key | Public profile of any ID | Yes |
+| [Lanyard](https://github.com/Phineas/lanyard) | Free, no key | Live presence, only for accounts that opted in | Yes |
+| [CordCat](https://cord.cat/) | 25 lookups a day by hand; free key 1,000 a day; Premium $2.50 a month | Breach exposure of an ID across 500M+ records | Yes, with a key |
+| [DisDog](https://dis.dog/) | 10 searches a day by hand; API from €5 for 30 days | Past names, servers, message logs, Roblox, guns.lol, FiveM | Yes, with a paid key |
+| [Disboard](https://disboard.org/) | Free | The largest server directory: topic, tags, reviews | Links and search-engine hits |
+| DiscordServers, Discords.com, DiscordServers.io, Discadia, Discord.me, top.gg | Free | More directories; top.gg also keeps bot and review pages of old accounts | Links and search-engine hits |
+| [osint.foundation](https://osint.foundation/discord-lookup) | 10 lookups a day with a free account, then paid packs | Invite, server and bot lookup, username check | No |
+| [TraceFind](https://tracefind.info/discord-lookup) | Free with an account | Server info with most active members | No |
+| [Dangercord](https://docs.dangercord.com/), UBFB, XN Protect | Free (Dangercord needs a key) | Community scam and raid reports. Anyone can report anyone: read the reason, never cite the flag alone | No |
+| [Unfurl](https://hindsig.ht/unfurl/), [Snowstamp](https://snowsta.mp/) | Free | Dates inside Discord message, channel and attachment links | No |
+| Scavio, EveryInfra, Apify actors | About $0.40 to $3.20 per 1,000 calls | Many invites or servers at once | No |
+| [OathNet](https://oathnet.org/pricing) Discord Lens | Pro plan, $23.99 a month | Discord data beside stealer logs | No |
+| Searchlight Investigate, DarknetSearch, Guildwire | Commercial | Search **inside** messages of monitored criminal servers | No |
+
+Gone or unsafe: Spy.pet was shut down in 2024; `discordlookup.com` now opens a poll bot's site; `lookup.guru`
+does not answer; `discord.id` asks for your own bot token, so do not use it.
+
+### 5.2 Workflow
+
+1. **Anchor on the ID.** Names and avatars change and can be copied; the ID never changes and carries its creation date.
+2. **Save the invite first** (`--case`), before you do anything the server owner could notice.
+3. **Read the server:** creation date against the campaign start, vanity code, name history, other invites, who made them.
+4. **Pivot outward:** username → `/username`; linked accounts → their own commands; e-mail from a breach row →
+   `/email-deep` when it is in scope; server name → `/social-search` and `/dork-sweep`.
+5. **Look for the same server elsewhere:** invites posted on Reddit, Telegram and forums say who promotes it.
+
+`/cti <id or invite>` does the lookup by itself, and a full `/cti` run on a website resolves every Discord invite the
+site links to (free sources only).
+
+### 5.3 Reading the results
+
+| Finding | Confidence | Notes |
+|---|---|---|
+| Creation date from the ID | HIGH | Arithmetic, no network |
+| Server behind a live invite | HIGH | Discord's own answer |
+| Server behind a dead invite | MEDIUM | From an index; check `last_checked` |
+| Past names, servers, messages from an index | MEDIUM | Partial view; absence means nothing |
+| E-mail or IP in a breach row | LOW to MEDIUM | Old, sometimes wrong, sometimes another person's row. Confirm with a second source |
+| Country or ASN of a breach IP | LOW | VPN, carrier or shared line. Never a location |
+| Same username elsewhere, same server | LOW | Not proof of the same person |
+
+- `status: error` is a gap, never "nothing found". If the breach source fails, exposure is unknown, not zero.
+- Passwords, hashes and tokens in breach rows are dropped; only the field names are listed.
+- CordCat and DisDog forbid bulk collection, doxxing and use against minors. Many Discord users are minors: check that
+  the lookup is in scope. A DisDog `removed` answer is final.
+
+### 5.4 Server metadata through the API
+
+Flags/data may be hidden in Discord server metadata not visible in normal UI. This needs a bot you were allowed to add to
+the server. Calling the API with a personal account token breaks Discord's terms and can close the account.
 
 **Hiding spots:** Role names, animated GIF emoji (data in brief frames), message embeds, server description, stickers, events.
 
 ```bash
-TOKEN="your_user_token"
+TOKEN="Bot your_bot_token"
 
 # List roles
 curl -H "Authorization: $TOKEN" "https://discord.com/api/v10/guilds/GUILD_ID/roles"

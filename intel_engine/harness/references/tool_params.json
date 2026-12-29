@@ -1021,6 +1021,15 @@
         "refresh": {"type": "boolean", "description": "Ignore the saved answers and ask again."},
         "free_only": {"type": "boolean", "description": "Spend nothing: free sources only."}
       },
+      "discord_lookup": {
+        "mode": {"type": "string", "enum": ["lookup", "user", "invite", "server", "name", "search", "status"], "description": "What to do. Default lookup = decide from the target."},
+        "target": {"type": "string", "description": "Discord ID, invite code or link, username, or (search) the text a server names."},
+        "reveal": {"type": "boolean", "description": "user / name: spend CordCat's one free server-list reveal or name search of the day."},
+        "sections": {"type": "string", "description": "user: extra DisDog sections, comma-delimited, one unit each: names, connections, servers, messages, voice, joinleave, presence, servertags, media, people, fivem."},
+        "case": {"type": "string", "description": "Case id. Keeps each answer in cases/<case>/discord/ and answers a repeat from it."},
+        "refresh": {"type": "boolean", "description": "Ignore the saved answers and ask again."},
+        "free_only": {"type": "boolean", "description": "Hold the paid source (DisDog)."}
+      },
       "api_map": {
         "proxy": {"type": "string", "description": "Research egress for the page load (plain http proxy). Use on hostile targets."},
         "case": {"type": "string", "description": "Case id. Saves the map under cases/<case>/apimap/."},

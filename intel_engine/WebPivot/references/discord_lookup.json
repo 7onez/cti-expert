@@ -1,0 +1,87 @@
+{
+  "_comment": "Discord account, invite and server lookups — reference DATA for intel_engine/WebPivot/tools/wp_discord.py (RULE 3). Every service is told which ID, invite or text is being looked up; the subject and the server are not notified. Nothing here joins a server or uses a Discord user token.",
+  "snowflake": {
+    "_comment": "A Discord ID carries its creation time: (id >> 22) + this epoch, in milliseconds.",
+    "epoch_ms": 1420070400000
+  },
+  "discord": {
+    "_comment": "Discord's own public endpoints, no login: the invite preview and the server widget (a server owner switches the widget on; off is not evidence of anything).",
+    "invite_url": "https://discord.com/api/v10/invites/{id}",
+    "widget_url": "https://discord.com/api/guilds/{id}/widget.json",
+    "timeout_seconds": 20
+  },
+  "disdex": {
+    "_comment": "Disdex (disdex.io): keyless index of public servers, invites (dead ones included), invite creators and bots, with change history. Its terms forbid mirroring the index and tracking people; keep requests to a few a second. Most ordinary accounts are NOT in it: it knows people who made an invite it scanned.",
+    "base_url": "https://disdex.io/api/v1",
+    "timeout_seconds": 30,
+    "min_query_chars": 3
+  },
+  "japi": {
+    "_comment": "JAPI.rest: keyless public-profile lookup for any Discord ID (username, display name, bot flag, badges). Community-run, so it can stop answering.",
+    "user_url": "https://japi.rest/discord/v1/user/{id}",
+    "timeout_seconds": 20
+  },
+  "lanyard": {
+    "_comment": "Lanyard (github.com/Phineas/lanyard): keyless live presence, only for accounts that joined the Lanyard server. A miss is the normal case.",
+    "user_url": "https://api.lanyard.rest/v1/users/{id}",
+    "timeout_seconds": 15
+  },
+  "cordcat": {
+    "_comment": "CordCat (cord.cat): breach records with IP / ASN / country, FiveM records, EU DSA sanctions, server list. CORDCAT_API_KEY, free account. Limits read on 29 December 2026: 25 lookups a day on the website without an account; 1,000 a day and 1 request a second with a free key (its terms page still says 60 an hour); 1 name search or server-list reveal a day on the free plan, unlimited on Premium ($2.50 a month). The vendor's own 429 is the limit; nothing is capped here. Its terms forbid bulk collection, doxxing and use against minors, so there is no batch mode.",
+    "base_url": "https://api.cord.cat",
+    "timeout_seconds": 60,
+    "pace_seconds": 1.1
+  },
+  "disdog": {
+    "_comment": "DisDog (dis.dog): names, servers, messages, linked accounts, Roblox, guns.lol, FiveM. DISDOG_API_KEY. The free plan is website-only (10 searches a day); the API needs Hound (EUR 5 for 30 days, 500 a day) or Alpha (EUR 15, unlimited). One `search` runs every module for one unit; each extra `section` is one more. HTTP 451 means the owner asked to be removed: final, and its terms forbid working around it.",
+    "base_url": "https://api.dis.dog/v1",
+    "timeout_seconds": 90,
+    "max_wait_seconds": 5,
+    "sections": ["names", "connections", "servers", "messages", "voice", "joinleave", "presence", "servertags", "media", "people", "fivem"]
+  },
+  "secret_fields": {
+    "_comment": "Breach field names (substring, lower-cased) whose VALUE is a credential. The value is never returned or saved; only the field name is listed under `withheld_fields`.",
+    "values": ["password", "passwd", "passhash", "pwd", "hash", "salt", "token", "secret", "cookie"]
+  },
+  "links": {
+    "_comment": "Pages the analyst opens by hand. {id} = Discord ID, {q} = URL-encoded text. Disboard and top.gg answer scripts with a Cloudflare check, and Disboard's terms forbid reproducing its content, so neither is ever fetched.",
+    "user": [
+      {"label": "Discord profile (login)", "url": "https://discord.com/users/{id}"},
+      {"label": "CordCat: paste the ID (25 a day without an account)", "url": "https://cord.cat/"},
+      {"label": "DisDog: paste the ID (10 a day, free account)", "url": "https://dis.dog/lookup/discord-id"},
+      {"label": "Disdex", "url": "https://disdex.io/user/{id}"},
+      {"label": "top.gg (bots and reviews, may outlive the account)", "url": "https://top.gg/user/{id}"}
+    ],
+    "server": [
+      {"label": "Disboard listing", "url": "https://disboard.org/server/{id}"},
+      {"label": "Disdex", "url": "https://disdex.io/server/{id}"}
+    ],
+    "search": [
+      {"label": "Disboard search", "url": "https://disboard.org/search?keyword={q}"},
+      {"label": "Disboard tag", "url": "https://disboard.org/servers/tag/{q}"},
+      {"label": "DiscordServers", "url": "https://discordservers.com/search/{q}"},
+      {"label": "DiscordServers.io (was Disforge)", "url": "https://discordservers.io/search?q={q}"},
+      {"label": "Discords.com", "url": "https://discords.com/servers/{q}"},
+      {"label": "Discadia", "url": "https://discadia.com/?q={q}"},
+      {"label": "Discord.me", "url": "https://discord.me/explore?q={q}"},
+      {"label": "top.gg servers", "url": "https://top.gg/servers/search?q={q}"}
+    ]
+  },
+  "dorks": {
+    "_comment": "Search-engine queries `search` runs, so listings on Disboard and the other directories are found without contacting them. {q} = the text.",
+    "values": [
+      {"label": "disboard", "q": "site:disboard.org \"{q}\""},
+      {"label": "other directories", "q": "\"{q}\" (site:discadia.com OR site:discord.me OR site:top.gg OR site:discordservers.com OR site:discords.com)"},
+      {"label": "posted invites", "q": "\"{q}\" (\"discord.gg\" OR \"discord.com/invite\")"}
+    ]
+  },
+  "limits": {
+    "_comment": "rows: list items kept per block; text_chars: longest text kept.",
+    "rows": 50,
+    "text_chars": 600
+  },
+  "caveat": {
+    "_comment": "Travels with every result.",
+    "text": "Leads, never attribution. A name or avatar is chosen by the user; only the numeric ID is stable. Breach rows are old, can be wrong, and an IP in them may be a VPN, a carrier or a shared line: country and ASN are not a location. Sharing a server links nobody. No answer from an index is not evidence of absence."
+  }
+}

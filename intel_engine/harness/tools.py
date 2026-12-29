@@ -4674,6 +4674,35 @@ async def social_search(args: dict[str, Any]) -> dict[str, Any]:
 
 
 @tool(
+    "discord_lookup",
+    "DISCORD account, invite or server. `mode`: lookup (default, decides from the target), user "
+    "(numeric ID: creation date, profile, presence, public-server records; with CORDCAT_API_KEY "
+    "breach records with IP / ASN / country, FiveM and EU DSA sanctions; with DISDOG_API_KEY past "
+    "names, servers, messages, linked accounts), invite (the server behind an invite, dead invites "
+    "included, and who made it), server (ID or invite), name (username to candidate IDs), search "
+    "(servers naming a text: Disdex, then Disboard and other directories through a search engine), "
+    "status. Keyless sources always run; free_only holds the paid one. The ID or text is disclosed "
+    "to those services, never to the subject. Never joins a server. Rows are LEADS, never "
+    "attribution: a breach IP is old and can be a VPN, ASN / country is not a location, sharing a "
+    "server links nobody. status=error is a gap, not a negative. One subject at a time.",
+    {"mode": str},  # target, reveal, sections, case, refresh, free_only — tool_params.json
+    annotations=READONLY,
+)
+async def discord_lookup(args: dict[str, Any]) -> dict[str, Any]:
+    cmd = [PY, os.path.join("WebPivot", "tools", "wp_discord.py"), str(args.get("mode") or "lookup")]
+    if args.get("target"):
+        cmd.append(str(args["target"]))
+    for flag in ("sections", "case"):
+        if args.get(flag) not in (None, ""):
+            cmd += [f"--{flag}", str(args[flag])]
+    for flag in ("reveal", "refresh", "free_only"):
+        if _flag(args, flag):
+            cmd.append(f"--{flag.replace('_', '-')}")
+    r = _run(cmd, timeout=600)
+    return {"content": [{"type": "text", "text": r.stdout or r.stderr}], "is_error": r.returncode != 0}
+
+
+@tool(
     "api_map",
     "Which backend servers and paths does a page call while it loads? Opens the page ONCE in the "
     "browser and lists the background requests it makes by itself: off-site backends first, with "
@@ -4774,7 +4803,7 @@ COLLECT_SERVER = create_sdk_mcp_server(
                       meta_transparency,
                       cn_recon, vn_corp, sellers_lookup, cti, quarry, deep_profile, wifi_ssid, cld,
                       kb_ingest, corpus_search, app_developer, osint_industries, filmot,
-                      social_search, api_map])
+                      social_search, discord_lookup, api_map])
 ANALYZE_SERVER = create_sdk_mcp_server(
     "analyze", tools=[kb_cluster, kb_entity, kb_query_shared, risk_signals, supplier_map,
                       reverse_whois, cert_overlap, reference_check, reference_add, reference_mirrors,
@@ -4824,7 +4853,8 @@ COLLECT_TOOLS = ["mcp__collect__pivot_extract", "mcp__collect__doc_metadata",
                  "mcp__collect__kb_ingest", "mcp__collect__corpus_search",
                  "mcp__collect__app_developer", "mcp__collect__sellers_lookup",
                  "mcp__collect__osint_industries", "mcp__collect__filmot",
-                 "mcp__collect__social_search", "mcp__collect__api_map"]
+                 "mcp__collect__social_search", "mcp__collect__discord_lookup",
+                 "mcp__collect__api_map"]
 ANALYZE_TOOLS = ["mcp__analyze__kb_cluster", "mcp__analyze__kb_entity",
                  "mcp__analyze__kb_query_shared", "mcp__analyze__risk_signals",
                  "mcp__analyze__supplier_map",

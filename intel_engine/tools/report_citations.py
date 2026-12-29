@@ -88,6 +88,7 @@ PUBLIC_CLASS = [
     (_V("HackerTarget"), "passive DNS"),
     (_V("Filmot"), "video-transcript index"),
     (_V("(?:Monid|SocialListeningAPI|PullPush|THINKPOL)"), "social-post search"),
+    (_V("(?:CordCat|DisDog|Disdex|JAPI|Lanyard)"), "chat-platform account and server index"),
     (_V("CIRCL"), "passive DNS / certificate archive"),
     (_V("subfinder"), "subdomain enumeration"),
     (r"\bmaigret\b|\bsherlock\b", "username enumeration"),

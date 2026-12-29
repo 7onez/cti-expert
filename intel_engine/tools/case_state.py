@@ -1731,6 +1731,11 @@ def _note_auto_selectors(obj, host, hop, out):
         if kind in ("tracker:google_adsense", "tracker:adsense") or (
                 kind == "adstxt_publisher" and val.startswith("pub-") and piv.get("confidence") == "high"):
             out.setdefault("pub_id", {}).setdefault("pub-" + val.rsplit("pub-", 1)[-1], host)
+        elif kind == "social:discord":
+            import wp_discord
+            code = wp_discord.invite_code(val)
+            if code:
+                out.setdefault("discord_invite", {}).setdefault(code, host)
         elif kind == "ios_bundle_id":     # looks like an Android package, so the store must be named
             out.setdefault("ios_bundle", {}).setdefault(val, host)
         elif kind in ("app:android_package", "app:ios_app_id"):
