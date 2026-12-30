@@ -84,6 +84,7 @@ $VendorDir = Join-Path $SkillDir "vendor"
 $script:Installed = 0
 $script:Skipped = 0
 $script:Failed = 0
+$script:Failures = @()
 
 function Write-Section {
     param([string]$Name)
@@ -107,6 +108,7 @@ function Log-Fail {
     param([string]$Message, [string]$Reason)
     Write-Host "  XX  $Message - $Reason" -ForegroundColor Red
     $script:Failed++
+    $script:Failures += "$Message - $Reason" -replace '"', "'"
 }
 
 function Test-Command {
@@ -550,8 +552,8 @@ function Install-PipxPackage {
             if (-not $ok) {
                 # --force overwrites a stale shim left by a prior pip/pipx install
                 # (uv refuses otherwise: "Executables already exist ... use --force").
-                uv tool install --force $Package *> $null
-                if ($LASTEXITCODE -ne 0) { throw "uv tool install failed" }
+                $out = uv tool install --force $Package 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ -and $_ -notmatch 'RemoteException$' }   # an empty error line reads as that name
+                if ($LASTEXITCODE -ne 0) { throw "uv tool install failed: $($out | Select-Object -Last 1)" }
             }
             if ($already) { Log-Ok "$Label updated (uv tool)" } else { Log-Ok "$Label (uv tool)" }
         } | Out-Null
@@ -1253,11 +1255,15 @@ else {
         if ($have -eq $pkg.version) { Log-Ok "camofox $have (already installed)"; return }
         Invoke-NpmGlobal $spec $pkg.name
         if ($LASTEXITCODE -ne 0) {
-            & npm install -g $spec 2>&1 | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "npm install -g --allow-scripts=$($pkg.name) $spec failed (network/disk?)" }
-            Push-Location (Join-Path (npm root -g) $pkg.name)
-            try { & npm run browser:install 2>&1 | Out-Null } finally { Pop-Location }
-            if ($LASTEXITCODE -ne 0) { throw "npm run browser:install (Camoufox engine download) failed" }
+            $out = & npm install -g $spec 2>&1 | ForEach-Object { "$_" }
+            if ($LASTEXITCODE -eq 0) {
+                Push-Location (Join-Path (npm root -g) $pkg.name)
+                try { $out = & npm run browser:install 2>&1 | ForEach-Object { "$_" } } finally { Pop-Location }
+            }
+            if ($LASTEXITCODE -ne 0) {
+                $why = if (($out -join "`n") -match 'Error: .+') { $Matches[0].Trim() } else { 'network or disk?' }
+                throw "npm install -g $spec failed: $why"
+            }
         }
         $now = Get-CamofoxVersion
         if ($now -ne $pkg.version) { throw "installed, but camofox --version reports '$now' (is the npm global bin on PATH?)" }
@@ -1401,6 +1407,11 @@ Write-Host "  Full nitefood/asn (BGP graphs, traceroute, RPKI) needs a Unix shel
 Write-Host ""
 Write-Host "-----------------------------------------"
 Write-Host "OK Installed: $script:Installed  -- Skipped: $script:Skipped  XX Failed: $script:Failed"
+# This counts as today's update, so no session starts the same work again in the background.
+if (Test-Path $VenvPython) {
+    $failures = $script:Failures
+    & $VenvPython (Join-Path $SkillDir "scripts\autoupdate.py") record -- @failures 2>$null | Out-Null
+}
 if ($script:Failed -gt 0) {
     Write-Host "Some tools failed. Check the error lines above; failures may be from PATH refresh, package registration, network, or upstream module changes." -ForegroundColor Red
     exit 1
