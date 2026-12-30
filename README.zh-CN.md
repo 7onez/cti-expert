@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://github.com/7onez/cti-expert/releases/download/demo-media/hero-zh-CN.webp" width="100%" alt="CTI Expert：一个链接，一份完整报告">
+<img src="https://github.com/7onez/cti-expert/releases/download/demo-media/hero-zh-CN.webp" width="100%" alt="CTI Expert：一条线索，一份完整报告">
 
 <p><b>一款免费开源的 Claude Code 技能，用于威胁情报分析和 OSINT 调查</b></p>
 
@@ -30,7 +30,7 @@
 <a href="docs/changelog.zh-CN.md"><b>更新日志</b></a>
 </p>
 
-https://github.com/user-attachments/assets/8d40c73e-723d-4563-8f12-36ec128a63ce
+https://github.com/user-attachments/assets/4899ab27-c767-4510-9330-ce71ded9b519
 
 ## 真实案例：从一个链接开始
 
