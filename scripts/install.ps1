@@ -433,11 +433,47 @@ function Get-CamofoxVersion {
     return ""
 }
 
+# The folder that holds $Command.exe, for a package whose setup does not touch PATH (LibreOffice,
+# Graphviz, Tesseract, QPDF, BIND ...). $Folder is what the package calls its folder under Program
+# Files or the per-user program folders; winget unpacks portable packages under its own.
+function Find-CommandDir {
+    param([string]$Command, [string]$WingetId, [string]$Folder)
+    $places = @()
+    if ($Folder) {
+        foreach ($root in @($env:ProgramW6432, $env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:LOCALAPPDATA "Programs"), $env:LOCALAPPDATA)) {
+            if ($root) { $places += , @($root, "$Folder*") }
+        }
+    }
+    foreach ($root in @((Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages"), (Join-Path $env:ProgramFiles "WinGet\Packages"))) {
+        $places += , @($root, "$WingetId*")
+    }
+    foreach ($place in $places) {
+        foreach ($dir in @(Get-ChildItem -LiteralPath $place[0] -Directory -Filter $place[1] -ErrorAction SilentlyContinue)) {
+            $exe = Get-ChildItem -LiteralPath $dir.FullName -Recurse -File -Filter "$Command.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($exe) { return $exe.DirectoryName }
+        }
+    }
+    return $null
+}
+
+# Is $Command ready to use? Reads PATH again (a setup changes the stored one, not this session's),
+# then looks for the program and adds its folder.
+function Resolve-InstalledCommand {
+    param([string]$Command, [string]$WingetId, [string]$Folder)
+    if (Test-Command $Command) { return $true }
+    Update-SessionPath
+    if (Test-Command $Command) { return $true }
+    $dir = Find-CommandDir $Command $WingetId $Folder
+    if ($dir) { Add-UserPath $dir }
+    return (Test-Command $Command)
+}
+
 function Install-WingetPackage {
     param(
         [string]$Name,
         [string]$Command,
-        [string]$WingetId
+        [string]$WingetId,
+        [string]$Folder = ""
     )
 
     if (!(Test-Command "winget")) {
@@ -445,7 +481,7 @@ function Install-WingetPackage {
         return
     }
 
-    $commandAvailableBefore = Test-Command $Command
+    $commandAvailableBefore = Resolve-InstalledCommand $Command $WingetId $Folder
     Invoke-Step $Name {
         if ($commandAvailableBefore) {
             $upgradeOutput = winget upgrade --id $WingetId --exact --accept-package-agreements --accept-source-agreements 2>&1 | Out-String
@@ -472,12 +508,11 @@ function Install-WingetPackage {
         }
         else {
             winget install --id $WingetId --exact --accept-package-agreements --accept-source-agreements | Out-Host
-            if (Test-Command $Command) {
+            if (Resolve-InstalledCommand $Command $WingetId $Folder) {
                 Log-Ok $Name
             }
             else {
-                Write-Host "  !!  $Name is installed or current in winget, but '$Command' is not on this PowerShell PATH; reopen PowerShell or add the package bin directory to PATH" -ForegroundColor Yellow
-                $script:Skipped++
+                throw "winget finished, but there is no '$Command' command"
             }
         }
     } | Out-Null
@@ -534,6 +569,30 @@ function Install-AgentFlow {
     } | Out-Null
 }
 
+# Runs an installer and, if it fails, once more after a pause: on Windows a virus scanner often
+# locks a file that was just written, and the next try goes through. Returns what the last try
+# printed; $LASTEXITCODE says how it went.
+function Invoke-TwoTries {
+    param([scriptblock]$Command)
+    foreach ($wait in 5, 0) {
+        $out = & $Command 2>&1 | ForEach-Object { "$_".TrimEnd() } | Where-Object { $_ -and $_ -notmatch 'RemoteException$' }   # an empty error line reads as that name
+        if ($LASTEXITCODE -eq 0) { break }
+        if ($wait) { Start-Sleep -Seconds $wait }
+    }
+    return $out
+}
+
+# The line of a failed install that says why, with the lines around it on screen for a bug report.
+function Get-Reason {
+    param([string[]]$Out)
+    $Out | Select-Object -Last 25 | ForEach-Object { Write-Host "      $_" -ForegroundColor DarkGray }
+    foreach ($sign in '\bError: ', '^\s*npm (ERR!|error)\b', '\S') {
+        $why = $Out | Where-Object { $_ -match $sign } | Select-Object -First 1
+        if ($why) { return $why.Trim() }
+    }
+    return "no reason given"
+}
+
 function Install-PipxPackage {
     param(
         [string]$Package,
@@ -552,8 +611,8 @@ function Install-PipxPackage {
             if (-not $ok) {
                 # --force overwrites a stale shim left by a prior pip/pipx install
                 # (uv refuses otherwise: "Executables already exist ... use --force").
-                $out = uv tool install --force $Package 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ -and $_ -notmatch 'RemoteException$' }   # an empty error line reads as that name
-                if ($LASTEXITCODE -ne 0) { throw "uv tool install failed: $($out | Select-Object -Last 1)" }
+                $out = Invoke-TwoTries { uv tool install --force $Package }
+                if ($LASTEXITCODE -ne 0) { throw "uv tool install failed: $(Get-Reason $out)" }
             }
             if ($already) { Log-Ok "$Label updated (uv tool)" } else { Log-Ok "$Label (uv tool)" }
         } | Out-Null
@@ -1036,14 +1095,14 @@ Write-Section "System tools"
 Install-WingetPackage "Git" "git" "Git.Git"
 Install-WingetPackage "GitHub CLI" "gh" "GitHub.cli"
 Install-WingetPackage "jq" "jq" "jqlang.jq"
-Install-WingetPackage "ExifTool" "exiftool" "OliverBetz.ExifTool"
-Install-WingetPackage "Pandoc" "pandoc" "JohnMacFarlane.Pandoc"
-Install-WingetPackage "LibreOffice" "soffice" "TheDocumentFoundation.LibreOffice"   # DOCX->PDF (document-style report PDF)
+Install-WingetPackage "ExifTool" "exiftool" "OliverBetz.ExifTool" "ExifTool"
+Install-WingetPackage "Pandoc" "pandoc" "JohnMacFarlane.Pandoc" "Pandoc"
+Install-WingetPackage "LibreOffice" "soffice" "TheDocumentFoundation.LibreOffice" "LibreOffice"   # DOCX->PDF (document-style report PDF)
 Install-WingetPackage "Poppler" "pdfinfo" "oschwartz10612.Poppler"
-Install-WingetPackage "QPDF" "qpdf" "QPDF.QPDF"
-Install-WingetPackage "Graphviz" "dot" "Graphviz.Graphviz"   # cloud architecture figure (`dot`)
+Install-WingetPackage "QPDF" "qpdf" "QPDF.QPDF" "qpdf"
+Install-WingetPackage "Graphviz" "dot" "Graphviz.Graphviz" "Graphviz"   # cloud architecture figure (`dot`)
 Install-WingetPackage "whois (Sysinternals)" "whois" "Microsoft.Sysinternals.Whois"
-Install-WingetPackage "dig (ISC BIND)" "dig" "ISC.Bind"
+Install-WingetPackage "dig (ISC BIND)" "dig" "ISC.Bind" "ISC BIND"
 
 # PlantUML renders the workflow .puml sources -> SVG/PNG (assets\workflow-*.svg). It needs Java
 # and Graphviz (installed above). Best-effort and unconditional: a miss only means the committed
@@ -1105,8 +1164,8 @@ else {
 # Media / vision toolchain — ffmpeg + imagemagick preprocess A/V + image evidence;
 # Node/npx runs the multix vision CLI (npx @mrgoonie/multix). See techniques/media-vision-analysis.md.
 Install-WingetPackage "FFmpeg" "ffmpeg" "Gyan.FFmpeg"
-Install-WingetPackage "ImageMagick" "magick" "ImageMagick.ImageMagick"
-Install-WingetPackage "Tesseract OCR" "tesseract" "UB-Mannheim.TesseractOCR"   # keyless local OCR fallback (UB-Mannheim build bundles vie/chi_sim + many langs)
+Install-WingetPackage "ImageMagick" "magick" "ImageMagick.ImageMagick" "ImageMagick"
+Install-WingetPackage "Tesseract OCR" "tesseract" "UB-Mannheim.TesseractOCR" "Tesseract-OCR"   # keyless local OCR fallback (UB-Mannheim build bundles vie/chi_sim + many langs)
 Install-Node
 # rmbg-cli (optional AI background removal). No install script is allowed: its blocked ones are
 # onnxruntime-node's (fetches the optional CUDA provider only) and sharp's (a no-op check when
@@ -1131,7 +1190,7 @@ Write-Section "Report PDF engine (xelatex / MiKTeX)"
 # defaults to Times New Roman / Arial / Consolas (pinned in pick_fonts for win32) — all ship on
 # Windows, cover Vietnamese, and xelatex loads them by name via the OS backend. So VN/CN PDFs
 # render with no extra fonts. MiKTeX is large (hundreds of MB) and auto-fetches LaTeX packages on demand.
-Install-WingetPackage "MiKTeX (xelatex)" "xelatex" "MiKTeX.MiKTeX"
+Install-WingetPackage "MiKTeX (xelatex)" "xelatex" "MiKTeX.MiKTeX" "MiKTeX"
 if (Test-Command "initexmf") {
     # Enable unattended package installation so xelatex does not block on a first-use prompt.
     initexmf --set-config-value "[MPM]AutoInstall=1" 2>&1 | Out-Null
@@ -1255,15 +1314,12 @@ else {
         if ($have -eq $pkg.version) { Log-Ok "camofox $have (already installed)"; return }
         Invoke-NpmGlobal $spec $pkg.name
         if ($LASTEXITCODE -ne 0) {
-            $out = & npm install -g $spec 2>&1 | ForEach-Object { "$_" }
+            $out = Invoke-TwoTries { npm install -g $spec }
             if ($LASTEXITCODE -eq 0) {
                 Push-Location (Join-Path (npm root -g) $pkg.name)
                 try { $out = & npm run browser:install 2>&1 | ForEach-Object { "$_" } } finally { Pop-Location }
             }
-            if ($LASTEXITCODE -ne 0) {
-                $why = if (($out -join "`n") -match 'Error: .+') { $Matches[0].Trim() } else { 'network or disk?' }
-                throw "npm install -g $spec failed: $why"
-            }
+            if ($LASTEXITCODE -ne 0) { throw "npm install -g $spec failed: $(Get-Reason $out)" }
         }
         $now = Get-CamofoxVersion
         if ($now -ne $pkg.version) { throw "installed, but camofox --version reports '$now' (is the npm global bin on PATH?)" }

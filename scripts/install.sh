@@ -434,6 +434,13 @@ agentflow_install() {
   fi
 }
 
+# The line of a failed install that says why: the first error, else the last line it printed.
+reason_of() {
+  local why
+  why="$(LC_ALL=C grep -m1 -E '(^|[^[:alpha:]])[Ee]rror: ' <<<"$1" || LC_ALL=C grep -v '^[[:space:]]*$' <<<"$1" | tail -1 || true)"
+  LC_ALL=C sed 's/^[[:space:]]*//' <<<"${why:-no reason given}"
+}
+
 # Install an isolated CLI tool onto PATH. uv-first (`uv tool`, the pipx replacement);
 # fall back to pipx. $1 may be a PyPI name or any spec uv/pipx accepts (e.g. a
 # `git+https://…` URL), so $4 supplies a readable name for the log line.
@@ -453,7 +460,7 @@ pipx_install() {
       return
     fi
     # uv tool failed (e.g. package exposes no CLI entry point) — fall through to pipx
-    why="uv tool install failed: $(grep -v '^[[:space:]]*$' <<<"$out" | tail -1 | sed 's/^[[:space:]]*//' || true)"
+    why="uv tool install failed: $(reason_of "$out")"
   fi
   if [[ -n "$PIPX_BIN" ]]; then
     if [[ "$already" == true ]]; then
