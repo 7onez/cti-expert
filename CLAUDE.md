@@ -210,6 +210,8 @@ Use obvious, non-real placeholders — never a value lifted from a live case:
 | case ID | `CASE-0001` (or a CLI arg — never hardcode a real one) |
 | favicon / hash | a clearly-synthetic value, e.g. `123456789` |
 | wallet | `1ExampleBitcoinAddressDoNotUse` |
+| phone | `+84 900 000 000` |
+| login, proxy | `http://user:pass@host:3128` |
 
 Generic public constants are fine — registrar and privacy-proxy addresses, CDN/ASN ranges, managed
 DNS suffixes, the Sedo/Wix default-favicon hashes, real third-party SaaS *provider* hostnames. They
@@ -240,9 +242,10 @@ its own location, so only the registration is per-machine. Same for `.env`, `.ve
   like `findin`**`g-framew`**`ork`) and drops the approved placeholders, so a hit is always a real
   leak. That precision is the point — a check that cries wolf gets ignored within a week.
 
-  Verified in both directions: it flags a real registrant email, GTM container, ETH address and
-  TRON address; it stays silent on `GTM-XXXXXXX`, `G-XXXXXXXXXX`, `registrant@example.com`,
-  `CASE-0001`, and on the whole existing `SKILL.md`.
+  Verified in both directions: it flags a real registrant email, GTM container, ETH address, TRON
+  address, proxy login and Vietnamese mobile number; it stays silent on `GTM-XXXXXXX`,
+  `G-XXXXXXXXXX`, `registrant@example.com`, `CASE-0001`, the phone and login placeholders above, and
+  on every tracked file.
 
 - **Make the leak check self-enforcing:** run `bash scripts/install-hooks.sh` once per clone to
   wire `leakcheck.sh` and the no-tests guard as a `pre-commit` hook (plus a `pre-push` that refuses
