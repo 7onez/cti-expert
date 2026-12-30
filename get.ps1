@@ -49,10 +49,16 @@ param([switch]$Go, [switch]$Telegram, [switch]$GHunt, [switch]$CamofoxMcp, [swit
         return $false
     }
 
-    # Programs installed a moment ago are on the saved PATH, not yet on this window's.
+    # Programs installed a moment ago are on the saved PATH, not yet on this window's. Every folder is
+    # kept once: cmd.exe, which npm runs, stops finding programs when PATH passes 8,191 characters.
     function Update-Path {
         $saved = foreach ($scope in 'Machine', 'User') { [Environment]::GetEnvironmentVariable('Path', $scope) }
-        $env:PATH = (@($saved) + $env:PATH | Where-Object { $_ }) -join [IO.Path]::PathSeparator
+        $seen = @{}
+        $folders = foreach ($folder in (@($saved) + $env:PATH) -split [IO.Path]::PathSeparator) {
+            $key = $folder.Trim().TrimEnd('\')
+            if ($key -and !$seen.ContainsKey($key)) { $seen[$key] = $true; $folder }
+        }
+        $env:PATH = $folders -join [IO.Path]::PathSeparator
     }
 
     # Git Bash, found from Git itself. Never `bash` from PATH: on Windows that is WSL.
