@@ -71,7 +71,7 @@ TYPE_LABEL = {
     "handle": "USERNAME", "ip": "IP", "network_addr": "IP", "device": "DEVICE",
     "asn": "ASN", "phone": "PHONE", "wallet": "WALLET", "crypto_address": "WALLET",
     "location": "LOCATION", "document": "DOCUMENT", "asset": "ASSET",
-    "image": "IMAGE", "event": "EVENT",
+    "image": "IMAGE", "event": "EVENT", "shared record": "SHARED RECORD",
 }
 TYPE_TIER = {
     "person": 0, "individual": 0, "organization": 0, "org": 0,
@@ -88,6 +88,8 @@ GAP_Y = 64
 MARGIN = 40
 TOP = 96          # title band
 MAX_COLS = 5
+GROUPED_FROM = 25  # from this many subjects on, draw one block per shared record instead of a web of lines
+STRENGTHS = ("confirmed", "probable", "possible", "linked")  # best first; "linked" = a link nobody graded
 
 
 def _esc(s):
@@ -253,6 +255,64 @@ def _node_svg(x, y, w, h, role, eyebrow, name, sub):
     return "".join(parts)
 
 
+def _build_grouped_svg(subjects, connections, title_text, focal):
+    """A large estate: every shared record on the left, the entities that carry it in a grid on the right,
+    one bracket per group. An entity that carries two records stands in both groups, so every link is drawn;
+    one that is not confirmed is dashed. No line ever crosses a box. None when no record joins two entities."""
+    byid = {s["id"]: s for s in subjects}
+    near = {}                                  # id -> {linked id: best strength}
+    for c in connections:
+        a, b = c.get("from_id"), c.get("to_id")
+        if a in byid and b in byid and a != b:
+            grade = _lc(c.get("strength"))
+            best = min(grade if grade in STRENGTHS else "linked", near.get(a, {}).get(b, "linked"), key=STRENGTHS.index)
+            near.setdefault(a, {})[b] = near.setdefault(b, {})[a] = best
+    order = {s["id"]: i for i, s in enumerate(subjects)}
+    drawn, groups = set(), []
+    for hub in sorted(near, key=lambda i: (-len(near[i]), order[i])):
+        links = {frozenset((hub, m)) for m in near[hub]}
+        if links - drawn:                      # else every link of it stands in the groups above
+            drawn |= links
+            groups.append((hub, sorted(near[hub], key=lambda m: (STRENGTHS.index(near[hub][m]), order[m]))))
+    if not groups or len(groups[0][1]) < 2:
+        return None
+    counts = {hub: ", ".join("%d %s" % (n, g) for g in STRENGTHS for n in [list(near[hub].values()).count(g)] if n)
+              for hub, _ in groups}
+    cols, gap, row_h, pad = 4, 12, 34, 28
+    name = lambda i: _truncate(byid[i].get("label") or i, 30)
+    hub_w = int(_clamp(_q4(max(max(_text_w(name(h), *NAME_RUN), _text_w(counts[h], *SUB_RUN)) for h, _ in groups) + 28), 200, 280))
+    cell_w = int(_clamp(_q4(max(_text_w(name(m), *NAME_RUN) for _, ms in groups for m in ms) + 24), 140, 240))
+    x_grid = MARGIN + hub_w + 48
+    width = max(_q4(x_grid + cols * cell_w + (cols - 1) * gap + MARGIN), _title_width("ENTITY RELATIONSHIP MAP", title_text))
+    parts, y = [_title_block("ENTITY RELATIONSHIP MAP", title_text, width)], TOP
+    for hub, members in groups:
+        rows = math.ceil(len(members) / cols)
+        block = max(rows * row_h + (rows - 1) * gap, NODE_H)
+        mid, x_br = y + block / 2.0, x_grid - 24
+        parts.append('<path d="M%d %.1f H%d M%d %d V%d M%d %d h12 M%d %d h12" fill="none" stroke="%s" stroke-width="1"/>'
+                     % (MARGIN + hub_w, mid, x_br, x_br, y, y + block, x_br, y, x_br, y + block, MUTED))
+        parts.append(_node_svg(MARGIN, int(mid - NODE_H / 2.0), hub_w, NODE_H, "store", TYPE_LABEL.get(
+            _lc(byid[hub].get("type")), "ENTITY"), _fit(name(hub), 30, *NAME_RUN[:2], hub_w - 24, NAME_RUN[2]),
+            counts[hub]))
+        for i, m in enumerate(members):
+            fill, stroke = TREATMENTS["focal" if m in focal else "backend"]
+            cx, cy = x_grid + (i % cols) * (cell_w + gap), y + (i // cols) * (row_h + gap)
+            parts.append('<rect x="%d" y="%d" width="%d" height="%d" rx="6" fill="%s" stroke="%s" stroke-width="1"%s/>'
+                         '<text x="%d" y="%d" font-family="%s" font-size="12" font-weight="600" fill="%s">%s</text>'
+                         % (cx, cy, cell_w, row_h, fill, stroke if m in focal else RULE_SOLID,
+                            "" if near[hub][m] == "confirmed" else ' stroke-dasharray="4,3"', cx + 12, cy + 21, SANS, INK,
+                            _esc(_fit(name(m), 30, *NAME_RUN[:2], cell_w - 20, NAME_RUN[2]))))
+        y += block + pad
+    notes = ["Dashed: a link that is not confirmed"] if any(set(near[h].values()) - {"confirmed"} for h, _ in groups) else []
+    if len(subjects) > len(near):
+        notes.append("%d more without a link, not drawn" % (len(subjects) - len(near)))
+    if notes:
+        parts.append('<text x="%d" y="%d" font-family="%s" font-size="11" fill="%s">%s</text>'
+                     % (MARGIN, y + 4, SANS, SOFT, ". ".join(notes)))
+        y += 20
+    return _wrap(width, _q4(y + 12), "".join(parts))
+
+
 def build_entity_svg(data):
     """Entity relationship map as editorial SVG string (or None if no subjects)."""
     if not isinstance(data, dict):
@@ -260,9 +320,19 @@ def build_entity_svg(data):
     subjects = [s for s in (data.get("subjects") or []) if isinstance(s, dict) and s.get("id")]
     if not subjects:
         return None
+    known = {s["id"] for s in subjects}
+    linked = {i for c in data.get("connections") or [] for i in (c.get("from_id"), c.get("to_id"))
+              if c.get("from_id") != c.get("to_id") and {c.get("from_id"), c.get("to_id")} <= known}
+    if len(subjects) > 1 and not linked:          # boxes without a single link say nothing
+        return None
     case = data.get("case", {}) or {}
     sev = _top_severity(data.get("findings"))
     focal = _focal_ids(subjects, case, sev)
+    if len(subjects) >= GROUPED_FROM:
+        grouped = _build_grouped_svg(subjects, data.get("connections") or [],
+                                     case.get("label") or case.get("subject") or "CTI Entities", focal)
+        if grouped:
+            return grouped
 
     texts = {}
     for s in subjects:
@@ -271,7 +341,7 @@ def build_entity_svg(data):
         sub = ("%d%% confidence" % int(conf)) if isinstance(conf, (int, float)) else ""
         sev_tag = sev.get(s["id"])
         if sev_tag in ("CRITICAL", "HIGH"):
-            sub = (sub + "  ·  " + sev_tag) if sub else sev_tag
+            sub = (sub + ", " + sev_tag) if sub else sev_tag
         texts[s["id"]] = (str(TYPE_LABEL.get(t, (s.get("type") or "ENTITY"))),
                           _truncate(s.get("label") or s["id"], 26), sub)
 
@@ -423,7 +493,7 @@ def build_topology_svg(data):
     max_rows = max((len(c[1]) for c in cols), default=1)
     height = _q4(top + max_rows * (cardH + cardGap) + MARGIN)
 
-    parts = [_title_block("INFRASTRUCTURE TOPOLOGY", "Organizations \u00b7 Domains \u00b7 Hosts", width)]
+    parts = [_title_block("INFRASTRUCTURE TOPOLOGY", "Organizations, domains and hosts", width)]
     room = colW - 14 - NODE_PAD_R
     centers = []  # per column: (x_left, x_right, [card_y_centers])
     for ci, (label, members) in enumerate(cols):
@@ -438,7 +508,7 @@ def build_topology_svg(data):
             t = _lc(s.get("type"))
             conf = s.get("confidence")
             sub = TYPE_LABEL.get(t, "ENTITY") + (
-                "  ·  %d%%" % int(conf) if isinstance(conf, (int, float)) else "")
+                ", %d%%" % int(conf) if isinstance(conf, (int, float)) else "")
             parts.append(
                 '<rect x="%d" y="%d" width="%d" height="%d" rx="6" fill="#ffffff" '
                 'stroke="%s" stroke-width="1"/>'

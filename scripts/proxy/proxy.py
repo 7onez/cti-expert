@@ -22,7 +22,7 @@ Stdlib-only — plain `python3`/`py` works too.
 Commands:
     proxy.py                       # status (default): effective pool + policy + toggles
     proxy.py status --probe        # ... plus one request per exit to test_url (the /cti preflight)
-    proxy.py add http://u:p@h:port [--label res-1]
+    proxy.py add http://user:pass@host:port [--label res-1]
     proxy.py add h:port            # bare host:port -> http:// assumed
     proxy.py remove <url|index>    # drop one entry
     proxy.py clear                 # drop all entries

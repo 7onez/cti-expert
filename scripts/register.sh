@@ -36,18 +36,20 @@ warn() { printf '  \033[33m!\033[0m %s\n' "$1"; }
 err()  { printf '  \033[31mx\033[0m %s\n' "$1" >&2; FAIL=1; }
 FAIL=0
 
-# Python 3.10+: the repo venv (POSIX or Windows layout), then python3 / python / the Windows `py`
-# launcher. Each candidate must actually run: on Windows `python3` is often a Microsoft Store stub.
+# Python 3.10+: the repo venv, then the shared venv install.sh builds (POSIX or Windows layout), then
+# python3 / python / the Windows `py` launcher. Each candidate must actually run: on Windows `python3`
+# is often a Microsoft Store stub, and on a Mac it is Apple's 3.9.
 pyok() { "$@" -c 'import sys; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1; }
 PYR=()
-for c in "$REPO/.venv/bin/python" "$REPO/.venv/Scripts/python.exe" python3 python; do
+for c in "$REPO/.venv/bin/python" "$REPO/.venv/Scripts/python.exe" \
+         "$HOME/.claude/skills/.venv/bin/python" "$HOME/.claude/skills/.venv/Scripts/python.exe" python3 python; do
   if pyok "$c"; then PYR=("$c"); break; fi
 done
 if [ ${#PYR[@]} -eq 0 ] && pyok py -3; then PYR=(py -3); fi
 
 agents() {  # register_agents.py; nonzero when it could not run or failed
   if [ ${#PYR[@]} -eq 0 ]; then
-    warn "no Python 3.10+ found (tried .venv, python3, python, py -3)"
+    warn "no Python 3.10+ found (tried both venvs, python3, python, py -3)"
     return 1
   fi
   if [ "$DRY" = 1 ]; then set -- --dry-run "$@"; fi
@@ -168,10 +170,17 @@ done
 if [ "$missing" = 0 ]; then ok "all commands resolve"
 elif [ "$DRY" = 1 ]; then warn "$missing command(s) not linked yet (dry run)"
 else err "$missing command(s) did not resolve in $CMD_DIR"; fi
-if [ -x "$REPO/.venv/bin/python" ] || [ -x "$REPO/.venv/Scripts/python.exe" ]; then
-  ( cd "$REPO" && "${PYR[@]}" scripts/backend/backend.py status 2>/dev/null | head -1 | sed 's/^/  /' ) || true
+# The packages live in the shared venv install.sh builds, or in the clone's own .venv.
+packages=""
+for c in "$REPO/.venv/bin/python" "$REPO/.venv/Scripts/python.exe" \
+         "$HOME/.claude/skills/.venv/bin/python" "$HOME/.claude/skills/.venv/Scripts/python.exe"; do
+  if [ -x "$c" ]; then packages="$c"; break; fi
+done
+if [ -n "$packages" ]; then
+  ok "Python packages found"
+  ( cd "$REPO" && "$packages" scripts/backend/backend.py status 2>/dev/null | head -1 | sed 's/^/  /' ) || true
 else
-  warn "no .venv - run: uv venv && uv pip install -r requirements.txt"
+  warn "Python packages not installed - run: bash scripts/install.sh"
 fi
 
 if [ "$FAIL" = 1 ]; then

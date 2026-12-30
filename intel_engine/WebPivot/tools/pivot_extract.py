@@ -444,8 +444,9 @@ def main():
                     help="record third-party asset URLs in the capture manifest but do not download "
                          "them (they describe the library, not the operator). Same-site JS/CSS is "
                          "always captured.")
-    ap.add_argument("--classification", default="UNCLASSIFIED//FOR OFFICIAL USE ONLY",
-                    help="classification banner printed at the top and bottom of the report")
+    ap.add_argument("--classification", default=None,
+                    help="classification banner printed at the top and bottom of the report "
+                         "(default: TLP:AMBER)")
     ap.add_argument("--analyst", default=None,
                     help="accepted for backward compat but IGNORED — the analyst name is never "
                          "stamped on a deliverable (opsec / attribution leak)")

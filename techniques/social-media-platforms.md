@@ -129,6 +129,8 @@ has:images           # Posts with images
 | Not sure | `discord lookup <anything>` | Picks the mode |
 
 Add `--case <id>` to keep the answers: invites die and names change. `--free-only` holds the paid source.
+Disboard has no API and no key, so `discord search` asks a search engine about it. When the engine refuses, the
+result lists the exact queries under `run_yourself`: put them to your own web search and open the listings it finds.
 `--reveal` spends CordCat's one free server-list reveal or name search of the day.
 
 ### 5.1 Free and paid tools

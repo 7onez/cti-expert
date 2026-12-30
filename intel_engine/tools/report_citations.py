@@ -146,6 +146,10 @@ def url_class(url: str, estate=()) -> str:
         return "web archive capture"
     if any(host == s or host.endswith("." + s) for s in _SCAN_HOSTS):
         return "public web-scan capture"
+    if host.startswith("rdap.") or ".rdap." in host:
+        return "domain registry record"
+    if host in ("crt.sh", "api.certspotter.com"):
+        return "certificate log"
     if any(host == d or host.endswith("." + d) for d in estate):
         return "live operator page"
     if url.lower().split("?", 1)[0].split("#", 1)[0].endswith(".pdf"):

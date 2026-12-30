@@ -43,6 +43,7 @@ Examples:
 import sys
 import os
 import subprocess
+from importlib.util import find_spec
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -95,14 +96,25 @@ def _install_cti_proxy():
         _b = _p
 _install_cti_proxy()
 
-# Engine interpreter: $INTEL_PY → the skill's own .venv (harness SDK/MCP + IntelGraph deps
-# live there, installed via `uv pip install -r requirements.txt`) → whatever runs this file.
-# The stdlib layers (collectors, KB, deterministic pipeline) work under any of these; only the
-# LLM orchestrator / MCP server / chart renderers need the .venv.
-_VENV_PY = os.path.join(backend.SKILL_DIR, ".venv", "bin", "python")
-PY = (os.environ.get("INTEL_PY")
-      or (_VENV_PY if os.path.isfile(_VENV_PY) else None)
-      or sys.executable or "python3")
+# Engine interpreter: $INTEL_PY → the skill's own .venv (`uv pip install -r requirements.txt`) →
+# whatever runs this file, when it has the packages → the shared venv scripts/install.sh builds
+# (~/.claude/skills/.venv) → whatever runs this file. The commands call plain `python3`, which has
+# none of the packages after a normal install: without the shared venv the harness has no Claude SDK
+# and a report loses its timeline figure and its Word layout.
+def _engine_python() -> str:
+    """The Python that has the engine's packages (harness SDK, matplotlib, cairosvg, python-docx)."""
+    def inside(venv):
+        return next((c for c in (os.path.join(venv, "bin", "python"),
+                                 os.path.join(venv, "Scripts", "python.exe")) if os.path.isfile(c)), None)
+    complete = all(find_spec(m) for m in ("claude_agent_sdk", "matplotlib"))
+    return (os.environ.get("INTEL_PY")
+            or inside(os.path.join(backend.SKILL_DIR, ".venv"))
+            or (complete and sys.executable)
+            or inside(os.path.join(os.path.expanduser("~"), ".claude", "skills", ".venv"))
+            or sys.executable or "python3")
+
+
+PY = _engine_python()
 
 # op → (script relative to $INTEL_HOME, prefix args injected before the caller's).
 # The caller's remaining argv is appended verbatim, so new flags need no change here.

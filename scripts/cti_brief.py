@@ -11,7 +11,8 @@ generate-cti-html.py and generate-cti-docx.py all call.
   resolve_full_md(json_path, data, explicit=None) -> (path or None, [what was tried])
                                      --full-md, then REPORT.json `report_markdown` (relative to the
                                      JSON), then the sibling <REPORT.json stem>.md
-  md_to_html(md_path, html_path)  -> '' on success, else the reason (pandoc standalone)
+  md_to_html(md_path, html_path, subtitle)
+                                  -> '' on success, else the reason (pandoc standalone)
   render_brief(md_path, out_stem, formats, lang=None) -> ({format: path}, {format: reason})
                                      pdf / docx through the engine's render_report.py (audience
                                      executive), html through md_to_html
@@ -72,11 +73,11 @@ def resolve_full_md(json_path, data, explicit=None):
     return None, tried
 
 
-def md_to_html(md_path, html_path):
+def md_to_html(md_path, html_path, subtitle):
     """Standalone HTML from Markdown through pandoc; '' on success, else why not."""
     if not shutil.which("pandoc"):
         return "pandoc not found (install pandoc)"
-    r = subprocess.run(["pandoc", md_path, "-s", "-o", html_path], capture_output=True, text=True)
+    r = subprocess.run(["pandoc", md_path, "-s", "-T", subtitle, "-M", f"subtitle={subtitle}", "-o", html_path], capture_output=True, text=True)
     return "" if r.returncode == 0 and os.path.isfile(html_path) else f"pandoc failed: {(r.stderr or '').strip()[-600:]}"
 
 
@@ -96,7 +97,8 @@ def render_brief(md_path, out_stem, formats, lang=None):
             else:
                 failed[f] = f"render_report exit {r.returncode}: {(r.stderr or '').strip()[-600:]}"
     if "html" in formats:
-        err = md_to_html(md_path, f"{out_stem}.html")
+        words = RSX.engine_tool("report_brief").FURNITURE
+        err = md_to_html(md_path, f"{out_stem}.html", (words.get(lang) or words["en"])["label"])
         if err:
             failed["html"] = err
         else:

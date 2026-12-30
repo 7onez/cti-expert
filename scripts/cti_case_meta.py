@@ -44,8 +44,8 @@ _TLP_FULL_RE = re.compile(r"^(?:TLP:?\s*)?(clear|white|green|amber\s*\+\s*strict
 # of an invalid marking such as TLP:AMBER+UNKNOWN.
 _TLP_LINE_RE = re.compile(r"^\s*(?:\*\*)?Classification(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*?)\s*$", re.I)
 _TLP_WORD_RE = re.compile(r"\bTLP\b", re.I)
-# build_report_data's cover caveat when the case records no marking: it states absence, not a level.
-NO_MARKING = frozenset({"UNCLASSIFIED//FOR OFFICIAL USE ONLY"})
+# The banner the engine puts on an assessment.md that nobody marked: it states absence, not a level.
+NO_MARKING = "TLP:AMBER UNLESS THE CASE IS MARKED OTHERWISE"
 
 
 def _tlp_norm(token):
@@ -70,11 +70,11 @@ def tlp_collect(fields):
     """Sort `fields`, a list of (label, value, is_tlp_field), into (readable, bad, other), never
     raises: readable = [(label, level)] for every value that parses; bad = [(label, raw)] for a `tlp`
     field or TLP-mentioning value that does not parse; other = [(label, raw)] for classification text
-    with no TLP word. Empty values and NO_MARKING placeholders are skipped."""
+    with no TLP word. Empty values are skipped."""
     readable, bad, other = [], [], []
     for label, value, is_tlp in fields:
         s = str(value if value is not None else "").strip()
-        if not s or s.upper() in NO_MARKING:
+        if not s:
             continue
         lvl = tlp_parse(s)
         if lvl:
@@ -91,7 +91,7 @@ def tlp_resolve(fields):
 
     Returns (level, problem), never raises:
       (level, None)  the most restrictive marking found;
-      (None, None)   no marking recorded at all (empty values, NO_MARKING placeholders);
+      (None, None)   no marking recorded at all;
       (None, text)   a marking is present but unreadable: a `tlp` field or a TLP-mentioning value
                      that does not parse, or only non-TLP classification text — fail closed."""
     readable, bad, other = tlp_collect(fields)
@@ -112,40 +112,68 @@ def _load_json(path):
         return None
 
 
+def bare_host(name):
+    """example.com for www.example.com: one site, two spellings."""
+    h = str(name or "").strip().lower().rstrip(".")
+    return h[4:] if h.startswith("www.") else h
+
+
 def resolve_seed(case_dir, hosts, raw_paths=()):
-    """The seed the case was opened on. `hosts`: collected host names (lower-case).
-    `raw_paths`: the raw pivot JSON paths, used for the collected_at fallback."""
+    """The seed the case was opened on, spelled as in `hosts` when it was collected. `hosts`: collected
+    host names (lower-case). `raw_paths`: the raw pivot JSON paths, used for the collected_at fallback."""
     hosts = [h.lower() for h in hosts or []]
-    hostset = set(hosts)
+    known = {bare_host(h): h for h in reversed(hosts)}
     case_id = os.path.basename(os.path.normpath(case_dir))
     sc = _load_json(os.path.join(case_dir, "scope.json")) or {}
     if isinstance(sc, dict):
         if sc.get("seed"):
-            return str(sc["seed"]).lower()
+            return known.get(bare_host(sc["seed"])) or str(sc["seed"]).lower()
         for field in ("claim", "basis"):
             for d in _DOMAIN_RE.findall(str(sc.get(field) or "")):
-                if d.lower() in hostset:
-                    return d.lower()
+                if bare_host(d) in known:
+                    return known[bare_host(d)]
     engine_root = os.path.dirname(os.path.dirname(os.path.normpath(case_dir)))
     for sf in glob.glob(os.path.join(engine_root, f"{case_id}-seeds.txt")) + glob.glob(os.path.join(case_dir, "*seeds*.txt")):
         try:
             first = open(sf, encoding="utf-8").readline().strip().lower()
         except OSError:
             continue
-        if first in hostset:
-            return first
+        if bare_host(first) in known:
+            return known[bare_host(first)]
     earliest = None
     for rp in raw_paths or []:
         d = _load_json(rp)
         if not isinstance(d, dict):
             continue
-        host = os.path.basename(rp)[:-5].lower()
+        host = known.get(bare_host(os.path.basename(rp)[:-5]))
         when = ((d.get("meta") or {}).get("collected_at") or "")
-        if host in hostset and when and (earliest is None or when < earliest[0]):
+        if host and when and (earliest is None or when < earliest[0]):
             earliest = (when, host)
     if earliest:
         return earliest[1]
     return hosts[0] if hosts else case_id
+
+
+def _marking_lines(path):
+    """The markings in the head of an assessment.md, verbatim; the engine's own NO_MARKING banner is not one."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            head = fh.read(4000)
+    except (OSError, ValueError):
+        return []
+    found = []
+    for line in head.splitlines():
+        m = _TLP_LINE_RE.match(line)
+        if m:
+            found.append(m.group(1).strip("* ").strip())
+        elif re.match(r"^\s*(?:\*\*)?TLP\s*:?", line, re.I):
+            found.append(line.strip("* ").strip())
+    return [v for v in found if v and v.upper() != NO_MARKING]
+
+
+def assessment_marking(path):
+    """The marking already on the assessment.md at `path`, or None. A renderer that replaces the file puts it back."""
+    return next(iter(_marking_lines(path)), None)
 
 
 def case_markings(case_dir):
@@ -155,18 +183,7 @@ def case_markings(case_dir):
       tlp_unreadable  [{"source", "value"}] for each present but unreadable marking (verbatim) —
                       non-TLP classification text counts only when nothing readable sits beside it.
     An unreadable value never displaces a readable one: both are kept, separately."""
-    fields = []
-    try:
-        with open(os.path.join(case_dir, "assessment.md"), encoding="utf-8") as fh:
-            head = fh.read(4000)
-        for line in head.splitlines():
-            m = _TLP_LINE_RE.match(line)
-            if m:
-                fields.append(("assessment.md", m.group(1).strip("* ").strip(), True))
-            elif re.match(r"^\s*(?:\*\*)?TLP\s*:?", line, re.I):
-                fields.append(("assessment.md", line.strip("* ").strip(), True))
-    except (OSError, ValueError):
-        pass
+    fields = [("assessment.md", v, True) for v in _marking_lines(os.path.join(case_dir, "assessment.md"))]
     for name in ("assessment.json", "scope.json"):
         d = _load_json(os.path.join(case_dir, name))
         if isinstance(d, dict):
@@ -196,12 +213,14 @@ class ExpansionAnchor:
     """state.json hops / expansion_depth + clusters.json related_hosts for one case."""
 
     def __init__(self, hops=None, depth=2, related=()):
-        self.hops = dict(hops or {})
+        self.hops = {}
+        for h, n in (hops or {}).items():
+            self.hops[bare_host(h)] = min(n, self.hops.get(bare_host(h), n))
         self.depth = depth
-        self.related = set(related or ())
+        self.related = {bare_host(h) for h in related or ()}
 
     def _names(self, names):
-        return {str(n).lower() for n in names if n}
+        return {bare_host(n) for n in names if n}
 
     def is_leaf(self, *names):
         """`names`: every identity of ONE collected host (raw file stem, meta.host)."""

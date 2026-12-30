@@ -53,7 +53,7 @@ from cti_refs import load_ref
 
 ROLES_NOTE = ("Roles are the analyst's judgement for this report (RULE 5): a role is not a "
               "knowledge-base edge, and no operator is named on a single signal.")
-COUNTING_NOTE = "Each headline number counts exactly what the 'Counts' column says — nothing more."
+COUNTING_NOTE = "Each headline number counts only what the 'Counts' column says."
 SOURCES_CHECKED_NOTE = ("Every source queried for this case, including those that returned nothing: "
                         "a zero-hit row is a negative result at the collection time, not proof of absence.")
 IDENTITY_NOTE = ("Identity details as recorded for this report, each with its basis, source and status. "
@@ -232,24 +232,30 @@ def roadmap_groups(data):
     return out
 
 
+def sentence(text):
+    """`text` closed with a full stop, unless it already ends a sentence."""
+    t = str(text).strip()
+    return t if not t or t[-1] in ".!?…。！？" else t + "."
+
+
 def gap_strings(open_questions):
     """The flat `intelligence_gaps` strings older consumers read, derived from structured OQ rows."""
     out = []
     for r in open_questions or []:
         if not isinstance(r, dict) or not r.get("question"):
             continue
-        text = (f"{r['id']}: " if r.get("id") else "") + str(r["question"]).strip()
+        text = (f"{r['id']}: " if r.get("id") else "") + sentence(r["question"])
         extra = []
         if r.get("decision_at_stake"):
-            extra.append(f"decision at stake: {r['decision_at_stake']}")
+            extra.append(f"Decision at stake: {r['decision_at_stake']}")
         if r.get("sources_needed"):
             sn = r["sources_needed"]
-            extra.append("sources needed: " + (", ".join(map(str, sn)) if isinstance(sn, list) else str(sn)))
+            extra.append("Sources needed: " + (", ".join(map(str, sn)) if isinstance(sn, list) else str(sn)))
         if _window(r):
-            extra.append(f"window: {_window(r)}")
+            extra.append(f"Window: {_window(r)}")
         if r.get("owner"):
-            extra.append(f"owner: {r['owner']}")
-        out.append(text + (" — " + "; ".join(extra) if extra else ""))
+            extra.append(f"Owner: {r['owner']}")
+        out.append(" ".join([text, *map(sentence, extra)]))
     return out
 
 

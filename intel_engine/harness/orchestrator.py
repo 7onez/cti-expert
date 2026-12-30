@@ -2262,9 +2262,9 @@ def _record_hops(case: str, new: list[str], parents: list[str]) -> None:
     if not hops:
         return
     depth = int(st.get("expansion_depth") or cs.DEFAULT_EXPANSION_DEPTH)
-    parent_hops = [hops[p] for p in (T._host(x).lower() for x in parents) if p in hops]
+    parent_hops = [hops[p] for p in (cs.host_key(T._host(x)) for x in parents) if p in hops]
     base = max(parent_hops) if parent_hops else max(hops.values())
-    for h in (T._host(x).lower() for x in new):
+    for h in (cs.host_key(T._host(x)) for x in new):
         apex = cs._frontier_apex(h)
         if _is_ip(h):
             # a historical ORIGIN IP is an attribute of the host that resolved to it (same hop), so
@@ -2276,7 +2276,7 @@ def _record_hops(case: str, new: list[str], parents: list[str]) -> None:
     # backfill: a host already collected without a hop (an earlier harness run) inherits its
     # apex's hop when the case holds that apex — same registration, no guess about distance
     for h in _all_collected(case):
-        h = h.lower()
+        h = cs.host_key(h)
         apex = cs._frontier_apex(h)
         if h not in hops and apex in hops:
             hops[h] = hops[apex]
@@ -2868,7 +2868,8 @@ def _render_deliverables(case: str, snap_md: str, assessment: Assessment) -> dic
     """After an assessment snapshot is written, auto-emit the case deliverables: an editable
     relationship diagram (PNG/SVG) and a polished PDF+DOCX (IntelReport). Best-effort — a
     missing diagram renderer (Pele) or pandoc only logs a warning; the case never fails on it. Set
-    HARNESS_DELIVERABLES=0 to skip, HARNESS_TLP to set the classification (default TLP:AMBER)."""
+    HARNESS_DELIVERABLES=0 to skip, HARNESS_TLP to set the classification of a case that carries no
+    marking of its own (default TLP:AMBER)."""
     if os.environ.get("HARNESS_DELIVERABLES") == "0":
         return {}
     case_dir = os.path.join(ROOT, "cases", case)
@@ -2884,7 +2885,9 @@ def _render_deliverables(case: str, snap_md: str, assessment: Assessment) -> dic
     # report markdown = frontmatter (title/case/classification) + assessment body + figure
     os.makedirs(rep_dir, exist_ok=True)
     report_md = os.path.join(rep_dir, base + ".md")
-    tlp = os.environ.get("HARNESS_TLP", "TLP:AMBER")
+    sys.path.insert(0, os.path.join(os.path.dirname(ROOT), "scripts"))
+    from cti_case_meta import case_classification  # noqa: WPS433
+    tlp = case_classification(case_dir) or os.environ.get("HARNESS_TLP") or "TLP:AMBER"
     fm = ["---", 'title: "%s"' % title[:120].replace('"', "'"),
           "case_id: %s" % case, "classification: %s" % tlp, "---", ""]
     # Shareable output rule (SKILL §2.5): the operator's OWN selectors (the cluster's shared
@@ -2894,7 +2897,6 @@ def _render_deliverables(case: str, snap_md: str, assessment: Assessment) -> dic
     # assessments/ keeps the full values for the analyst.
     transform = None
     try:
-        sys.path.insert(0, os.path.join(os.path.dirname(ROOT), "scripts"))
         from cti_third_party_mask import mask_third_parties  # noqa: WPS433
         keep = {a for m in (assessment.cluster or []) for a in (m.shared_artifacts or [])}
         keep |= {a.split(":", 1)[1] for a in list(keep) if ":" in a}

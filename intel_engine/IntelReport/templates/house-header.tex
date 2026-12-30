@@ -16,11 +16,13 @@
 \usepackage{caption}
 % Keep figures INLINE where written — a screenshot is evidence for the paragraph beside it, so it
 % must not float to a page top or its own page (that also stacked captions and garbled them). Force
-% every figure to [H] "exactly here" regardless of the placement pandoc emits.
+% every figure to [H] "exactly here" regardless of the placement pandoc emits. A figure ends LaTeX's
+% "right under a heading" state like a paragraph does, or the next heading gets no space and no break.
 \usepackage{float}
 \let\origfigure\figure
 \let\endorigfigure\endfigure
 \renewenvironment{figure}[1][]{\origfigure[H]}{\endorigfigure}
+\makeatletter\g@addto@macro\float@endH{\@nobreakfalse}\makeatother
 % Cap every embedded image so a TALL (portrait) figure cannot overrun the page and push its caption
 % into the footer (that collision garbled a caption). width fills the text block; height is bounded so
 % image + caption always clear the running footer; keepaspectratio prevents any distortion.
@@ -39,6 +41,7 @@
 \setlength{\cftsubsecindent}{3.2em}
 \setlength{\cftsubsubsecnumwidth}{3.6em}
 \setlength{\cftsubsubsecindent}{6.4em}
+\setlength{\cftbeforesecskip}{0.35em}
 
 % palette — from IntelGraph theme.py (slate / steel / ochre / brick)
 \definecolor{ink}{HTML}{1F1D1A}
@@ -49,18 +52,29 @@
 \definecolor{brick}{HTML}{8C2D2D}
 \definecolor{grid}{HTML}{D9D3C7}
 
+% Brand names are not split at a line end.
+\hyphenation{WhatsApp Telegram Facebook Instagram TikTok YouTube LinkedIn PayPal Binance}
+
 % Fonts (\setmainfont / \setsansfont / \headingfont) are chosen at render time
 % by render_report.py — it detects an installed Vietnamese-capable family and
 % writes the \setmainfont etc. into the generated defs.tex included before this.
 
-% headings in slate/steel sans-serif, understated
-\titleformat{\section}{\headingfont\Large\bfseries\color{slate}}{\thesection}{0.6em}{}[{\color{grid}\titlerule[0.8pt]}]
-\titleformat{\subsection}{\headingfont\large\bfseries\color{steel}}{\thesubsection}{0.6em}{}
-\titleformat{\subsubsection}{\headingfont\normalsize\bfseries\color{steel}}{\thesubsubsection}{0.6em}{}
+% headings in slate/steel sans-serif, understated. \headcolor: a page may end right after a colour
+% change, which would leave a heading alone on one page and its rule on the next.
+\newcommand{\headcolor}[1]{\color{#1}\nobreak}
+\titleformat{\section}{\headingfont\Large\bfseries\headcolor{slate}}{\thesection}{0.6em}{}[{\headcolor{grid}\titlerule[0.8pt]}]
+\titleformat{\subsection}{\headingfont\large\bfseries\headcolor{steel}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\headingfont\normalsize\bfseries\headcolor{steel}}{\thesubsubsection}{0.6em}{}
 \titlespacing*{\section}{0pt}{1.5em}{0.6em}
 \titlespacing*{\subsection}{0pt}{1.1em}{0.4em}
-% Each top-level section starts on a fresh page (cleaner, one topic per page).
-\newcommand{\sectionbreak}{\clearpage}
+% A top-level section starts on a fresh page unless more than half of this one is still free, so a
+% short section does not leave an empty page behind it. A sub-heading moves on when fewer than ten
+% lines are left: a table header with one row under it reads as a broken page.
+\newcommand{\needroom}[2]{\par\ifdim\pagegoal=\maxdimen\else
+  \ifdim\dimexpr\pagegoal-\pagetotal\relax<#1\relax\clearpage\else#2\fi\fi}
+\newcommand{\sectionbreak}{\needroom{0.55\textheight}{\vspace{1.2em}}}
+\newcommand{\subsectionbreak}{\needroom{10\baselineskip}{}}
+\newcommand{\subsubsectionbreak}{\needroom{10\baselineskip}{}}
 
 % header / footer — classification banner + case id + page numbers
 \pagestyle{fancy}
@@ -115,7 +129,7 @@
 % Guarded: defs.tex always defines it, but a hand-rolled pandoc call might not.
 \providecommand{\APPENDIXNAME}{Appendix}
 \gappto\appendix{\renewcommand{\thesection}{\Alph{section}}%
-  \titleformat{\section}{\headingfont\Large\bfseries\color{slate}}{\APPENDIXNAME~\thesection}{0.6em}{}[{\color{grid}\titlerule[0.8pt]}]}
+  \titleformat{\section}{\headingfont\Large\bfseries\headcolor{slate}}{\APPENDIXNAME~\thesection}{0.6em}{}[{\headcolor{grid}\titlerule[0.8pt]}]}
 
 % Text-heavy tables must stay compact — shrink the font + padding inside every
 % table environment (pandoc pipe/grid tables become longtable or tabular).

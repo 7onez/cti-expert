@@ -109,12 +109,17 @@ def is_git_checkout(root: str = SKILL_ROOT) -> bool:
     return os.path.exists(os.path.join(root, ".git"))
 
 
-def is_plugin_install(root: str = SKILL_ROOT) -> bool:
-    """True when the skill runs from a Claude Code plugin cache (a per-version folder)."""
-    env_root = os.environ.get("CLAUDE_PLUGIN_ROOT")
+def _in_plugin_cache(root: str) -> bool:
     parts = os.path.normcase(os.path.realpath(root)).split(os.sep)
-    in_cache = any(parts[i] == "plugins" and parts[i + 1] == "cache" for i in range(len(parts) - 1))
-    return in_cache or bool(env_root and _same(env_root, root) and not is_git_checkout(root))
+    return any(parts[i] == "plugins" and parts[i + 1] == "cache" for i in range(len(parts) - 1))
+
+
+def is_plugin_install(root: str = SKILL_ROOT) -> bool:
+    """True when Claude Code runs the skill as a plugin: from its plugin cache (a per-version
+    folder), or from any other copy it loads that way, such as one in ~/.claude/skills/."""
+    env_root = os.environ.get("CLAUDE_PLUGIN_ROOT")
+    return _in_plugin_cache(root) or bool(
+        env_root and _same(env_root, root) and not is_git_checkout(root))
 
 
 def _requested_home(root: str) -> str:
@@ -150,10 +155,13 @@ def in_store(path: str, root: str = SKILL_ROOT) -> bool:
 
 
 def _sibling_versions(root: str) -> list[str]:
-    """Other version folders of the same plugin (…/cache/<marketplace>/<plugin>/<version>)."""
-    if not is_plugin_install(root):
+    """Other version folders of the same plugin (…/cache/<marketplace>/<plugin>/<version>).
+
+    Only the plugin cache is laid out that way. Next to a copy in ~/.claude/skills/ sit other
+    skills, and their keys and reports are not ours to move."""
+    if not _in_plugin_cache(root):
         return []
-    parent = os.path.dirname(os.path.abspath(root))
+    parent = os.path.dirname(os.path.realpath(root))
     try:
         names = sorted(os.listdir(parent))
     except OSError:

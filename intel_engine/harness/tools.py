@@ -4680,8 +4680,8 @@ async def social_search(args: dict[str, Any]) -> dict[str, Any]:
     "breach records with IP / ASN / country, FiveM and EU DSA sanctions; with DISDOG_API_KEY past "
     "names, servers, messages, linked accounts), invite (the server behind an invite, dead invites "
     "included, and who made it), server (ID or invite), name (username to candidate IDs), search "
-    "(servers naming a text: Disdex, then Disboard and other directories through a search engine), "
-    "status. Keyless sources always run; free_only holds the paid one. The ID or text is disclosed "
+    "(servers naming a text: Disdex, then Disboard and other directories through a search engine; "
+    "put any `run_yourself` query it returns to your own web search), status. Keyless sources always run; free_only holds the paid one. The ID or text is disclosed "
     "to those services, never to the subject. Never joins a server. Rows are LEADS, never "
     "attribution: a breach IP is old and can be a VPN, ASN / country is not a location, sharing a "
     "server links nobody. status=error is a gap, not a negative. One subject at a time.",

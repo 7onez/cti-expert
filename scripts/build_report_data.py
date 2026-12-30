@@ -81,7 +81,7 @@ from cti_case_meta import case_classification, case_markings, expansion_anchor, 
 from cti_case_evidence import build_layer, intake_seed  # noqa: E402
 from cti_refs import malicious_verdict  # noqa: E402
 from cti_text_normalize import normalize_obj  # noqa: E402
-from cti_report_sections import gap_strings, resolve_figure, validate_metrics  # noqa: E402,F401 — re-exported
+from cti_report_sections import gap_strings, resolve_figure, sentence, validate_metrics  # noqa: E402,F401 — re-exported
 import cti_report_sections as RSX  # noqa: E402
 
 
@@ -126,6 +126,19 @@ def _card_clean():
         sys.stderr.write(f"build_report_data: house_report.scrub unavailable ({exc}); card text not scrubbed.\n")
         return str
     return lambda s: house_report.scrub(str(s), escape=False)
+
+
+def _registrar_names(records):
+    """{name in one record: name used in the report}: the house report's own rule, so both report paths
+    write one registrar one way; {} (every name as found) when the house composer cannot be imported."""
+    tools = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "intel_engine", "tools"))
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    try:
+        import house_report  # noqa: PLC0415
+    except Exception:  # noqa: BLE001
+        return {}
+    return house_report.registrar_names(records)
 
 
 _COPY_SUFFIX_MAX = 1000   # figures/<stem>-1 … -N before a copy is given up
@@ -374,6 +387,32 @@ def _load_json(path):
     except Exception:
         return None
 
+def _strings(obj):
+    """Every value printed anywhere in a report structure, as text."""
+    if isinstance(obj, (dict, list, tuple)):
+        return [s for x in (obj.values() if isinstance(obj, dict) else obj) for s in _strings(x)]
+    return [str(obj)]
+
+
+def _benign_reference(kb_dir, report, own):
+    """The values of THIS report that the analyst marked benign in the knowledge ledger (/cti-check):
+    shared addresses, kit files and look-alikes that must never reach an indicator export. Every case
+    shares the ledger, so a value the report does not print itself is left out: it belongs to another
+    case. `own` (lower-case) holds the case's own hosts, which a ledger row never removes."""
+    text, out = "\n".join(_strings(report)).lower(), set()
+    try:
+        with open(os.path.join(kb_dir or "", "reference.jsonl"), encoding="utf-8") as fh:
+            for line in fh:
+                row = json.loads(line) if line.strip() else {}
+                value = str(row.get("value") or "").strip().lower()
+                if (row.get("verdict") == "benign" and value and value not in own and value in text
+                        and re.search(r"(?<![\w.@-])" + re.escape(value) + r"(?![\w@-]|\.\w)", text)):
+                    out.add(str(row["value"]))
+    except (OSError, ValueError):
+        pass
+    return out
+
+
 def _enrichment(case_dir):
     """Expose executed third-party leads without inferring operator attribution."""
     index = _load_json(os.path.join(case_dir, "enrichment", "index.json"))
@@ -381,7 +420,10 @@ def _enrichment(case_dir):
     if not isinstance(leads, dict):
         return []
     return [{"key": key, "outcome": row.get("outcome", "?"),
-             "summary": str(row.get("summary") or "")[:300],
+             # a source without a key is reported by its state: variable names are setup, not evidence
+             "summary": ("source not configured" if row.get("outcome") == "unavailable"
+                         and re.search(r"(?i)set one of|missing key|api_key", str(row.get("summary") or ""))
+                         else str(row.get("summary") or "")[:300]),
              "file": row.get("file") or ""}
             for key, row in sorted(leads.items()) if isinstance(row, dict)]
 
@@ -559,10 +601,13 @@ def _operator_record(kb_dir, hosts):
 
 
 def _bluf(case_dir):
-    """First substantive paragraph under a 'Bottom Line' / BLUF heading in assessment.md."""
+    """First substantive paragraph under a 'Bottom Line' / BLUF heading in assessment.md, else the
+    `bluf` of assessment.json: the bottom line the house report prints."""
+    stated = _load_json(os.path.join(case_dir, "assessment.json"))
+    stated = re.sub(r"[*`]", "", str(stated.get("bluf") or "")).strip() if isinstance(stated, dict) else ""
     md = os.path.join(case_dir, "assessment.md")
     if not os.path.isfile(md):
-        return ""
+        return stated
     lines = open(md, encoding="utf-8", errors="replace").read().splitlines()
     grab, buf = False, []
     for ln in lines:
@@ -577,7 +622,69 @@ def _bluf(case_dir):
             elif buf:
                 break
     text = " ".join(buf).strip()
-    return re.sub(r"[*`]", "", text)
+    return re.sub(r"[*`]", "", text) or stated
+
+
+def _source_name(source):
+    """The class of public record a cited link opens ("domain registry record"), for links that only
+    carry the name of the import that brought them in."""
+    if source.get("name") not in ("evidence_import", "analyst_import", "analyst_findings", "findings.json"):
+        return source.get("name")
+    tools = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "intel_engine", "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    try:
+        import report_citations  # noqa: PLC0415
+        return report_citations.url_class(str(source.get("url") or "")).capitalize()
+    except (ImportError, AttributeError):
+        return "Public record"
+
+
+def _report_title(case_dir):
+    """The analyst's report title: the first heading of assessment.md without its standard prefix. ''
+    when there is no such file or the engine wrote it: its own heading is no title."""
+    path = os.path.join(case_dir, "assessment.md")
+    try:   # the engine tools dir is on sys.path (_report_sections)
+        import case_state as cs  # noqa: PLC0415
+        if cs.may_overwrite_assessment(path, cs.EVIDENCE_REPORT_MD + cs.HARNESS_RENDER_MD):
+            return ""
+        with open(path, encoding="utf-8") as fh:
+            head = next((ln[2:].strip() for ln in fh if ln.startswith("# ")), "")
+    except Exception:  # noqa: BLE001
+        return ""
+    return re.sub(r"^Analyst Assessment \(ICD-203\)\s*[—-]\s*", "", head)
+
+
+def _graded_links(kb_dir, case_id, subjects, connections, sub_by_host):
+    """The analyst-graded links of this case (evidence_import edges) as graph connections: one
+    subject per shared record (a customer code, a certificate), one connection per domain that
+    carries it. Without them the web report draws an empty graph for a case that is linked."""
+    rows = []
+    try:
+        with open(os.path.join(kb_dir or "", "relationships", "edges.jsonl"), encoding="utf-8") as fh:
+            for line in fh:
+                e = json.loads(line) if line.strip() else {}
+                if (e.get("source") == "analyst_import" and e.get("admiralty")
+                        and case_id in (e.get("cases") or [e.get("case")]) and e.get("dst_type") == "indicator"):
+                    rows.append(e)
+    except (OSError, ValueError):
+        return
+    seen, ids = set(), {}
+    for e in rows:
+        sid = sub_by_host.get(str(e.get("src") or "").lower())
+        if not sid or (sid, e["dst"]) in seen:
+            continue
+        seen.add((sid, e["dst"]))
+        if e["dst"] not in ids:
+            ids[e["dst"]] = f"SUB-{max((int(str(s['id'])[4:]) for s in subjects), default=0) + 1:03d}"
+            value = re.sub(r"^string:(?:certificate )?", "", str(e["dst"]))
+            subjects.append({"id": ids[e["dst"]], "label": value, "type": "shared record", "role": "related",
+                             "confidence": int(float(e.get("confidence") or 0.8) * 100), "verified": True, "aliases": [],
+                             "first_seen": None, "notes": str(e.get("rel") or "").replace("_", " ").capitalize()
+                             + f", grade {e['admiralty']}.", "selectors": []})
+        connections.append({"id": f"CON-{len(connections)+1:03d}", "from_id": ids[e["dst"]], "to_id": sid,
+                            "relationship": str(e.get("rel") or "related_to"),
+                            "strength": "confirmed" if e.get("rung") == "owner" else "probable"})
 
 
 def _recommendations(case_dir):
@@ -749,7 +856,7 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
     raws = dict(_iter_raw(case_dir))
     hosts = sorted(raws)
     from cti_case_meta import resolve_seed
-    seed = (resolve_seed(case_dir, hosts, [os.path.join(case_dir, "raw", h + ".json") for h in hosts]) if hosts
+    seed = (resolve_seed(case_dir, hosts, sorted(glob.glob(os.path.join(case_dir, "raw", "*.json")))) if hosts
             else (intake_seed(case_dir) or case_id))     # non-domain intake: the social/selector seed
 
     op_rec = _operator_record(kb_dir, hosts)
@@ -866,16 +973,19 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
     hops, depth = anchor.hops, anchor.depth
     raw_names = raw_name_index(case_dir)
     leaves = []
+    own_hosts = set()
     sub_by_host = {}
     # every domain host's current registration date + every CDN/stale origin the domain raws name,
     # gathered before the loop so an IP raw is judged against the whole case, not the hosts before it
-    created_by_host = {}
+    created_by_host, records = {}, []
     for h in hosts:
         exclude |= _cdn_ips_and_origins(raws[h])
         if not _ip_version(h):
-            c = (_whois_of(case_dir, h, raws[h]).get("created") or "")[:10]
+            records.append(_whois_of(case_dir, h, raws[h]))
+            c = (records[-1].get("created") or "")[:10]
             if c:
                 created_by_host[h] = c
+    one_name = _registrar_names(records)
     for i, h in enumerate(hosts, start=2):
         raw = raws[h]
         art = _artifacts(raw)
@@ -886,9 +996,10 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
         http = (art.get("http") or {}).get("status") or (raw.get("http") or {}).get("status")
         themes = art.get("wp_themes") or raw.get("wp_themes") or []
         created = (who.get("created") or "")[:10] or None
-        registrar = who.get("registrar")
+        registrar = one_name.get(who.get("registrar"), who.get("registrar"))
         if registrar:
             registrars.add(registrar)
+            exclude.add(who["registrar"])
         for ns in who.get("name_servers") or []:
             nameservers.add(ns.lower())
         names = raw_names.get(h, {h}) | {h}
@@ -904,6 +1015,8 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
         ip_block = _ip_link_block(h, raw, created_by_host, exclude) if is_ip else None
         if ip_block:
             exclude.add(h)
+        elif not leaf and (h == seed or not is_ip):
+            own_hosts |= {str(n).lower() for n in names}
         subjects.append({
             "id": sid, "label": h, "type": "ip" if is_ip else "domain",
             "role": "related" if leaf else "infrastructure",
@@ -941,7 +1054,8 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
                                "role": "infrastructure", "confidence": 95 if h == seed else 85})
         # provenance from the seed's own live page / rdap
         if h == seed:
-            add_source("Live page", raw.get("meta", {}).get("final_url") or f"https://{h}/",
+            loaded = not str(raw.get("meta", {}).get("live_fetch") or "").startswith("failed")
+            add_source("Live page" if loaded else "Seed address, not opened", raw.get("meta", {}).get("final_url") or f"https://{h}/",
                        (raw.get("meta", {}).get("collected_at") or "")[:10] or None, indicator=True)
 
     # estate domains attributed by the ledger but not individually collected -> IOC only (§2.5:
@@ -1000,6 +1114,8 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
 
     # ---- §2.5 false-positive control finding + ioc_exclude -------------------
     exclude |= registrars | nameservers
+    # a registrar whose name holds a domain ("d/b/a Onamae.com") must not turn that domain into an indicator
+    exclude |= {m.lower() for r in registrars for m in re.findall(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}", r)}
     # Shared distribution / sideload platforms are provider-level co-tenancy, not operator IOCs:
     exclude.update(["app.mycowbay.com", "app.dataruapp.com", "mycowbay.com", "dataruapp.com", "vk.com"])
     # On a benign_check intake the operator is a legitimate party under review: their e-mail/phone/
@@ -1009,12 +1125,12 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
     scope = _load_json(os.path.join(case_dir, "scope.json")) or {}
     if (scope.get("target_class") or "") == "benign_check":
         exclude |= {v for v in (reg_email, reg_phone, op_username) if v}
-    # the attributed operator's own label is never infrastructure noise, however it was collected
-    # (a registrar/NS string that equals it, a ledger label)
-    operator_labels = {str(v).strip().lower() for v in (
+    # the attributed operator's own label and the case's own hosts are never infrastructure noise,
+    # however they were collected (a registrar/NS string that equals or holds one, a ledger label)
+    own = own_hosts | {str(v).strip().lower() for v in (
         reg_name, reg_org, op_name, (op_rec or {}).get("operator"), (op_rec or {}).get("label"),
         subjects[0]["label"] if operator_exists else None) if v}
-    exclude = {x for x in exclude if str(x).strip().lower() not in operator_labels}
+    exclude = {x for x in exclude if str(x).strip().lower() not in own}
     fp_bits = []
     if registrars:
         fp_bits.append("registrar " + "/".join(sorted(registrars)))
@@ -1112,28 +1228,28 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
     findings += layer["findings"]
     connections += layer["connections"]
     for s in layer["sources"]:
-        add_source(s["name"], s["url"], s["date"])
+        # the import module is not a source name a reader knows: name the public record the link opens
+        add_source(_source_name(s), s["url"], s["date"])
     exclude |= set(layer["ioc_exclude"])
+    _graded_links(kb_dir, case_id, subjects, connections, sub_by_host)
 
     # ---- gaps + recommendations + summary -----------------------------------
+    many = lambda n, one, more: f"{n} {one if n == 1 else more}"
     gaps = list(layer["gaps"])
     if estate_only:
-        gaps.append(f"{len(estate_only)} attributed estate domain(s) are exported as indicators "
-                    "but not individually collected — per-domain registration/live-state detail "
-                    "was not gathered this run.")
+        gaps.append(many(len(estate_only), "linked domain is", "linked domains are") + " in the indicator list "
+                    "but not checked one by one, so registration and current state are missing.")
     if hosts and not reg_email:
-        gaps.append("No current registrant triple recovered — attribution rests on the ledger only.")
+        gaps.append(f"The registration record of {seed} shows no registrant e-mail address."
+                    + (" The link to the operator rests on earlier evidence." if operator_exists else ""))
     if leaves:
-        gaps.append(f"{len(leaves)} collected host(s) sit at expansion hop >= {depth} (owner-linked to a "
-                    "previous-hop host, not to the operator): kept as `related` subjects for context, "
-                    "wired `related_to`, and excluded from the IOC bundle — attribute them only after a "
-                    "join key to the operator is shown.")
+        gaps.append(many(len(leaves), "collected site is", "collected sites are") + " linked to another linked "
+                    "site and not directly to this case. Such sites are shown for context and left out of the "
+                    "indicator list until a direct link is found.")
     n_clusters = _n_clusters(case_dir)
-    if n_clusters and n_clusters > 1:
-        gaps.append(f"clusters.json reports {n_clusters} operator clusters for this case; this "
-                    "converter attributes a SINGLE operator (largest ledger row) and wires it to "
-                    "every collected host. Re-run per cluster or hand-author subjects for a genuine "
-                    "multi-operator case.")
+    if operator_exists and n_clusters and n_clusters > 1:
+        gaps.append(f"The collected sites form {n_clusters} separate groups, but this file links all of them to "
+                    "one operator. Check each group on its own before naming an operator for it.")
         sys.stderr.write(f"build_report_data: WARNING — clusters.json has {n_clusters} clusters; "
                          "single-operator attribution may over-attribute (see intelligence_gaps).\n")
     recs = _recommendations(case_dir) or [
@@ -1145,8 +1261,8 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
     if operator_exists:
         fallback_sum = (
             f"{seed} is attributed to {reg_name or op_name or 'a single operator'} with "
-            f"{n_shared} domain(s) sharing the registrant identity. Shared infrastructure signals "
-            "were excluded from operator-level clustering per §2.5.")
+            f"{n_shared} domain(s) sharing the registrant identity. Shared infrastructure does "
+            "not count as a link.")
     elif not hosts:
         # non-domain intake (a social account, a person, a selector): nothing was collected as a host
         fallback_sum = (
@@ -1163,8 +1279,7 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
         fallback_sum = (
             f"No operator identity was recovered for {seed}: {len(hosts)} host(s) collected"
             + (f", {unreachable} unreachable at collection time" if unreachable else "")
-            + ". No single-operator attribution is made; shared-infrastructure signals were "
-            "excluded per §2.5.")
+            + ". No single-operator attribution is made. Shared infrastructure does not count as a link.")
     exec_sum = _bluf(case_dir) or fallback_sum
 
     # third-party masking for the shareable bundle — prose fields only; indicator VALUES are the
@@ -1196,8 +1311,8 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
                 row["key"] == _mask(key) for row in enrichment):
             incomplete.append({"key": _mask(key), "reason": reason})
     if incomplete:
-        gaps.append(f"{len(incomplete)} enrichment lead(s) held, unavailable, retryable, or "
-                    "without a finding (see enrichment_gaps; not a negative verdict).")
+        gaps.append(many(len(incomplete), "follow-up lookup was", "follow-up lookups were") + " not run, not "
+                    "available or without a result. An empty result does not show that nothing exists.")
 
     # ---- certificate transparency + pivot hits (shared contract: wp_related) ----------------
     ct_history, related_hosts, _wr = _ct_and_related(raws.values())
@@ -1205,9 +1320,9 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
         gaps += _wr.ct_gap_lines(ct_history)
     if related_hosts:
         promoted = sum(1 for r in related_hosts if len(r["passed"]) >= 2)
-        gaps.append(f"{len(related_hosts)} related host(s) share a certificate, favicon or tracking ID "
-                    f"with the estate (see related_hosts): {promoted} reach two agreeing origin checks. "
-                    "None is the estate's hosting or a takedown recipient.")
+        gaps.append(many(len(related_hosts), "other site shares", "other sites share") + " a certificate, favicon "
+                    f"or tracking ID with this case. {promoted} of them also agree on 2 or more server checks. "
+                    "None is treated as the hosting of this case or as a recipient of takedown requests.")
 
     verdict_ok, verdict_basis = malicious_verdict(case_dir)
 
@@ -1261,17 +1376,17 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
     if house.get("roadmap"):
         # the analyst's prioritised roadmap replaces the generic default list (flat form kept for
         # consumers that read `recommendations` as strings); assessment.md recommendations follow
-        recs = [f"{r.get('priority') or 'P?'}: {r.get('action')}"
-                + (f" (owner: {r['owner']})" if r.get("owner") else "")
-                + (f" — done when: {r['done_when']}" if r.get("done_when") else "")
+        recs = [f"{r.get('priority') or 'P?'}: {sentence(r.get('action'))}"
+                + (f" Owner: {sentence(r['owner'])}" if r.get("owner") else "")
+                + (f" Done when: {sentence(r['done_when'])}" if r.get("done_when") else "")
                 for r in house["roadmap"] if r.get("action")] + (_recommendations(case_dir) or [])
 
     report = {
         "generator": GENERATOR,
         "case": {
             "id": case_id,
-            "label": (op_rec or {}).get("label") or f"{case_id} — {seed}",
-            "classification": classification or case_classification(case_dir) or "UNCLASSIFIED//FOR OFFICIAL USE ONLY",
+            "label": (op_rec or {}).get("label") or _report_title(case_dir) or f"{case_id} — {seed}",
+            "classification": classification or case_classification(case_dir) or "TLP:AMBER",
             **case_markings(case_dir),
             "analyst": "AI-Assisted CTI Analyst",
             "date": _today(),
@@ -1295,11 +1410,11 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
         "related_hosts": related_hosts,
         "recommendations": recs,
         "indicators": indicators,
-        "ioc_exclude": sorted(exclude),
+        "ioc_exclude": [],                 # filled below, from the finished text
         "caveats": [
             "Report uses only publicly available and case-preserved evidence; no active exploitation.",
-            "Shared hosting/CDN origins, the registrar and nameservers are context, not same-operator "
-            "indicators (§2.5) — retained in narrative, excluded from IOC values.",
+            "Shared hosting and delivery-network addresses, the registrar and the name servers are context, "
+            "not a link between sites. They stay in the text and are left out of the indicator list.",
             "Confidence reflects the analyst assessment at the collection cutoff and may change with "
             "new owner-controlled evidence.",
         ],
@@ -1312,6 +1427,9 @@ def build(case_dir, kb_dir, classification=None, show_sensitive=False, figures=T
     RSX.counts_only(report)
     RSX.apply_engagement(report)
     report["qa_warnings"] = RSX.scrub_withheld(report["qa_warnings"], report, raw_sensitive)
+    # the false-positive control reaches the block list too: read from the finished text, so a value
+    # withheld above is not printed here
+    report["ioc_exclude"] = sorted(exclude | _benign_reference(kb_dir, report, own))
     for w in report["qa_warnings"]:
         sys.stderr.write(f"build_report_data: QA WARNING — {w}\n")
     if checked:
@@ -1418,7 +1536,7 @@ def main():
     ap.add_argument("-o", "--out", default=None, help="output path (default: <case>/report-data.json)")
     ap.add_argument("--kb", default=None, help="knowledge dir (default: engine knowledge/)")
     ap.add_argument("--print", action="store_true", dest="show", help="also print the JSON")
-    ap.add_argument("--classification", default=None, help="handling caveat for the cover/header (default: the case's TLP marking, else UNCLASSIFIED//FOUO)")
+    ap.add_argument("--classification", default=None, help="handling caveat for the cover/header (default: the case's TLP marking, else TLP:AMBER, as in the house report)")
     ap.add_argument("--show-sensitive", action="store_true", help="print client-provided values marked "
                     "sensitive (default: 'provided by client — withheld'; email_services addresses '(withheld)@domain')")
     ap.add_argument("--no-figures", action="store_true", help="draw no card map / exposure chart; record "

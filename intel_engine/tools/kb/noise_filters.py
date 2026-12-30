@@ -385,14 +385,9 @@ ORG_LEGAL_PREFIXES = _legal_forms(_REF["org_legal_form_prefixes"])
 _ORG_GENERIC_CLASS = _fold_org((_REF.get("org_generic_legal_class") or {}).get("class") or "co")
 
 
-def canonical_org_key(name) -> str:
-    """The KB identity / join key for a registrant ORGANISATION: folded text (see `_fold_org`)
-    with leading/trailing legal-form phrases stripped and replaced by their sorted canonical
-    classes — 'Company A Co., Ltd', 'Company A Co. Ltd', 'COMPANY A COMPANY LIMITED' and
-    'Công ty TNHH Company A' all → 'company a ltd'. Every distinguishing word is kept, the last
-    name word is never stripped, and distinct legal forms stay distinct ('… Ltd' ≠ '… JSC' ≠ '… Co').
-    Idempotent: a key re-keys to itself. Empty input → ''. Does NOT judge privacy — gate with
-    `is_noise_org` first."""
+def org_name_parts(name) -> tuple:
+    """(name words, legal-form classes) of an organisation, read from the folded text (see `_fold_org`):
+    leading and trailing legal-form phrases are taken off, the last name word never is."""
     toks = _fold_org(name).split()
     forms = set()
     changed = True
@@ -408,6 +403,18 @@ def canonical_org_key(name) -> str:
                     break
     if len(forms) > 1:
         forms.discard(_ORG_GENERIC_CLASS)
+    return toks, forms
+
+
+def canonical_org_key(name) -> str:
+    """The KB identity / join key for a registrant ORGANISATION: folded text (see `_fold_org`)
+    with leading/trailing legal-form phrases stripped and replaced by their sorted canonical
+    classes — 'Company A Co., Ltd', 'Company A Co. Ltd', 'COMPANY A COMPANY LIMITED' and
+    'Công ty TNHH Company A' all → 'company a ltd'. Every distinguishing word is kept, the last
+    name word is never stripped, and distinct legal forms stay distinct ('… Ltd' ≠ '… JSC' ≠ '… Co').
+    Idempotent: a key re-keys to itself. Empty input → ''. Does NOT judge privacy — gate with
+    `is_noise_org` first."""
+    toks, forms = org_name_parts(name)
     return " ".join(toks + sorted(forms))
 
 

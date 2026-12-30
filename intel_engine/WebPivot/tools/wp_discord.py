@@ -441,7 +441,8 @@ def _disdog_search(query):
         if m.get("status") == "found":
             found[m["id"]] = _clean(m.get("data") or {})
         else:
-            (silent if m.get("status") == "error" else empty).append(m.get("id"))
+            # `soon` = a module DisDog has not switched on yet: it says nothing about the account.
+            (silent if m.get("status") in ("error", "soon") else empty).append(m.get("id"))
     out = {"status": "ok" if found or not silent else "error", "modules": found, "modules_empty": empty,
            "account": _clean(d.get("account") or {}), "name_matches": _clean((d.get("lookup") or {}).get("matches") or [])}
     if silent:
@@ -630,18 +631,21 @@ def search(text, *, case=None, refresh=False, free_only=False):
                              wp_social.no_spend(free_only))
         except Exception as e:  # noqa: BLE001 — a search-engine fault never breaks the lookup
             return _err(f"{type(e).__name__}: {e}")
-        rows, silent = [], []
+        rows, silent, unasked = [], [], []
         for r in ran:
             if not r.get("via"):
                 silent.append(f"{r['label']}: {r.get('free_failed') or 'not answered'}")
+                unasked.append(r["q"])
             for hit in r["results"]:
                 m = _SERVER_RE.fullmatch(hit["link"])
                 rows.append({"found_by": r["label"], "url": hit["link"], "title": hit.get("title"),
                              "snippet": hit.get("snippet"), "server_id": m.group(1) if m else None,
                              "invite": invite_code(hit["link"])})
+        # A refused query is handed back, so the caller can put it to a web search of its own.
+        gap = {"run_yourself": unasked} if unasked else {}
         if not rows:
-            return _err("; ".join(silent)) if silent else {"status": "not_found"}
-        return {"status": "ok", "rows": _clean(rows), **({"not_answered": silent} if silent else {})}
+            return {**_err("; ".join(silent)), **gap} if silent else {"status": "not_found"}
+        return {"status": "ok", "rows": _clean(rows), **({"not_answered": silent, "partial": True, **gap} if silent else {})}
 
     src = [_memo("disdex", "server_search", q, *keep, disdex),
            _memo("directories", "search", q, *keep, directories)]
@@ -674,7 +678,8 @@ def _known_account(res):
 def status():
     """What is set up. Reads the DisDog plan and quota (a free call) when a key is there."""
     out = {"status": "ok", "keyless": ["discord", "disdex", "japi", "lanyard"], "cordcat": bool(cordcat_key()),
-           "disdog": bool(disdog_key())}
+           "disdog": bool(disdog_key()),
+           "disboard": "has no API and no key: `search` finds its listings through a search engine"}
     if out["disdog"]:
         st, d, why = _get(DISDOG["base_url"] + "/me", "disdog", "me", None, key=disdog_key(), billed=())
         out["disdog_plan"] = _clean(d) if st == 200 and isinstance(d, dict) else f"unknown ({why})"
