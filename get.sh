@@ -167,7 +167,9 @@ install_git() {
   local s=""
   if [ "$(id -u)" != 0 ]; then command -v sudo >/dev/null 2>&1 && s="sudo" || return 1; fi
   if   command -v brew    >/dev/null 2>&1; then brew install git
-  elif command -v apt-get >/dev/null 2>&1; then $s apt-get update -qq && $s env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git ca-certificates
+  elif command -v apt-get >/dev/null 2>&1; then
+    $s apt-get update -qq || true
+    $s env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq git ca-certificates   # waits when another installation is running
   elif command -v dnf     >/dev/null 2>&1; then $s dnf install -y -q git
   elif command -v yum     >/dev/null 2>&1; then $s yum install -y -q git
   elif command -v pacman  >/dev/null 2>&1; then $s pacman -Sy --needed --noconfirm git

@@ -12,6 +12,7 @@ on:
       - scripts/install.ps1
       - scripts/register.sh
       - scripts/register_agents.py
+      - scripts/autoupdate.py
       - scripts/requirements.txt
       - requirements.txt
       - .github/workflows/installer.yml
@@ -22,6 +23,11 @@ on:
 
 permissions:
   contents: read
+
+# The browser comes from a GitHub release. GitHub limits how often one address may ask for it
+# without signing in, and these machines share their addresses.
+env:
+  GITHUB_TOKEN: ${{ github.token }}
 
 concurrency:
   group: installer-${{ github.ref }}
@@ -81,12 +87,21 @@ jobs:
       - name: Check the result
         run: |
           test -f ~/.claude/commands/cti.md
-          test -f ~/.claude/skills/cti-expert/.mcp.json
-          ~/.claude/skills/.venv/bin/python ~/.claude/skills/cti-expert/scripts/backend/backend.py status
-          { echo "Tools that did not install:"; echo '```'; grep '✘' install.log || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cd ~/.claude/skills/cti-expert
+          test -f .mcp.json
+          ../.venv/bin/python scripts/backend/backend.py status
+          # A session that starts now must not begin a second install in the background.
+          ../.venv/bin/python scripts/autoupdate.py check | grep 'last run'
 
       - name: Run it again, as an update
-        run: cat src/get.sh | bash
+        run: cat src/get.sh | bash 2>&1 | tee update.log
+
+      - name: List the tools that did not install
+        if: always()
+        run: |
+          for log in install update; do
+            echo "**$log**"; echo '```'; grep '✘' "$log.log" || true; echo '```'
+          done >> "$GITHUB_STEP_SUMMARY"
 
   windows:
     name: Windows
@@ -113,8 +128,12 @@ jobs:
         run: |
           if (!(Test-Path "$HOME\.claude\commands\cti.md")) { throw 'The /cti command was not added' }
           if (!(Test-Path "$HOME\.claude\skills\cti-expert\.mcp.json")) { throw 'The tool server was not registered' }
-          & "$HOME\.claude\skills\.venv\Scripts\python.exe" "$HOME\.claude\skills\cti-expert\scripts\backend\backend.py" status
+          cd "$HOME\.claude\skills\cti-expert"
+          & ..\.venv\Scripts\python.exe scripts\backend\backend.py status
           if ($LASTEXITCODE -ne 0) { throw 'CTI Expert does not start' }
+          $note = & ..\.venv\Scripts\python.exe scripts\autoupdate.py check
+          Write-Host $note
+          if ("$note" -notmatch 'last run') { throw 'A second install started in the background' }
 
       - name: Run it again, as an update
         run: Get-Content -Raw src\get.ps1 | iex

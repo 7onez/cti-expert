@@ -90,11 +90,11 @@ done
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
 BOLD='\033[1m'
 
-INSTALLED=0; SKIPPED=0; FAILED=0
+INSTALLED=0; SKIPPED=0; FAILED=0; FAILURES=()
 
 log_ok()   { echo -e "  ${GREEN}✔${NC} $1"; INSTALLED=$((INSTALLED+1)); }
 log_skip() { echo -e "  ${YELLOW}–${NC} $1 (no update applied)"; SKIPPED=$((SKIPPED+1)); }
-log_fail() { echo -e "  ${RED}✘${NC} $1 — $2"; FAILED=$((FAILED+1)); }
+log_fail() { echo -e "  ${RED}✘${NC} $1 — $2"; FAILED=$((FAILED+1)); FAILURES+=("✘ $1 — $2"); }
 section()  { echo -e "\n${BOLD}${CYAN}▶ $1${NC}"; }
 
 has()    { command -v "$1" &>/dev/null; }
@@ -267,9 +267,12 @@ pkg_mgr() {
   echo "$m"
 }
 
+# When another installation is running (Ubuntu updates itself in the background), wait for it.
+apt_get() { $SUDO apt-get -o DPkg::Lock::Timeout=300 "$@"; }
+
 pkg_update() {
   case "$(pkg_mgr)" in
-    apt)    $SUDO apt-get update -y ;;
+    apt)    apt_get update -y ;;
     dnf)    $SUDO dnf -y makecache ;;
     yum)    $SUDO yum -y makecache ;;
     pacman) : ;;                       # never 'pacman -Sy' alone — partial-upgrade hazard (Arch wiki); pkg_install_raw uses -S --needed
@@ -282,7 +285,7 @@ pkg_update() {
 # Install one or more packages with the active manager (names already resolved).
 pkg_install_raw() {
   case "$(pkg_mgr)" in
-    apt)    $SUDO apt-get install -y "$@" ;;
+    apt)    apt_get install -y "$@" ;;
     dnf)    $SUDO dnf install -y "$@" ;;
     yum)    $SUDO yum install -y "$@" ;;
     pacman) $SUDO pacman -S --needed --noconfirm "$@" ;;
@@ -332,7 +335,7 @@ apt_install() {
   if [[ "$mgr" == "brew" ]]; then name="$brew_pkg"; else name="$(pkg_name "$pkg")"; fi
   if has "$cmd"; then
     if [[ "$mgr" == "apt" ]]; then
-      $SUDO apt-get install --only-upgrade -y "$name" &>/dev/null 2>&1 && log_ok "$name updated" || log_skip "$name"
+      apt_get install --only-upgrade -y "$name" &>/dev/null 2>&1 && log_ok "$name updated" || log_skip "$name"
     elif [[ "$mgr" == "brew" ]]; then
       brew upgrade "$name" &>/dev/null 2>&1 && log_ok "$name updated" || log_skip "$name"
     else
@@ -435,7 +438,8 @@ agentflow_install() {
 # fall back to pipx. $1 may be a PyPI name or any spec uv/pipx accepts (e.g. a
 # `git+https://…` URL), so $4 supplies a readable name for the log line.
 pipx_install() {
-  local tool="$1" cmd="${2:-$1}" pre_pkg="${3:-}" label="${4:-$1}"
+  local tool="$1" cmd="${2:-$1}" pre_pkg="${3:-}" label="${4:-$1}" out
+  local why="no uv or pipx — install uv (https://astral.sh/uv) or run: pip3 install pipx"
   local already=false
   has "$cmd" && already=true
   if [[ -n "$pre_pkg" ]] && [[ "$OS" == "linux" ]] && [[ "$(pkg_mgr)" != none ]]; then
@@ -444,11 +448,12 @@ pipx_install() {
   if [[ -n "$UV_BIN" ]]; then
     if [[ "$already" == true ]] && "$UV_BIN" tool upgrade "$tool" &>/dev/null 2>&1; then
       log_ok "$label updated (uv tool)"; return
-    elif "$UV_BIN" tool install --force "$tool" &>/dev/null 2>&1; then   # --force overwrites a stale shim from a prior pip/pipx install
+    elif out="$("$UV_BIN" tool install --force "$tool" 2>&1)"; then   # --force overwrites a stale shim from a prior pip/pipx install
       [[ "$already" == true ]] && log_ok "$label updated (uv tool)" || log_ok "$label (uv tool)"
       return
     fi
     # uv tool failed (e.g. package exposes no CLI entry point) — fall through to pipx
+    why="uv tool install failed: $(grep -v '^[[:space:]]*$' <<<"$out" | tail -1 | sed 's/^[[:space:]]*//' || true)"
   fi
   if [[ -n "$PIPX_BIN" ]]; then
     if [[ "$already" == true ]]; then
@@ -463,7 +468,7 @@ pipx_install() {
       log_fail "$label" "pipx install $tool failed"
     fi
   else
-    log_fail "$label" "no uv or pipx — install uv (https://astral.sh/uv) or run: pip3 install pipx"
+    log_fail "$label" "$why"
   fi
 }
 
@@ -1137,14 +1142,14 @@ if [[ "$OS" == "macos" ]]; then
   if has brew; then brew install --cask libreoffice &>/dev/null 2>&1 && log_ok "libreoffice (brew cask)" || log_skip "libreoffice (brew install --cask libreoffice)"; fi
 elif [[ "$OS" == "linux" ]] && [[ "$(pkg_mgr)" != none ]]; then
   if has soffice; then
-    if [[ "$(pkg_mgr)" == apt ]] && $SUDO apt-get install --only-upgrade -y --no-install-recommends libreoffice-writer &>/dev/null 2>&1; then
+    if [[ "$(pkg_mgr)" == apt ]] && apt_get install --only-upgrade -y --no-install-recommends libreoffice-writer &>/dev/null 2>&1; then
       log_ok "libreoffice-writer updated"
     else
       log_skip "libreoffice-writer (present)"
     fi
   else
     case "$(pkg_mgr)" in
-      apt)     $SUDO apt-get install -y --no-install-recommends libreoffice-writer &>/dev/null 2>&1 ;;
+      apt)     apt_get install -y --no-install-recommends libreoffice-writer &>/dev/null 2>&1 ;;
       dnf|yum) pkg_install_raw libreoffice-writer &>/dev/null 2>&1 ;;
       zypper)  pkg_install_raw libreoffice-writer &>/dev/null 2>&1 ;;
       pacman)  pkg_install_raw libreoffice-still &>/dev/null 2>&1 || pkg_install_raw libreoffice-fresh &>/dev/null 2>&1 ;;
@@ -1176,7 +1181,7 @@ apt_install tesseract-ocr tesseract tesseract   # keyless OCR fallback — apt p
 # OCR language packs — cti-expert is VN-first + heavy CN recon; bare tesseract is eng-only.
 if [[ "$OS" == "linux" ]]; then
   case "$(pkg_mgr)" in
-    apt)     $SUDO apt-get install -y tesseract-ocr-vie tesseract-ocr-chi-sim &>/dev/null 2>&1 && log_ok "tesseract langs: vie + chi_sim" || log_skip "tesseract langs" ;;
+    apt)     apt_get install -y tesseract-ocr-vie tesseract-ocr-chi-sim &>/dev/null 2>&1 && log_ok "tesseract langs: vie + chi_sim" || log_skip "tesseract langs" ;;
     dnf|yum) pkg_install_raw tesseract-langpack-vie tesseract-langpack-chi_sim &>/dev/null 2>&1 && log_ok "tesseract langs: vie + chi_sim" || log_skip "tesseract langs" ;;
     pacman)  pkg_install_raw tesseract-data-vie tesseract-data-chi_sim &>/dev/null 2>&1 && log_ok "tesseract langs: vie + chi_sim" || log_skip "tesseract langs" ;;
     *)       log_skip "tesseract langs (install vie + chi_sim traineddata via your package manager)" ;;
@@ -1252,13 +1257,13 @@ section "Report PDF engine (xelatex + Noto fonts)"
 if [[ "$OS" == "linux" ]] && [[ "$(pkg_mgr)" != none ]]; then
   case "$(pkg_mgr)" in
     apt)
-      $SUDO apt-get install -y fontconfig &>/dev/null 2>&1 && log_ok "fontconfig (fc-list — VN font detection)" || log_fail "fontconfig" "sudo apt install fontconfig"
-      if $SUDO apt-get install -y texlive-xetex texlive-latex-recommended texlive-fonts-recommended fonts-noto-core lmodern &>/dev/null 2>&1; then
+      apt_get install -y fontconfig &>/dev/null 2>&1 && log_ok "fontconfig (fc-list — VN font detection)" || log_fail "fontconfig" "sudo apt install fontconfig"
+      if apt_get install -y texlive-xetex texlive-latex-recommended texlive-fonts-recommended fonts-noto-core lmodern &>/dev/null 2>&1; then
         log_ok "texlive-xetex + Noto (PDF report engine)"
       else
         log_fail "texlive-xetex" "sudo apt install texlive-xetex texlive-latex-recommended texlive-fonts-recommended fonts-noto-core lmodern"
       fi
-      $SUDO apt-get install -y fonts-noto-cjk texlive-lang-chinese &>/dev/null 2>&1 && log_ok "fonts-noto-cjk + texlive-lang-chinese (CN report glyphs)" || log_skip "fonts-noto-cjk texlive-lang-chinese (optional; CN glyphs in PDF)"
+      apt_get install -y fonts-noto-cjk texlive-lang-chinese &>/dev/null 2>&1 && log_ok "fonts-noto-cjk + texlive-lang-chinese (CN report glyphs)" || log_skip "fonts-noto-cjk texlive-lang-chinese (optional; CN glyphs in PDF)"
       ;;
     dnf|yum)
       pkg_install_raw fontconfig &>/dev/null 2>&1 && log_ok "fontconfig (fc-list)" || log_skip "fontconfig"
@@ -1435,13 +1440,14 @@ else
   CAMOFOX_PIN="$("$VENV_PYTHON" -c 'import json,sys;p=json.load(open(sys.argv[1]))["package"];print(p["name"],p["version"],sep="\t")' "$CAMOFOX_REF" 2>/dev/null || true)"
   IFS=$'\t' read -r CAMOFOX_PKG CAMOFOX_VER <<< "$CAMOFOX_PIN"
   CAMOFOX_HAVE="$(version_of "$(probe camofox --version 2>/dev/null | head -1 || true)")"
+  CAMOFOX_LOG="$(mktemp)"
   if [[ -z "$CAMOFOX_PKG" || -z "$CAMOFOX_VER" ]]; then
     log_fail "camofox" "could not read package.name / package.version from $CAMOFOX_REF"
   elif [[ "$CAMOFOX_HAVE" == "$CAMOFOX_VER" ]]; then
     log_ok "camofox $CAMOFOX_VER (already installed)"
   elif npm_global "$CAMOFOX_PKG@$CAMOFOX_VER" "$CAMOFOX_PKG" &>/dev/null 2>&1 \
-       || { npm install -g "$CAMOFOX_PKG@$CAMOFOX_VER" &>/dev/null 2>&1 \
-            && (cd "$(npm root -g)/$CAMOFOX_PKG" && npm run browser:install) &>/dev/null 2>&1; }; then
+       || { npm install -g "$CAMOFOX_PKG@$CAMOFOX_VER" >"$CAMOFOX_LOG" 2>&1 \
+            && (cd "$(npm root -g)/$CAMOFOX_PKG" && npm run browser:install) >"$CAMOFOX_LOG" 2>&1; }; then
     hash -r
     CAMOFOX_NOW="$(version_of "$(probe camofox --version 2>/dev/null | head -1 || true)")"
     if [[ "$CAMOFOX_NOW" != "$CAMOFOX_VER" ]]; then
@@ -1452,8 +1458,9 @@ else
       log_ok "camofox $CAMOFOX_NOW (npm + Camoufox engine)"
     fi
   else
-    log_fail "camofox" "npm install -g --allow-scripts=$CAMOFOX_PKG $CAMOFOX_PKG@$CAMOFOX_VER failed (network/disk?)"
+    log_fail "camofox" "npm install -g $CAMOFOX_PKG@$CAMOFOX_VER failed: $(grep -m1 -oE 'Error: .+' "$CAMOFOX_LOG" || echo 'network or disk?')"
   fi
+  rm -f "$CAMOFOX_LOG"
 fi
 
 # ── Camofox MCP browser (optional; jo-inc upstream, NOT the engine) ──
@@ -1582,8 +1589,8 @@ ASN_BIN="$HOME/.local/bin"
 if [[ "$OS" == "linux" ]] && [[ "$(pkg_mgr)" != none ]]; then
   if [[ "$(pkg_mgr)" == apt ]]; then
     # mtr-tiny/bind9-dnsutils on newer Debian; mtr/dnsutils on older — try both, tolerate misses
-    $SUDO apt-get install -y curl whois jq mtr-tiny aha ipcalc grepcidr nmap bind9-dnsutils &>/dev/null 2>&1 \
-      || $SUDO apt-get install -y curl whois jq mtr aha ipcalc grepcidr nmap dnsutils &>/dev/null 2>&1 || true
+    apt_get install -y curl whois jq mtr-tiny aha ipcalc grepcidr nmap bind9-dnsutils &>/dev/null 2>&1 \
+      || apt_get install -y curl whois jq mtr aha ipcalc grepcidr nmap dnsutils &>/dev/null 2>&1 || true
   else
     pkg_install_raw curl whois jq mtr nmap "$(pkg_name dnsutils)" &>/dev/null 2>&1 || true
   fi
@@ -1607,5 +1614,7 @@ fi
 echo ""
 echo -e "${BOLD}─────────────────────────────────────────${NC}"
 echo -e "${GREEN}✔ Installed: $INSTALLED${NC}  ${YELLOW}– Skipped: $SKIPPED${NC}  ${RED}✘ Failed: $FAILED${NC}"
-[[ $FAILED -gt 0 ]] && echo -e "${RED}Some tools failed. Check errors above.${NC}"
+[[ $FAILED -gt 0 ]] && echo -e "${RED}Some tools did not install (the lines marked ✘ above). Run the same command again to retry them.${NC}"
+# This counts as today's update, so no session starts the same work again in the background.
+"$VENV_PYTHON" "$SKILL_DIR/scripts/autoupdate.py" record -- ${FAILURES[@]+"${FAILURES[@]}"} &>/dev/null || true
 echo ""

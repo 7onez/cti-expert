@@ -225,6 +225,8 @@ caller carries on:
    binaries and the public-suffix list are brought up to date;
 2. runs `scripts/smoke-test.sh` (where present) to prove the skill still works.
 
+An install you start yourself counts as the last run, so nothing repeats it in the background.
+
 Runs are exclusive (a lock, abandoned after `max_run_hours`), low-priority, never prompt (a
 privilege prompt fails instead of hanging) and log to `<data root>/MEMORY/autoupdate/`. The next
 session start states the outcome and quotes every installer `✘` / smoke `FAIL` line with the log

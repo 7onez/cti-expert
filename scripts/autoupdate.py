@@ -15,6 +15,8 @@ and the public-suffix list. It passes the opt-in groups this machine already use
 --telegram / --ghunt / --camofox-mcp, detected from what is installed), so an update never removes one. Then the
 readiness smoke (scripts/smoke-test.sh, where present) proves the skill still works. The outcome
 — installer failures, smoke failures, the log path — is recorded for the next session to report.
+An installer started by hand (get.sh, get.ps1, install.sh) records itself with `record`, so it counts
+as the latest update and no entry point repeats it right away.
 
 Safety: one run at a time (an exclusive lock file; a dead owner's lock is reclaimed); the run's
 wall clock is capped at `max_run_hours` whether or not a step prints anything, and a step that
@@ -27,6 +29,7 @@ CLI:
     python3 scripts/autoupdate.py status [--json]   # last run, next due, failures
     python3 scripts/autoupdate.py now               # run in the foreground (ignores the schedule)
     python3 scripts/autoupdate.py check             # what an entry point does
+    python3 scripts/autoupdate.py record [FAILURE ...]   # what the installer calls when it ends
 """
 from __future__ import annotations
 
@@ -364,6 +367,17 @@ def run(reason: str = "manual", foreground: bool = False) -> dict:
     return summary()
 
 
+def record(failures: list) -> None:
+    """Note an installer run that finished outside run(). A run in progress records itself."""
+    if _lock_holder() is not None:
+        return
+    lines = [" ".join(f.split())[:240] for f in failures]
+    _write_state({**read_state(), "running": False, "finished": _now(), "ok": not lines,
+                  "reason": "installer", "log": None, "groups": opt_in_groups(), "installer_exit": 0,
+                  "installer_failed": len(lines), "smoke_exit": None,
+                  "failures": lines[:int(LOGS.get("failure_lines") or 8)]})
+
+
 # ------------------------------------------------------------------------------- report
 def summary() -> dict:
     st = read_state()
@@ -390,7 +404,8 @@ def notice(s: dict | None = None) -> str:
     else:
         head += f"last run {s['last_finished']} {'ok' if s.get('ok') else 'with FAILURES'}; next {s['next_due']}. "
     if s.get("ok") is False and s.get("failures"):
-        head += "Broken after the last update: " + "; ".join(s["failures"]) + f" (log: {s.get('log')}). "
+        head += "Broken after the last update: " + "; ".join(s["failures"])
+        head += f" (log: {s['log']}). " if s.get("log") else ". "
     return head.strip()
 
 
@@ -403,6 +418,7 @@ def main(argv=None) -> int:
     sub.add_parser("now")
     r = sub.add_parser("run")
     r.add_argument("--reason", default="manual")
+    sub.add_parser("record").add_argument("failures", nargs="*")
     a = ap.parse_args(argv)
     if a.cmd == "status":
         s = summary()
@@ -410,6 +426,9 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "check":
         print(notice(check("cli")))
+        return 0
+    if a.cmd == "record":
+        record(a.failures)
         return 0
     res = run(a.reason if a.cmd == "run" else "manual", foreground=a.cmd == "now")
     print(json.dumps(res, indent=2))
