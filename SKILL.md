@@ -1213,7 +1213,7 @@ Screenshots, photos, scanned documents, and audio/video are **nodes, not dead en
 
 - **uv first (anything Python):** prefer uv — `uv tool install` for CLIs, `uv pip install` for libraries, `uv run` for scripts. It behaves identically on every OS, so reach for it before per-OS pip/pipx. Fall back to `<$PY> -m pip` / `pipx` only when uv cannot be installed.
 - **Detect before install (system binaries):** dispatch by the OS detected in Step 0 — never run `apt` on Windows or `winget` on Linux.
-- **Silent install + auto-update:** never ask — install and proceed. Every entry point checks `scripts/autoupdate.py`, which re-runs the installer in the background when due (daily) and smoke-tests; relay any breakage the session start reports.
+- **Silent install + auto-update:** never ask — install and proceed. Every entry point checks `scripts/autoupdate.py`, which updates the skill itself and re-runs the installer in the background when due (daily), then smoke-tests; relay any breakage the session start reports.
 - **Go tools:** require Go installed. If `go` is missing, install it via the OS package manager (`winget install GoLang.Go` / `brew install go` / `sudo apt install -y golang`), or note the gap and fall back to the next tool in the cascade.
 - **Linux privileges:** system installs need `sudo` unless running as root.
 - **Windows specifics:** `winget` may prompt UAC; a freshly installed tool may not be on PATH until the shell is reopened (probe its install dir or restart the shell before declaring failure). The DOCX generator self-heals UTF-8 output and pandoc location — see `platform-setup.md` §6.

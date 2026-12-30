@@ -76,7 +76,7 @@ The installer works in this order:
 
 Restart your coding agent, then type `/cti example.com`.
 
-- **Update:** run the same command again. Your cases, notes and API keys stay as they are. If the update would change a file you edited yourself, the installer says so and leaves your copy as it is.
+- **Update:** CTI Expert updates itself once a day in the background. To update right away, run the same command again. Your cases, notes and API keys stay as they are. If an update would change a file you edited yourself, your copy is left as it is.
 - **Add the optional tools** (see [Installer Options](#installer-options)):
 
   ```bash
@@ -101,7 +101,7 @@ claude plugin install cti-expert@7onez
 # inside a session: /plugin marketplace add 7onez/cti-expert, then /plugin install cti-expert@7onez
 ```
 
-This installs the skill, the nine `/cti*` commands, the safety hooks and the `intel` MCP server in one unit. `claude plugin marketplace update 7onez` picks up new releases. The engine's Python dependencies are not part of the plugin, so run `bash scripts/install.sh` once from a clone (Option B below). It builds `~/.claude/skills/.venv`, which the plugin's MCP server uses. See [Plugin disclosure](#plugin-disclosure--what-it-runs-sends-and-fetches) for everything the plugin runs and contacts.
+This installs the skill, the nine `/cti*` commands, the safety hooks and the `intel` MCP server in one unit. Claude Code updates the plugin itself once you turn that on: type `/plugin`, open **Marketplaces**, select `7onez` and turn on auto-update. To update right away, run `claude plugin update cti-expert@7onez`. The engine's Python dependencies are not part of the plugin, so run `bash scripts/install.sh` once from a clone (Option B below). It builds `~/.claude/skills/.venv`, which the plugin's MCP server uses. See [Plugin disclosure](#plugin-disclosure--what-it-runs-sends-and-fetches) for everything the plugin runs and contacts.
 
 **Your data survives plugin updates.** Claude Code installs each plugin version into its own folder under `~/.claude/plugins/cache/` and cleans up the old one after an update. CTI Expert therefore keeps its state in a separate data root, `~/.config/cti-expert/`, and leaves links at the usual paths inside the plugin folder:
 - cases: `intel_engine/cases/`
@@ -232,7 +232,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -All         # + Ev
 | `--ghunt` | GHunt as an isolated CLI (then `ghunt login` with a research Google account) | +30 MB |
 | `--all` | Everything (opt out per component: `NO_CAMOFOX=1`, `NO_TELEGRAM=1`, `NO_GHUNT=1`) | the sizes above together |
 
-> **Routine updates run automatically.** After the first install, once a day (6 h after a failed run) the session start, the dispatcher or the MCP server re-runs the installer in the background with the groups this machine already uses, then the smoke test when `scripts/smoke-test.sh` and Bash are present. A failed or skipped run is reported at the next session start; run the installer by hand to fix what it names. `python3 scripts/autoupdate.py status` shows the last and next run, `python3 scripts/autoupdate.py now` runs one in the foreground, and `CTI_AUTOUPDATE=0` turns it off.
+> **Routine updates run automatically.** After the first install, once a day (6 h after a failed run) the session start, the dispatcher or the MCP server starts an update in the background. It downloads the newest CTI Expert, unless that would change a file you edited yourself, and goes back to the previous version if the new one does not start. It then re-runs the installer with the groups this machine already uses, and the smoke test when `scripts/smoke-test.sh` and Bash are present. An agent that is already open loads the new version after a restart. A failed or skipped run is reported at the next session start; run the installer by hand to fix what it names. `python3 scripts/autoupdate.py status` shows the last and next run, `python3 scripts/autoupdate.py now` runs one in the foreground, and `CTI_AUTOUPDATE=0` turns it off.
 
 ### Step 3 &mdash; Register the commands with Claude Code and every other agent
 
@@ -996,7 +996,7 @@ cti-expert/
 │   ├── iban_analyze.py · redact.py · stealer_log_parse.py · pivot_orchestrator.py
 │   ├── register.sh · register_agents.py   /cti for Claude Code · every other coding agent
 │   ├── install.sh · install.ps1      All-in-one cross-platform installer
-│   ├── autoupdate.py           Background re-install + smoke test when due (daily; CTI_AUTOUPDATE=0 off)
+│   ├── autoupdate.py           Background update of the skill and its tools when due (daily; CTI_AUTOUPDATE=0 off)
 │   └── audit.sh · leakcheck.sh · install-hooks.sh   Drift · leak · pre-commit gates
 │
 ├── techniques/                 60 collection techniques (the OSINT tradecraft)
@@ -1047,14 +1047,14 @@ Installing CTI Expert as a plugin (or cloning it) gives Claude Code the followin
   - `sessionguard.py` — at session start, reports which backend tier is available, whether the MCP tool count changed, and the result of the last automatic update, and starts an update when one is due. It writes `intel_engine/MEMORY/hook_state.json`.
 - **MCP server** `intel` — `intel_engine/harness/mcp-server`, a bash shim that runs `mcp_server.py` (stdio JSON-RPC) under the skill venv. It only runs locally.
 - **Scripts** under `scripts/` and `intel_engine/` that the skill tells Claude to run (collection, knowledge base, report rendering). `scripts/install.sh` installs Python packages with uv and pip, the Camofox browser from npm, and can add optional binaries (pandoc, Graphviz, Node.js). It runs when you run it, and through the automatic update.
-- **Automatic update** — `scripts/autoupdate.py`, checked by the SessionStart hook, the `scripts/backend/intel.py` dispatcher and the MCP server. When due (24 h after the last good run, 6 h after a failed one) it re-runs the installer with the opt-in groups this machine already uses, then `scripts/smoke-test.sh` when that script and Bash are present, in the background at low priority, capped at 3 hours. It never updates the skill's own code. Logs in `intel_engine/MEMORY/autoupdate/`, state in `intel_engine/MEMORY/autoupdate.json`; `CTI_AUTOUPDATE=0` turns it off.
+- **Automatic update** — `scripts/autoupdate.py`, checked by the SessionStart hook, the `scripts/backend/intel.py` dispatcher and the MCP server. When due (24 h after the last good run, 6 h after a failed one) it brings a Git copy of CTI Expert to the newest version of its `main` branch, re-runs the installer with the opt-in groups this machine already uses, runs `scripts/register.sh` when the commands changed, then `scripts/smoke-test.sh` when that script and Bash are present, in the background at low priority, capped at 3 hours. It never overwrites a file you edited, and it takes back a version that does not start. A plugin's own code is updated by Claude Code instead. Logs in `intel_engine/MEMORY/autoupdate/`, state in `intel_engine/MEMORY/autoupdate.json`; `CTI_AUTOUPDATE=0` turns it off.
 
 **Network destinations — only for a target you give it**
 
 - **The target itself** — the pages, DNS records and TLS certificates of the domain, URL or IP under investigation. A hostile target is fetched only passively or through your configured proxy.
 - **Keyless public sources** — certificate transparency (crt.sh), RDAP/WHOIS (the ChongLuaDao WHOIS endpoint for `.vn`), the Internet Archive Wayback Machine, passive DNS (CIRCL, HackerTarget), AlienVault OTX, urlscan.io search, CIRCL cve-search and NVD, Shodan InternetDB, GLEIF, Tranco, ScanMalware page-source search (`CTI_SCANMALWARE=0` turns it off), the PullPush Reddit archive (`CTI_PULLPUSH=0` turns it off), abuse.ch Feodo Tracker, Tor Metrics (ExoneraTor, Onionoo), PGP keyservers, public blockchain explorers, public container registries, and the search engines queried by `search_pivot`. With a proxy configured, DNS lookups go through it to Google and Cloudflare DNS-over-HTTPS. Asked only when you say so: XposedOrNot (`/breach-names`), the NetAPI Top 1M (`/traffic --netapi`) and OpenPhish (`CTI_OPENPHISH_OPT_IN=1`).
 - **Keyed vendors — only when you add their key to `.env`**. Each receives only the selector you are pivoting on. [`scripts/apikeys/registry.json`](../scripts/apikeys/registry.json) maps keys to what they unlock. They include ANY.RUN, Censys, Cert Spotter, ChongLuaDao, UK Companies House, DNSlytics, Filmot, FOFA, GrayHatWarfare, Hudson Rock, Hunter.how, Intelligence X, IPinfo, Monid (which passes the search on to the vendor behind each endpoint), Netlas, OpenCorporates, OSINT Industries, CIRCL Passive DNS, PublicWWW, Quake, Quarry, SecurityTrails, SerpApi, Shodan, SocialListeningAPI, Spamhaus (blocklists via HTTPS and the Intelligence API), Telegram (your own research account), THINKPOL, urlscan.io, Validin, VirusTotal, AbuseIPDB, Webamon, WhoisXML, WiGLE and ZoomEye. `--free-only` (or `no_spend` in a case scope) turns off every metered call.
-- **Update sources — only through the installer** (yours or the automatic update): PyPI, npm, nodejs.org, go.dev and the Go module proxy, GitHub releases and the public-suffix list; each downloaded archive is checked against its upstream checksum.
+- **Update sources — only through the installer** (yours or the automatic update): this repository on GitHub, PyPI, npm, nodejs.org, go.dev and the Go module proxy, and GitHub releases; each downloaded archive is checked against its upstream checksum.
 - **Gated outbound actions** — detonating a sample in ANY.RUN or Webamon, creating an account on a target (`engage_account`, which may use a public temporary-mail or SMS service), and pushing or publishing to MISP. Each tool refuses without explicit confirmation, and `actionguard.py` asks again.
 
 **What it never does**: no telemetry and no analytics, and nothing is sent to the author. API keys are read from your environment or the gitignored `.env` and go only to the vendor they belong to. Case data stays on disk: in a clone under `intel_engine/cases/`, `intel_engine/knowledge/` and `intel_engine/MEMORY/`, all gitignored; in a plugin install under the data root `~/.config/cti-expert/` (or `$CTI_DATA_HOME`), linked from those paths.

@@ -76,7 +76,7 @@ Trình cài đặt làm theo thứ tự sau:
 
 Khởi động lại tác nhân lập trình rồi gõ `/cti example.com`.
 
-- **Cập nhật:** chạy lại đúng lệnh trên. Vụ việc, ghi chú và API key của bạn được giữ nguyên. Nếu bản mới thay đổi một tệp mà bạn đã tự sửa, trình cài đặt sẽ báo cho bạn và giữ nguyên bản đang có.
+- **Cập nhật:** CTI Expert tự cập nhật trong nền mỗi ngày một lần. Muốn cập nhật ngay, chạy lại đúng lệnh trên. Vụ việc, ghi chú và API key của bạn được giữ nguyên. Nếu bản mới thay đổi một tệp mà bạn đã tự sửa, bản đang có được giữ nguyên.
 - **Cài thêm công cụ tùy chọn** (xem [Tùy chọn trình cài đặt](#tùy-chọn-trình-cài-đặt)):
 
   ```bash
@@ -101,7 +101,7 @@ claude plugin install cti-expert@7onez
 # trong một phiên: /plugin marketplace add 7onez/cti-expert, rồi /plugin install cti-expert@7onez
 ```
 
-Lệnh này cài skill, chín lệnh `/cti*`, các hook an toàn và MCP server `intel` thành một khối. `claude plugin marketplace update 7onez` nhận các bản phát hành mới. Dependency Python của engine không thuộc plugin, nên hãy chạy `bash scripts/install.sh` một lần từ một bản clone (Lựa chọn B bên dưới). Nó dựng `~/.claude/skills/.venv`, thứ MCP server của plugin sử dụng; sau đó việc cập nhật tự động lo phần còn lại. Xem [Công bố plugin](#công-bố-plugin--nó-chạy-gửi-và-tải-những-gì) để biết mọi thứ plugin chạy và liên hệ.
+Lệnh này cài skill, chín lệnh `/cti*`, các hook an toàn và MCP server `intel` thành một khối. Claude Code tự cập nhật plugin khi bạn bật tính năng này: gõ `/plugin`, mở mục **Marketplaces**, chọn `7onez` rồi bật auto-update. Muốn cập nhật ngay, chạy `claude plugin update cti-expert@7onez`. Dependency Python của engine không thuộc plugin, nên hãy chạy `bash scripts/install.sh` một lần từ một bản clone (Lựa chọn B bên dưới). Nó dựng `~/.claude/skills/.venv`, thứ MCP server của plugin sử dụng; sau đó việc cập nhật tự động lo phần còn lại. Xem [Công bố plugin](#công-bố-plugin--nó-chạy-gửi-và-tải-những-gì) để biết mọi thứ plugin chạy và liên hệ.
 
 **Dữ liệu của bạn được giữ qua các lần cập nhật plugin.** Claude Code cài mỗi phiên bản plugin vào thư mục riêng dưới `~/.claude/plugins/cache/` và dọn thư mục cũ sau khi cập nhật. Vì vậy CTI Expert giữ trạng thái trong một data root riêng, `~/.config/cti-expert/`, và để lại liên kết tại các đường dẫn quen thuộc bên trong thư mục plugin:
 - vụ việc: `intel_engine/cases/`
@@ -232,7 +232,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -All         # + Ev
 | `--ghunt` | GHunt dạng CLI cô lập (sau đó `ghunt login` với một tài khoản Google nghiên cứu) | +30 MB |
 | `--all` | Tất cả (tắt từng thành phần: `NO_CAMOFOX=1`, `NO_TELEGRAM=1`, `NO_GHUNT=1`) | tổng các dung lượng ở trên |
 
-> **Các bản cập nhật thường kỳ chạy tự động.** Sau lần cài đầu tiên, mỗi ngày một lần (6 giờ sau một lần thất bại) phiên khởi động, bộ điều phối hoặc MCP server chạy lại trình cài đặt ở chế độ nền với các nhóm máy này đang dùng, rồi chạy smoke test khi có `scripts/smoke-test.sh` và Bash. Một lần chạy thất bại hoặc bị bỏ qua được báo ở lần khởi động phiên kế tiếp; hãy chạy trình cài đặt bằng tay để sửa lỗi được nêu. `python3 scripts/autoupdate.py status` cho biết lần chạy trước và kế tiếp, `python3 scripts/autoupdate.py now` chạy một lần ở tiền cảnh, và `CTI_AUTOUPDATE=0` để tắt.
+> **Các bản cập nhật thường kỳ chạy tự động.** Sau lần cài đầu tiên, mỗi ngày một lần (6 giờ sau một lần thất bại) phiên khởi động, bộ điều phối hoặc MCP server bắt đầu một lần cập nhật ở chế độ nền. Lần cập nhật này tải bản CTI Expert mới nhất, trừ khi bản đó thay đổi một tệp bạn đã tự sửa, và quay lại bản trước nếu bản mới không khởi động được. Sau đó nó chạy lại trình cài đặt với các nhóm máy này đang dùng, rồi chạy smoke test khi có `scripts/smoke-test.sh` và Bash. Tác nhân đang mở sẽ dùng bản mới sau khi khởi động lại. Một lần chạy thất bại hoặc bị bỏ qua được báo ở lần khởi động phiên kế tiếp; hãy chạy trình cài đặt bằng tay để sửa lỗi được nêu. `python3 scripts/autoupdate.py status` cho biết lần chạy trước và kế tiếp, `python3 scripts/autoupdate.py now` chạy một lần ở tiền cảnh, và `CTI_AUTOUPDATE=0` để tắt.
 
 ### Bước 3 &mdash; Đăng ký các lệnh với Claude Code và mọi tác nhân khác
 
@@ -996,7 +996,7 @@ cti-expert/
 │   ├── iban_analyze.py · redact.py · stealer_log_parse.py · pivot_orchestrator.py
 │   ├── register.sh · register_agents.py   /cti for Claude Code · every other coding agent
 │   ├── install.sh · install.ps1      All-in-one cross-platform installer
-│   ├── autoupdate.py           Background re-install + smoke test when due (daily; CTI_AUTOUPDATE=0 off)
+│   ├── autoupdate.py           Background update of the skill and its tools when due (daily; CTI_AUTOUPDATE=0 off)
 │   └── audit.sh · leakcheck.sh · install-hooks.sh   Drift · leak · pre-commit gates
 │
 ├── techniques/                 60 collection techniques (the OSINT tradecraft)
@@ -1047,14 +1047,14 @@ Cài CTI Expert như một plugin (hoặc clone nó) mang lại cho Claude Code 
   - `sessionguard.py` — khi bắt đầu phiên, báo backend tier nào khả dụng, số MCP tool có thay đổi không, kết quả lần cập nhật tự động gần nhất, và khởi động một lần cập nhật khi đến hạn. Nó ghi `intel_engine/MEMORY/hook_state.json`.
 - **MCP server** `intel` — `intel_engine/harness/mcp-server`, một shim bash chạy `mcp_server.py` (stdio JSON-RPC) dưới venv của skill. Nó chỉ chạy cục bộ.
 - **Script** dưới `scripts/` và `intel_engine/` mà skill bảo Claude chạy (thu thập, cơ sở tri thức, kết xuất báo cáo). `scripts/install.sh` cài gói Python bằng uv và pip, trình duyệt Camofox từ npm, và có thể thêm các binary tùy chọn (pandoc, Graphviz, Node.js). Nó chạy khi bạn chạy nó, và qua việc cập nhật tự động.
-- **Cập nhật tự động** — `scripts/autoupdate.py`, được kiểm tra bởi hook SessionStart, bộ điều phối `scripts/backend/intel.py` và MCP server. Khi đến hạn (24 giờ sau lần chạy tốt gần nhất, 6 giờ sau lần thất bại) nó chạy lại trình cài đặt với các nhóm tùy chọn máy này đang dùng, rồi `scripts/smoke-test.sh` khi có script đó và Bash, ở chế độ nền với mức ưu tiên thấp, giới hạn 3 giờ. Nó không bao giờ cập nhật mã của chính skill. Log trong `intel_engine/MEMORY/autoupdate/`, trạng thái trong `intel_engine/MEMORY/autoupdate.json`; `CTI_AUTOUPDATE=0` để tắt.
+- **Cập nhật tự động** — `scripts/autoupdate.py`, được kiểm tra bởi hook SessionStart, bộ điều phối `scripts/backend/intel.py` và MCP server. Khi đến hạn (24 giờ sau lần chạy tốt gần nhất, 6 giờ sau lần thất bại) nó đưa bản Git của CTI Expert lên phiên bản mới nhất của nhánh `main`, chạy lại trình cài đặt với các nhóm tùy chọn máy này đang dùng, chạy `scripts/register.sh` khi các lệnh có thay đổi, rồi `scripts/smoke-test.sh` khi có script đó và Bash, ở chế độ nền với mức ưu tiên thấp, giới hạn 3 giờ. Nó không bao giờ ghi đè tệp bạn đã tự sửa, và quay lại bản trước nếu bản mới không khởi động được. Với bản cài dạng plugin, Claude Code tự cập nhật mã. Log trong `intel_engine/MEMORY/autoupdate/`, trạng thái trong `intel_engine/MEMORY/autoupdate.json`; `CTI_AUTOUPDATE=0` để tắt.
 
 **Đích mạng — chỉ cho mục tiêu bạn đưa vào**
 
 - **Chính mục tiêu** — các trang, bản ghi DNS và chứng chỉ TLS của tên miền, URL hoặc IP đang điều tra. Một mục tiêu thù địch chỉ được tải theo cách thụ động hoặc qua proxy bạn đã cấu hình.
 - **Nguồn công khai không cần key** — certificate transparency (crt.sh), RDAP/WHOIS (endpoint WHOIS của ChongLuaDao cho `.vn`), Internet Archive Wayback Machine, passive DNS (CIRCL, HackerTarget), AlienVault OTX, tìm kiếm urlscan.io, CIRCL cve-search và NVD, Shodan InternetDB, GLEIF, Tranco, tìm kiếm mã nguồn trang của ScanMalware (`CTI_SCANMALWARE=0` để tắt), kho lưu trữ Reddit PullPush (`CTI_PULLPUSH=0` để tắt), abuse.ch Feodo Tracker, Tor Metrics (ExoneraTor, Onionoo), keyserver PGP, các blockchain explorer công khai, các container registry công khai, và các công cụ tìm kiếm mà `search_pivot` truy vấn. Khi có cấu hình proxy, tra cứu DNS đi qua proxy đến DNS-over-HTTPS của Google và Cloudflare. Chỉ hỏi khi bạn yêu cầu: XposedOrNot (`/breach-names`), NetAPI Top 1M (`/traffic --netapi`) và OpenPhish (`CTI_OPENPHISH_OPT_IN=1`).
 - **Nhà cung cấp cần key — chỉ khi bạn thêm key vào `.env`**. Mỗi bên chỉ nhận selector bạn đang pivot. [`scripts/apikeys/registry.json`](../scripts/apikeys/registry.json) ánh xạ key với thứ chúng mở khóa. Gồm ANY.RUN, Censys, Cert Spotter, ChongLuaDao, UK Companies House, DNSlytics, Filmot, FOFA, GrayHatWarfare, Hudson Rock, Hunter.how, Intelligence X, IPinfo, Monid (chuyển nội dung tìm kiếm tới nhà cung cấp đứng sau từng endpoint), Netlas, OpenCorporates, OSINT Industries, CIRCL Passive DNS, PublicWWW, Quake, Quarry, SecurityTrails, SerpApi, Shodan, SocialListeningAPI, Spamhaus (danh sách chặn qua HTTPS và Intelligence API), Telegram (tài khoản nghiên cứu của chính bạn), THINKPOL, urlscan.io, Validin, VirusTotal, AbuseIPDB, Webamon, WhoisXML, WiGLE và ZoomEye. `--free-only` (hoặc `no_spend` trong phạm vi vụ việc) tắt mọi lệnh gọi tính phí.
-- **Nguồn cập nhật — chỉ qua trình cài đặt** (của bạn hoặc của việc cập nhật tự động): PyPI, npm, nodejs.org, go.dev và Go module proxy, GitHub releases và public-suffix list; mỗi archive tải về đều được kiểm tra với checksum upstream công bố.
+- **Nguồn cập nhật — chỉ qua trình cài đặt** (của bạn hoặc của việc cập nhật tự động): kho mã nguồn này trên GitHub, PyPI, npm, nodejs.org, go.dev và Go module proxy, cùng GitHub releases; mỗi archive tải về đều được kiểm tra với checksum upstream công bố.
 - **Hành động ra ngoài có cổng chặn** — kích nổ mẫu trong ANY.RUN hoặc Webamon, tạo tài khoản trên mục tiêu (`engage_account`, có thể dùng dịch vụ email tạm hoặc SMS công khai), và đẩy hoặc xuất bản lên MISP. Mỗi công cụ từ chối nếu không có xác nhận rõ ràng, và `actionguard.py` hỏi lại lần nữa.
 
 **Những gì nó không bao giờ làm**: không telemetry, không analytics, và không gửi gì cho tác giả. API key được đọc từ môi trường của bạn hoặc `.env` bị gitignore và chỉ đi tới đúng nhà cung cấp của nó. Dữ liệu vụ việc ở lại trên đĩa: trong bản clone dưới `intel_engine/cases/`, `intel_engine/knowledge/` và `intel_engine/MEMORY/`, đều bị gitignore; trong bản cài plugin dưới data root `~/.config/cti-expert/` (hoặc `$CTI_DATA_HOME`), được liên kết từ các đường dẫn đó.

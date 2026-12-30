@@ -76,7 +76,7 @@ irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1 | iex
 
 重启编码代理，然后输入 `/cti example.com`。
 
-- **更新：** 再次运行同一条命令。你的案件、笔记和 API 密钥保持不变。如果更新会改动你自己编辑过的文件，安装程序会提示你，并保留现有版本。
+- **更新：** CTI Expert 每天在后台自动更新一次。想立即更新，再次运行同一条命令即可。你的案件、笔记和 API 密钥保持不变。如果更新会改动你自己编辑过的文件，则保留现有版本。
 - **安装可选工具**（见[安装选项](#安装选项)）：
 
   ```bash
@@ -101,7 +101,7 @@ claude plugin install cti-expert@7onez
 # 会话内：/plugin marketplace add 7onez/cti-expert，然后 /plugin install cti-expert@7onez
 ```
 
-这会把技能、九条 `/cti*` 命令、安全钩子和 `intel` MCP 服务器作为一个整体安装。`claude plugin marketplace update 7onez` 获取新版本。引擎的 Python 依赖不属于插件，所以请从克隆中运行一次 `bash scripts/install.sh`（见下方方案 B）。它会构建插件 MCP 服务器使用的 `~/.claude/skills/.venv`；此后由自动更新负责其余部分。插件运行和联系的一切见[插件披露](#插件披露运行发送与获取的内容)。
+这会把技能、九条 `/cti*` 命令、安全钩子和 `intel` MCP 服务器作为一个整体安装。开启后，Claude Code 会自动更新插件：输入 `/plugin`，打开 **Marketplaces**，选择 `7onez` 并开启自动更新。想立即更新，运行 `claude plugin update cti-expert@7onez`。引擎的 Python 依赖不属于插件，所以请从克隆中运行一次 `bash scripts/install.sh`（见下方方案 B）。它会构建插件 MCP 服务器使用的 `~/.claude/skills/.venv`；此后由自动更新负责其余部分。插件运行和联系的一切见[插件披露](#插件披露运行发送与获取的内容)。
 
 **你的数据在插件更新后依然保留。** Claude Code 会把每个插件版本安装到 `~/.claude/plugins/cache/` 下各自的目录，并在更新后清理旧目录。因此 CTI Expert 把状态保存在独立的数据根目录 `~/.config/cti-expert/`，并在插件目录内的常用路径留下链接：
 - 案件：`intel_engine/cases/`
@@ -232,7 +232,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -All         # + �
 | `--ghunt` | GHunt 独立 CLI（之后用研究用 Google 账号运行 `ghunt login`） | +30 MB |
 | `--all` | 全部（可逐项关闭：`NO_CAMOFOX=1`、`NO_TELEGRAM=1`、`NO_GHUNT=1`） | 以上各项之和 |
 
-> **例行更新会自动运行。** 首次安装之后，每天一次（失败后 6 小时），会话启动、调度器或 MCP 服务器会在后台以本机已用的组重新运行安装脚本，并在 `scripts/smoke-test.sh` 与 Bash 都存在时运行冒烟测试。失败或被跳过的运行会在下次会话启动时报告；请手动运行安装脚本修复其指出的问题。`python3 scripts/autoupdate.py status` 显示上次和下次运行，`python3 scripts/autoupdate.py now` 在前台运行一次，`CTI_AUTOUPDATE=0` 关闭。
+> **例行更新会自动运行。** 首次安装之后，每天一次（失败后 6 小时），会话启动、调度器或 MCP 服务器会在后台启动一次更新。它会下载最新的 CTI Expert（若会改动你自己编辑过的文件则跳过），新版本无法启动时退回上一版本；随后以本机已用的组重新运行安装脚本，并在 `scripts/smoke-test.sh` 与 Bash 都存在时运行冒烟测试。已打开的代理重启后才会加载新版本。失败或被跳过的运行会在下次会话启动时报告；请手动运行安装脚本修复其指出的问题。`python3 scripts/autoupdate.py status` 显示上次和下次运行，`python3 scripts/autoupdate.py now` 在前台运行一次，`CTI_AUTOUPDATE=0` 关闭。
 
 ### 第三步 &mdash; 把命令注册到 Claude Code 及其他所有代理
 
@@ -996,7 +996,7 @@ cti-expert/
 │   ├── iban_analyze.py · redact.py · stealer_log_parse.py · pivot_orchestrator.py
 │   ├── register.sh · register_agents.py   为 Claude Code 及其他所有编码代理注册 /cti
 │   ├── install.sh · install.ps1      一体化跨平台安装脚本
-│   ├── autoupdate.py           到期时在后台重装并跑冒烟测试（每日；CTI_AUTOUPDATE=0 关闭）
+│   ├── autoupdate.py           到期时在后台更新技能及其工具（每日；CTI_AUTOUPDATE=0 关闭）
 │   └── audit.sh · leakcheck.sh · install-hooks.sh   漂移 · 泄露 · 预提交门禁
 │
 ├── techniques/                 60 种采集技术（OSINT 技艺本体）
@@ -1047,14 +1047,14 @@ cti-expert/
   - `sessionguard.py` —— 会话开始时，报告可用的后端层级、MCP 工具数量是否变化、上次自动更新的结果，并在到期时启动一次更新。它写入 `intel_engine/MEMORY/hook_state.json`。
 - **MCP 服务器** `intel` —— `intel_engine/harness/mcp-server`，一个在技能 venv 下运行 `mcp_server.py`（stdio JSON-RPC）的 bash 垫片。它只在本地运行。
 - **脚本**：技能让 Claude 运行的 `scripts/` 和 `intel_engine/` 下的脚本（采集、知识库、报告渲染）。`scripts/install.sh` 用 uv 和 pip 安装 Python 包，从 npm 安装 Camofox 浏览器，并可添加可选二进制文件（pandoc、Graphviz、Node.js）。它在你运行它时运行，也通过自动更新运行。
-- **自动更新** —— `scripts/autoupdate.py`，由 SessionStart 钩子、`scripts/backend/intel.py` 调度器和 MCP 服务器检查。到期时（上次成功运行 24 小时后，失败运行 6 小时后），它以本机已用的可选组重新运行安装脚本，再在 `scripts/smoke-test.sh` 与 Bash 都存在时运行该冒烟测试，在后台低优先级执行，上限 3 小时。它从不更新技能自身的代码。日志在 `intel_engine/MEMORY/autoupdate/`，状态在 `intel_engine/MEMORY/autoupdate.json`；`CTI_AUTOUPDATE=0` 关闭。
+- **自动更新** —— `scripts/autoupdate.py`，由 SessionStart 钩子、`scripts/backend/intel.py` 调度器和 MCP 服务器检查。到期时（上次成功运行 24 小时后，失败运行 6 小时后），它把 CTI Expert 的 Git 副本更新到 `main` 分支的最新版本，以本机已用的可选组重新运行安装脚本，命令有变化时运行 `scripts/register.sh`，再在 `scripts/smoke-test.sh` 与 Bash 都存在时运行该冒烟测试，在后台低优先级执行，上限 3 小时。它从不覆盖你编辑过的文件，新版本无法启动时会退回上一版本。插件自身的代码则由 Claude Code 更新。日志在 `intel_engine/MEMORY/autoupdate/`，状态在 `intel_engine/MEMORY/autoupdate.json`；`CTI_AUTOUPDATE=0` 关闭。
 
 **网络目的地——只针对你给出的目标**
 
 - **目标本身** —— 被调查的域名、URL 或 IP 的页面、DNS 记录和 TLS 证书。敌对目标只以被动方式或经你配置的代理获取。
 - **无需密钥的公开来源** —— 证书透明度（crt.sh）、RDAP/WHOIS（`.vn` 使用 ChongLuaDao 的 WHOIS 端点）、Internet Archive Wayback Machine、被动 DNS（CIRCL、HackerTarget）、AlienVault OTX、urlscan.io 搜索、CIRCL cve-search 与 NVD、Shodan InternetDB、GLEIF、Tranco、ScanMalware 页面源码搜索（`CTI_SCANMALWARE=0` 可关闭）、PullPush Reddit 存档（`CTI_PULLPUSH=0` 可关闭）、abuse.ch Feodo Tracker、Tor Metrics（ExoneraTor、Onionoo）、PGP 密钥服务器、公开区块链浏览器、公开容器镜像仓库，以及 `search_pivot` 查询的搜索引擎。配置代理后，DNS 查询经代理发往 Google 与 Cloudflare 的 DNS-over-HTTPS。仅在你要求时查询：XposedOrNot（`/breach-names`）、NetAPI Top 1M（`/traffic --netapi`）和 OpenPhish（`CTI_OPENPHISH_OPT_IN=1`）。
 - **需要密钥的供应商——仅当你把密钥加入 `.env`**。每家只收到你正在拓展的那个选择器。[`scripts/apikeys/registry.json`](../scripts/apikeys/registry.json) 列出每个密钥解锁的内容。包括 ANY.RUN、Censys、Cert Spotter、ChongLuaDao、UK Companies House、DNSlytics、Filmot、FOFA、GrayHatWarfare、Hudson Rock、Hunter.how、Intelligence X、IPinfo、Monid（会把搜索内容转给各端点背后的供应商）、Netlas、OpenCorporates、OSINT Industries、CIRCL Passive DNS、PublicWWW、Quake、Quarry、SecurityTrails、SerpApi、Shodan、SocialListeningAPI、Spamhaus（HTTPS 黑名单与 Intelligence API）、Telegram（你自己的研究账号）、THINKPOL、urlscan.io、Validin、VirusTotal、AbuseIPDB、Webamon、WhoisXML、WiGLE 和 ZoomEye。`--free-only`（或案件范围中的 `no_spend`）会关闭所有计费调用。
-- **更新来源——只经由安装脚本**（你运行的或自动更新运行的）：PyPI、npm、nodejs.org、go.dev 与 Go 模块代理、GitHub releases 以及 public-suffix 列表；每个下载的归档都会对照上游公布的校验和检查。
+- **更新来源——只经由安装脚本**（你运行的或自动更新运行的）：GitHub 上的本仓库、PyPI、npm、nodejs.org、go.dev 与 Go 模块代理，以及 GitHub releases；每个下载的归档都会对照上游公布的校验和检查。
 - **受门控的外发动作** —— 在 ANY.RUN 或 Webamon 中引爆样本、在目标上创建账户（`engage_account`，可能使用公共临时邮箱或短信服务）、推送或发布到 MISP。每个工具在没有明确确认时都会拒绝，`actionguard.py` 还会再问一次。
 
 **它从不做的事**：没有遥测、没有分析统计，也不向作者发送任何内容。API 密钥从你的环境变量或被 gitignore 的 `.env` 读取，只发给所属的供应商。案件数据留在磁盘上：克隆中位于 `intel_engine/cases/`、`intel_engine/knowledge/` 和 `intel_engine/MEMORY/`，均被 gitignore；插件安装中位于数据根目录 `~/.config/cti-expert/`（或 `$CTI_DATA_HOME`），并从这些路径链接过去。

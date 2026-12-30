@@ -9,7 +9,8 @@
 #
 # It downloads the skill to ~/.claude/skills/cti-expert, runs scripts/install.sh (tools and Python
 # packages) and scripts/register.sh (the /cti commands, in every coding agent on this computer).
-# Run it again to update. Your cases, notes and API keys are never touched. Windows: get.ps1.
+# It then updates itself once a day; run it again to update right away. Your cases, notes and API
+# keys are never touched. Windows: get.ps1.
 #
 # Everything is inside main(), so a download that stops half-way runs nothing.
 set -euo pipefail
@@ -111,7 +112,7 @@ main() {
   else
     say "Done. Install Claude Code from https://code.claude.com/docs/en/setup, then type: /cti example.com"
   fi
-  echo "To update later, run the same command again."
+  echo "It updates itself once a day. To update right away, run the same command again."
 }
 
 if [ -t 1 ]; then B=$'\033[1m'; C=$'\033[36m'; Y=$'\033[33m'; R=$'\033[31m'; N=$'\033[0m'; else B=; C=; Y=; R=; N=; fi

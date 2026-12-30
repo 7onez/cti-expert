@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""autoupdate.py — keep everything cti-expert needs up to date, automatically.
+"""autoupdate.py — keep cti-expert and everything it needs up to date, automatically.
 
 Every entry point calls `check()` when it starts: the Claude Code SessionStart hook
 (hooks/sessionguard.py), the Tier-2 dispatcher (scripts/backend/intel.py — the path Codex, omp
@@ -8,13 +8,19 @@ the last completed run is older than `schedule.interval_hours` (scripts/referenc
 autoupdate.json) — or `retry_hours` after a run that failed — it starts ONE background run and
 returns at once; the caller is never blocked.
 
-A run re-executes the platform installer (scripts/install.sh, scripts/install.ps1 on Windows),
+A run first brings the skill's own code to the newest version of its main branch (update_skill),
+when the skill is a Git copy: that is what get.sh, get.ps1 and a manual clone make. A file the user
+edited is never overwritten, and a version that does not start is taken back. Claude Code updates a
+plugin install itself.
+
+It then re-executes the platform installer (scripts/install.sh, scripts/install.ps1 on Windows),
 which is idempotent and upgrades in place: runtimes (uv, the Python venv, Node LTS, Go), Python
-requirements, uv/pipx tools, npm CLIs (Camofox at its pinned version), Go tools, release binaries
-and the public-suffix list. It passes the opt-in groups this machine already uses (--go /
---telegram / --ghunt / --camofox-mcp, detected from what is installed), so an update never removes one. Then the
-readiness smoke (scripts/smoke-test.sh, where present) proves the skill still works. The outcome
-— installer failures, smoke failures, the log path — is recorded for the next session to report.
+requirements, uv/pipx tools, npm CLIs (Camofox at its pinned version), Go tools and release
+binaries. It passes the opt-in groups this machine already uses (--go / --telegram / --ghunt /
+--camofox-mcp, detected from what is installed), so an update never removes one. When the new code
+changed the commands, scripts/register.sh adds them again. Then the readiness smoke
+(scripts/smoke-test.sh, where present) proves the skill still works. The outcome — installer
+failures, smoke failures, the log path — is recorded for the next session to report.
 An installer started by hand (get.sh, get.ps1, install.sh) records itself with `record`, so it counts
 as the latest update and no entry point repeats it right away.
 
@@ -30,6 +36,7 @@ CLI:
     python3 scripts/autoupdate.py now               # run in the foreground (ignores the schedule)
     python3 scripts/autoupdate.py check             # what an entry point does
     python3 scripts/autoupdate.py record [FAILURE ...]   # what the installer calls when it ends
+    python3 scripts/autoupdate.py verify            # does this copy of the skill start?
 """
 from __future__ import annotations
 
@@ -50,12 +57,15 @@ sys.path.insert(0, HERE)
 from cti_refs import load_ref  # noqa: E402
 
 _FALLBACK = {
-    "schedule": {"enabled": True, "interval_hours": 24, "retry_hours": 6, "max_run_hours": 3},
+    "schedule": {"enabled": True, "interval_hours": 24, "retry_hours": 6, "max_run_hours": 3,
+                 "start_delay_seconds": 30},
+    "skill": {"remote": "origin", "branch": "main",
+              "register_when": ["commands", "scripts/register.sh", "scripts/register_agents.py"]},
     "opt_in_markers": {"go": [], "telegram": [], "ghunt": [], "camofox-mcp": []},
     "logs": {"keep": 5, "failure_lines": 8},
 }
 _REF = load_ref("autoupdate.json", _FALLBACK)
-SCHEDULE, MARKERS, LOGS = _REF["schedule"], _REF["opt_in_markers"], _REF["logs"]
+SCHEDULE, SOURCE, MARKERS, LOGS = _REF["schedule"], _REF["skill"], _REF["opt_in_markers"], _REF["logs"]
 MEMORY = os.path.join(SKILL, "intel_engine", "MEMORY")      # linked to the data root when plugin-installed
 STATE = os.path.join(MEMORY, "autoupdate.json")
 LOCK = os.path.join(MEMORY, "autoupdate.lock")
@@ -187,6 +197,99 @@ def check(reason: str = "check") -> dict:
         return {**summary(), "action": "started"}
     except Exception as e:  # noqa: BLE001 — an entry point must never fail on this
         return {"action": "error", "error": f"{type(e).__name__}: {e}"}
+
+
+# ------------------------------------------------------------------------------- the skill's own code
+def _git(*args, timeout: float = 60) -> tuple:
+    """(succeeded, output) of one git command in the skill folder. It never asks for a password."""
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+    env.update(GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", SSH_ASKPASS_REQUIRE="never")
+    try:
+        p = subprocess.run(["git", "-C", SKILL, *args], env=env, stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return False, ""
+    return p.returncode == 0, p.stdout.strip()
+
+
+def update_skill(rejected: str | None = None) -> dict:
+    """Bring a Git copy of the skill to the newest version of its main branch, with the same steps as
+    get.sh and get.ps1: `reset --keep` and `merge --ff-only` both stop when a file the user edited
+    would have to change. A version that does not start is taken back; `rejected` names the one an
+    earlier run took back, so it is not tried again. Returns {"status", "commit", …}:
+      updated | current | edited | rejected | unreachable | other-branch | unmanaged (not a Git copy)"""
+    branch = SOURCE["branch"]
+    ref = f"refs/remotes/{SOURCE['remote']}/{branch}"
+    inside, prefix = _git("rev-parse", "--show-prefix")
+    if not inside or prefix:                     # a plugin, a plain copy, or a folder in someone's dotfiles
+        return {"status": "unmanaged"}
+    head = _git("rev-parse", "HEAD")[1]
+    if _git("symbolic-ref", "-q", "--short", "HEAD")[1] != branch:
+        return {"status": "other-branch", "commit": head}
+    known = _git("rev-parse", "-q", "--verify", ref)[1]
+    if not _git("fetch", "--quiet", SOURCE["remote"], f"+refs/heads/{branch}:{ref}", timeout=600)[0]:
+        return {"status": "unreachable", "commit": head}
+    newest = _git("rev-parse", ref)[1]
+    if newest == head:
+        return {"status": "current", "commit": head}
+    if newest == rejected:
+        return {"status": "rejected", "commit": head, "rejected": newest}
+    own_commits = not (known and _git("merge-base", "--is-ancestor", head, known)[0])
+    if not _git(*(("merge", "--ff-only") if own_commits else ("reset", "--keep")), "--quiet", ref)[0]:
+        return {"status": "edited", "commit": head}
+    if _git("rev-parse", "HEAD")[1] == head:     # the user's own commits, on top of the newest version
+        return {"status": "current", "commit": head}
+    if not _starts():
+        _git("reset", "--quiet", "--keep", head)
+        return {"status": "rejected", "commit": head, "rejected": newest}
+    return {"status": "updated", "commit": newest, "from": head}
+
+
+def _starts() -> bool:
+    """Ask the version now on disk to check itself. Exit code 2 means it has no `verify`: Python did
+    not find the file, or argparse does not know the command. That is another design, not a fault."""
+    py = VENV_PY if os.path.isfile(VENV_PY) else sys.executable
+    try:
+        return subprocess.run([py, os.path.join(HERE, "autoupdate.py"), "verify"], cwd=SKILL,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=300,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode in (0, 2)
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def verify() -> int:
+    """0 when this copy starts: every Python file of the skill compiles and the backend answers.
+    Only tracked files count, since a case folder may hold any code. Needs no Python package."""
+    if sys.version_info < (3, 10):
+        return 0                                 # older than the skill supports; the installer fixes that
+    broken = []
+    for name in _git("ls-files", "-z", "--", "*.py")[1].split("\0"):
+        path = os.path.join(SKILL, name)
+        if name and os.path.isfile(path):
+            try:
+                with open(path, "rb") as fh:
+                    compile(fh.read(), path, "exec", dont_inherit=True)
+            except (SyntaxError, ValueError) as e:
+                broken.append(f"{name}: {e}")
+    backend = subprocess.run([sys.executable, os.path.join(HERE, "backend", "backend.py"), "status"],
+                             cwd=SKILL, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+    if backend.returncode != 0:
+        broken.append("backend: " + (backend.stderr or backend.stdout).strip()[-300:])
+    print("\n".join(broken) or "ok")
+    return 1 if broken else 0
+
+
+def register_command() -> list:
+    """The command that adds /cti to every agent, or [] when this copy was never registered."""
+    if not os.path.isfile(os.path.join(SKILL, ".mcp.json")):
+        return []
+    bash = shutil.which("bash")
+    if os.name == "nt":                          # `bash` on PATH is WSL; Git Bash is found from Git itself
+        root = re.sub(r"/(mingw64|mingw32|ucrt64|clangarm64)/libexec/git-core/?$", "",
+                      _git("--exec-path")[1].replace("\\", "/"))
+        bash = os.path.join(root, "bin", "bash.exe")
+    return [bash, os.path.join(HERE, "register.sh").replace("\\", "/")] if bash and os.path.isfile(bash) else []
 
 
 # ------------------------------------------------------------------------------- the run
@@ -329,30 +432,46 @@ def run(reason: str = "manual", foreground: bool = False) -> dict:
     _write_state(st)
     env = {**os.environ, "CTI_AUTOUPDATE": "0"}      # a child entry point never starts a nested run
     try:
+        if not foreground:
+            time.sleep(float(SCHEDULE.get("start_delay_seconds") or 0))   # the caller is still loading its files
+        skill = update_skill((st.get("skill") or {}).get("rejected"))
+        st["skill"] = skill
         groups = opt_in_groups()
         steps = [("installer", installer_command(groups))]
+        if skill["status"] == "updated" and not _git("diff", "--quiet", skill["from"], skill["commit"],
+                                                     "--", *SOURCE["register_when"])[0]:
+            steps += [("register", c) for c in [register_command()] if c]
         smoke = os.path.join(HERE, "smoke-test.sh")
         if os.path.isfile(smoke) and shutil.which("bash"):
             steps.append(("smoke", ["bash", smoke]))
         results = {}
         with open(log, "w", encoding="utf-8") as fh:
             fh.write(f"cti-expert auto-update {_iso(started)} reason={reason} groups={groups}\n")
+            fh.write(f"skill: {json.dumps(skill)}\n")
             deadline = started + float(SCHEDULE.get("max_run_hours") or 3) * 3600   # whole run
             for name, cmd in steps:
                 fh.write(f"\n===== {name}: {' '.join(cmd)}\n")
                 fh.flush()
-                results[name] = _tee(cmd, env, fh, foreground, deadline)
+                # Git Bash may see another HOME than Windows programs do; elsewhere this is HOME already.
+                step_env = {**env, "HOME": os.path.expanduser("~")} if name == "register" else env
+                results[name] = _tee(cmd, step_env, fh, foreground, deadline)
                 if results[name] == 124:
                     break
         text = open(log, encoding="utf-8", errors="replace").read()
         m = re.search(r"Failed:\s*(\d+)", _ANSI.sub("", text))
         installer_failed = int(m.group(1)) if m else (0 if results.get("installer") == 0 else None)
         smoke_rc = results.get("smoke")
-        ok = results.get("installer") == 0 and installer_failed == 0 and smoke_rc in (None, 0)
+        failures = _failures(text, int(LOGS.get("failure_lines") or 8))
+        if results.get("register") not in (None, 0):
+            failures.insert(0, "the /cti commands were not updated in every agent (run scripts/register.sh)")
+        if skill["status"] == "rejected":
+            failures.insert(0, f"the newest cti-expert ({skill['rejected'][:7]}) does not start, so the "
+                               f"previous version ({skill['commit'][:7]}) was kept")
+        ok = (results.get("installer") == 0 and installer_failed == 0 and smoke_rc in (None, 0)
+              and results.get("register") in (None, 0) and skill["status"] != "rejected")
         st.update({"running": False, "finished": _now(), "ok": ok, "groups": groups,
                    "installer_exit": results.get("installer"), "installer_failed": installer_failed,
-                   "smoke_exit": smoke_rc,
-                   "failures": _failures(text, int(LOGS.get("failure_lines") or 8))})
+                   "smoke_exit": smoke_rc, "failures": failures})
     except Exception as e:  # noqa: BLE001 — record, never leave the state 'running'
         st.update({"running": False, "finished": _now(), "ok": False,
                    "failures": [f"auto-update aborted: {type(e).__name__}: {e}"]})
@@ -373,12 +492,20 @@ def record(failures: list) -> None:
         return
     lines = [" ".join(f.split())[:240] for f in failures]
     _write_state({**read_state(), "running": False, "finished": _now(), "ok": not lines,
-                  "reason": "installer", "log": None, "groups": opt_in_groups(), "installer_exit": 0,
-                  "installer_failed": len(lines), "smoke_exit": None,
+                  "reason": "installer", "log": None, "skill": None, "groups": opt_in_groups(),
+                  "installer_exit": 0, "installer_failed": len(lines), "smoke_exit": None,
                   "failures": lines[:int(LOGS.get("failure_lines") or 8)]})
 
 
 # ------------------------------------------------------------------------------- report
+_SKILL_NOTES = {
+    "updated": "cti-expert itself was updated; an agent opened before that must be restarted to load it. ",
+    "edited": "cti-expert itself was not updated: its folder has changes of your own. ",
+    "other-branch": "cti-expert itself was not updated: its folder is on another Git branch. ",
+    "unreachable": "cti-expert itself was not updated: its Git server could not be reached. ",
+}
+
+
 def summary() -> dict:
     st = read_state()
     running = _lock_holder() is not None
@@ -386,7 +513,7 @@ def summary() -> dict:
     nxt = (float(st["finished"]) + float(interval or 0) * 3600) if st.get("finished") else None
     return {"enabled": enabled(), "running": running, "last_finished": _iso(st.get("finished")),
             "ok": st.get("ok"), "groups": st.get("groups"), "installer_failed": st.get("installer_failed"),
-            "smoke_exit": st.get("smoke_exit"), "failures": st.get("failures") or [],
+            "smoke_exit": st.get("smoke_exit"), "skill": st.get("skill"), "failures": st.get("failures") or [],
             "log": st.get("log"), "next_due": _iso(nxt) if nxt else "now"}
 
 
@@ -403,6 +530,7 @@ def notice(s: dict | None = None) -> str:
         head += "no run yet. "
     else:
         head += f"last run {s['last_finished']} {'ok' if s.get('ok') else 'with FAILURES'}; next {s['next_due']}. "
+        head += _SKILL_NOTES.get((s.get("skill") or {}).get("status"), "")
     if s.get("ok") is False and s.get("failures"):
         head += "Broken after the last update: " + "; ".join(s["failures"])
         head += f" (log: {s['log']}). " if s.get("log") else ". "
@@ -410,12 +538,13 @@ def notice(s: dict | None = None) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="cti-expert automatic dependency/tool updates")
+    ap = argparse.ArgumentParser(description="cti-expert automatic updates")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("status")
     s.add_argument("--json", action="store_true")
     sub.add_parser("check")
     sub.add_parser("now")
+    sub.add_parser("verify")
     r = sub.add_parser("run")
     r.add_argument("--reason", default="manual")
     sub.add_parser("record").add_argument("failures", nargs="*")
@@ -427,6 +556,8 @@ def main(argv=None) -> int:
     if a.cmd == "check":
         print(notice(check("cli")))
         return 0
+    if a.cmd == "verify":
+        return verify()
     if a.cmd == "record":
         record(a.failures)
         return 0
