@@ -1305,10 +1305,15 @@ if [[ "$OS" == "linux" ]] && [[ "$(pkg_mgr)" != none ]]; then
   esac
   fc-cache -f &>/dev/null 2>&1 || true   # register newly-installed fonts so fc-list sees them this run
 elif [[ "$OS" == "macos" ]] && has brew; then
+  # A 7 GB download whose installer asks for the Mac's password: start it only when it can get one,
+  # so the background update never fetches a package it cannot install, and keep no copy afterwards.
   if has xelatex; then
     log_skip "mactex/xelatex (present)"
+  elif ! sudo -n true 2>/dev/null && ! { : </dev/tty; } 2>/dev/null; then
+    log_skip "mactex (PDF reports need it, and it asks for your password: brew install --cask mactex-no-gui)"
   elif brew install --cask mactex-no-gui &>/dev/null 2>&1; then
     log_ok "mactex-no-gui (xelatex PDF engine)"
+    brew cleanup -s mactex-no-gui &>/dev/null 2>&1 || true
   else
     log_fail "mactex" "brew install --cask mactex-no-gui"
   fi
