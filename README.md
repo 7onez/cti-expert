@@ -144,7 +144,7 @@ The [installation guide](docs/guide.md#installation) covers installer options, t
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="assets/targets/phone.svg" width="44" alt=""><br><b>Phone number</b><br><code>/cti +12025550123</code><br>Carrier, reputation, public mentions</td>
-<td width="50%" valign="top"><img src="assets/targets/discord.svg" width="44" alt=""><br><b>Discord account or invite</b><br><code>/cti discord.gg/example</code><br>Creation date, public profile and the server behind an invite</td>
+<td width="50%" valign="top"><img src="assets/targets/discord.svg" width="44" alt=""><br><b>Discord account or invite</b><br><code>/cti discord.gg/example</code><br>Creation date, profile, breach records and the server behind an invite</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="assets/targets/wallet.svg" width="44" alt=""><br><b>Crypto wallet</b><br><code>/cti &lt;address&gt;</code><br>Balance, incoming and outgoing payments, possible cash-out points</td>

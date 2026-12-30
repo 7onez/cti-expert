@@ -144,7 +144,7 @@ claude plugin install cti-expert@7onez
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="assets/targets/phone.svg" width="44" alt=""><br><b>电话号码</b><br><code>/cti +12025550123</code><br>运营商、号码信誉、公开提及的信息</td>
-<td width="50%" valign="top"><img src="assets/targets/discord.svg" width="44" alt=""><br><b>Discord 账号或邀请链接</b><br><code>/cti discord.gg/example</code><br>创建日期、公开资料、邀请链接对应的服务器</td>
+<td width="50%" valign="top"><img src="assets/targets/discord.svg" width="44" alt=""><br><b>Discord 账号或邀请链接</b><br><code>/cti discord.gg/example</code><br>创建日期、公开资料、泄露记录、邀请链接对应的服务器</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="assets/targets/wallet.svg" width="44" alt=""><br><b>加密货币钱包</b><br><code>/cti &lt;address&gt;</code><br>余额、转入和转出记录、可能的变现渠道</td>

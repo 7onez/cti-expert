@@ -144,7 +144,7 @@ Xem [hướng dẫn cài đặt](docs/guide.vi.md#cài-đặt) để biết các
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="assets/targets/phone.svg" width="44" alt=""><br><b>Số điện thoại</b><br><code>/cti +12025550123</code><br>Nhà mạng, mức độ uy tín, thông tin công khai có số này</td>
-<td width="50%" valign="top"><img src="assets/targets/discord.svg" width="44" alt=""><br><b>Tài khoản hoặc lời mời Discord</b><br><code>/cti discord.gg/example</code><br>Ngày tạo, hồ sơ công khai và máy chủ đứng sau lời mời</td>
+<td width="50%" valign="top"><img src="assets/targets/discord.svg" width="44" alt=""><br><b>Tài khoản hoặc lời mời Discord</b><br><code>/cti discord.gg/example</code><br>Ngày tạo, hồ sơ, dữ liệu rò rỉ và máy chủ đứng sau lời mời</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="assets/targets/wallet.svg" width="44" alt=""><br><b>Ví tiền mã hóa</b><br><code>/cti &lt;address&gt;</code><br>Số dư, tiền vào và tiền ra, nơi có thể đã dùng để rút tiền</td>
