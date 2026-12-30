@@ -272,21 +272,7 @@ CTI Expert stands on the shoulders of the open-source community and free, public
 
 </details>
 
-### Contributors
-
-Thank you to everyone who sent code, fixes and ideas:
-
-| Who | What |
-|-----|------|
-| [Zeroska](https://github.com/Zeroska) | the WebPivot toolkit and intel engine, and the first `/cti` command set ([#6](https://github.com/7onez/cti-expert/pull/6), [#7](https://github.com/7onez/cti-expert/pull/7)) |
-| [Slava Olesik](https://github.com/slavaolesik) | NetAPI Top 1M and stricter rank checks in `/traffic` ([#15](https://github.com/7onez/cti-expert/pull/15)) |
-| [dhyabi2](https://github.com/dhyabi2) | Nano (XNO) wallet balances ([#17](https://github.com/7onez/cti-expert/pull/17)) |
-| [songwenlei](https://github.com/songwenlei) | browser-local metadata viewer ([#10](https://github.com/7onez/cti-expert/pull/10)) |
-| [hung-vietnix](https://github.com/hung-vietnix) | macOS installer fix ([#8](https://github.com/7onez/cti-expert/pull/8)) |
-| [jkirk-ctr](https://github.com/jkirk-ctr) | README fix ([#3](https://github.com/7onez/cti-expert/pull/3)) |
-| [davidanderson-f2s](https://github.com/davidanderson-f2s) | Face2social entry ([#12](https://github.com/7onez/cti-expert/pull/12)) |
-| [jonaslejon](https://github.com/jonaslejon) | proposed ScanMalware page-source search ([#19](https://github.com/7onez/cti-expert/issues/19)) |
-| [rangeva](https://github.com/rangeva) | proposed Lunar Domain Exposure ([#4](https://github.com/7onez/cti-expert/issues/4)) |
+Thank you to contributors who sent code, fixes and ideas.
 
 > Built something here we should credit, or want your project's listing changed/removed? Open an issue or PR — we'll fix it fast. 💙
 

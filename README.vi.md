@@ -272,21 +272,7 @@ CTI Expert đứng trên vai của cộng đồng mã nguồn mở và các nhà
 
 </details>
 
-### Người đóng góp
-
-Cảm ơn tất cả những ai đã gửi mã, bản sửa lỗi và ý tưởng:
-
-| Ai | Đóng góp |
-|-----|------|
-| [Zeroska](https://github.com/Zeroska) | bộ công cụ WebPivot, engine tình báo và bộ lệnh `/cti` đầu tiên ([#6](https://github.com/7onez/cti-expert/pull/6), [#7](https://github.com/7onez/cti-expert/pull/7)) |
-| [Slava Olesik](https://github.com/slavaolesik) | NetAPI Top 1M và kiểm tra xếp hạng chặt hơn trong `/traffic` ([#15](https://github.com/7onez/cti-expert/pull/15)) |
-| [dhyabi2](https://github.com/dhyabi2) | số dư ví Nano (XNO) ([#17](https://github.com/7onez/cti-expert/pull/17)) |
-| [songwenlei](https://github.com/songwenlei) | trình xem metadata chạy ngay trong trình duyệt ([#10](https://github.com/7onez/cti-expert/pull/10)) |
-| [hung-vietnix](https://github.com/hung-vietnix) | sửa trình cài đặt trên macOS ([#8](https://github.com/7onez/cti-expert/pull/8)) |
-| [jkirk-ctr](https://github.com/jkirk-ctr) | sửa README ([#3](https://github.com/7onez/cti-expert/pull/3)) |
-| [davidanderson-f2s](https://github.com/davidanderson-f2s) | mục Face2social ([#12](https://github.com/7onez/cti-expert/pull/12)) |
-| [jonaslejon](https://github.com/jonaslejon) | đề xuất tìm kiếm mã nguồn trang của ScanMalware ([#19](https://github.com/7onez/cti-expert/issues/19)) |
-| [rangeva](https://github.com/rangeva) | đề xuất Lunar Domain Exposure ([#4](https://github.com/7onez/cti-expert/issues/4)) |
+Cảm ơn những người đóng góp đã gửi mã, bản sửa lỗi và ý tưởng.
 
 > Chúng tôi nên ghi nhận thêm dự án nào, hay bạn muốn thay đổi/gỡ tên dự án của mình khỏi danh sách? Hãy mở issue hoặc PR — chúng tôi sẽ sửa ngay. 💙
 

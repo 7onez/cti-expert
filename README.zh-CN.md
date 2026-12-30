@@ -272,21 +272,7 @@ CTI Expert 站在开源社区与免费公益数据提供方的肩膀上。在此
 
 </details>
 
-### 贡献者
-
-感谢每一位提交代码、修复与想法的人：
-
-| 贡献者 | 贡献内容 |
-|-----|------|
-| [Zeroska](https://github.com/Zeroska) | WebPivot 工具集与情报引擎，以及最初的 `/cti` 命令集（[#6](https://github.com/7onez/cti-expert/pull/6), [#7](https://github.com/7onez/cti-expert/pull/7)） |
-| [Slava Olesik](https://github.com/slavaolesik) | `/traffic` 的 NetAPI Top 1M 与更严格的排名校验（[#15](https://github.com/7onez/cti-expert/pull/15)） |
-| [dhyabi2](https://github.com/dhyabi2) | Nano（XNO）钱包余额（[#17](https://github.com/7onez/cti-expert/pull/17)） |
-| [songwenlei](https://github.com/songwenlei) | 浏览器本地元数据查看器（[#10](https://github.com/7onez/cti-expert/pull/10)） |
-| [hung-vietnix](https://github.com/hung-vietnix) | 修复 macOS 安装程序（[#8](https://github.com/7onez/cti-expert/pull/8)） |
-| [jkirk-ctr](https://github.com/jkirk-ctr) | 修正 README（[#3](https://github.com/7onez/cti-expert/pull/3)） |
-| [davidanderson-f2s](https://github.com/davidanderson-f2s) | Face2social 条目（[#12](https://github.com/7onez/cti-expert/pull/12)） |
-| [jonaslejon](https://github.com/jonaslejon) | 提议 ScanMalware 页面源码搜索（[#19](https://github.com/7onez/cti-expert/issues/19)） |
-| [rangeva](https://github.com/rangeva) | 提议 Lunar Domain Exposure（[#4](https://github.com/7onez/cti-expert/issues/4)） |
+感谢提交代码、修复与想法的各位贡献者。
 
 > 有我们应当致谢的项目，或希望修改／移除你项目的署名？欢迎提交 issue 或 PR —— 我们会尽快处理。💙
 
