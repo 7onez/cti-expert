@@ -135,5 +135,14 @@ jobs:
           Write-Host $note
           if ("$note" -notmatch 'last run') { throw 'A second install started in the background' }
 
+      - name: Find every tool from a terminal opened later
+        run: |
+          $env:PATH = (@('Machine', 'User') | ForEach-Object { [Environment]::GetEnvironmentVariable('Path', $_) }) -join ';'
+          $missing = 'git gh jq node uv pandoc soffice pdfinfo qpdf dot exiftool tesseract xelatex ffmpeg magick whois dig maigret sherlock holehe theHarvester camofox'.Split() | Where-Object { !(Get-Command $_ -ErrorAction SilentlyContinue) }
+          if ($missing) {
+            foreach ($name in $missing) { Get-ChildItem 'C:\Program Files', 'C:\Program Files (x86)', $env:LOCALAPPDATA, $env:APPDATA -Recurse -File -Filter "$name.*" -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.exe', '.cmd' } | Select-Object -First 3 -ExpandProperty FullName | Write-Host }
+            throw "Not found: $($missing -join ', ')"
+          }
+
       - name: Run it again, as an update
         run: Get-Content -Raw src\get.ps1 | iex
