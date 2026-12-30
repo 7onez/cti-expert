@@ -57,6 +57,7 @@ CTI Expert 各版本的变更。
 | **带不带 `www.` 都是同一个网站** | 粘贴 `www.example.com` 形式的链接也会得到完整调查 | 后续几轮收集曾把 `www.example.com` 和 `example.com` 当作两个网站，因此带 `www.` 的链接找不到任何关联网站，还可能不出现在分组和拦截清单中。现在两种写法视为同一个网站。 |
 | **新机器上也能生成完整报告** | 命令会使用安装脚本添加的 Python 包 | 正常安装后，命令曾使用系统自带的 Python，而其中没有任何所需的包：`/cti` 无法连接 Claude，报告缺少时间线图，Word 文件的排版也不完整。现在 `intel.py` 会自动找到 `install.sh` 安装的包。仍可用 `INTEL_PY` 指定其他 Python。 |
 | **中立的报告标记** | 没有标记的案件使用 `TLP:AMBER` | 此前默认使用美国政府的标记。案件中设定的标记或用 `--classification` 设置的标记，在所有格式中都会保留。 |
+| **不再触碰其他技能** | 以复制文件夹方式安装时，不再取走旁边其他技能的文件 | 把文件夹复制到 `~/.claude/skills/` 而不是克隆时，首次启动曾把那里其他技能的 `.env` 和 `osint-reports/` 移入 CTI Expert 的数据目录。现在只移动 CTI Expert 自己旧版插件留下的数据。如果其他技能的密钥文件不见了，请查看 `~/.config/cti-expert/.env` 和 `~/.config/cti-expert/_migration-conflicts/`。 |
 | **更短的 README，完整的指南** | 从一页开始，其余内容在指南中查阅 | README 包含短片、案例示例和安装步骤。完整参考移至 [`docs/guide.zh-CN.md`](../docs/guide.zh-CN.md)，版本历史移至本文件，均提供 3 种语言。ANY.RUN 说明现已写明：默认自动模式下上传的文件是公开的。 |
 | **一条命令完成安装** | macOS、Linux 和 WSL 用 `get.sh`，Windows PowerShell 用 `get.ps1` | [`get.sh`](../get.sh) 和 [`get.ps1`](../get.ps1) 会下载 CTI Expert、安装所需工具，并把 `/cti` 添加到检测到的每个编码代理。再次运行同一条命令即可更新。你自己编辑过的文件不会被覆盖。在 Windows 上不再需要单独打开 Git Bash，电脑没有自带 Python 时也能添加命令。 |
 | **更严格的泄露检查** | 提交前即可发现代理登录信息和越南手机号 | `scripts/leakcheck.sh` 会标记带有密码的链接或代理行，以及各种常见写法的真实手机号。`CLAUDE.md` 中列出的示例值可以通过。 |
