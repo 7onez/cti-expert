@@ -9,7 +9,8 @@ With options (passed to scripts\install.ps1: -Go -Telegram -GHunt -CamofoxMcp -A
 
 It downloads the skill to %USERPROFILE%\.claude\skills\cti-expert, runs scripts\install.ps1 (tools and
 Python packages) and scripts\register.sh through Git Bash (the /cti commands, in every coding agent on
-this computer). Run it again to update. Your cases, notes and API keys are never touched.
+this computer). It then updates itself once a day; run it again to update right away. Your cases, notes
+and API keys are never touched.
 macOS, Linux and WSL: get.sh.
 #>
 param([switch]$Go, [switch]$Telegram, [switch]$GHunt, [switch]$CamofoxMcp, [switch]$All, [switch]$KeepVenv)
@@ -151,7 +152,7 @@ param([switch]$Go, [switch]$Telegram, [switch]$GHunt, [switch]$CamofoxMcp, [swit
         if (!$toolsOk) { Write-Note 'Some tools did not install (the lines marked XX above). Run the same command again to retry them.' }
         if (Test-Agent) { Write-Host 'Done. Restart your coding agent, then type: /cti example.com' -ForegroundColor Green }
         else { Write-Host "Done. Install Claude Code from $setupPage, then type: /cti example.com" -ForegroundColor Green }
-        Write-Host 'To update later, run the same command again.'
+        Write-Host 'It updates itself once a day. To update right away, run the same command again.'
     }
     catch {
         Write-Host ''

@@ -219,11 +219,16 @@ path Codex, omp and other agents take) and the MCP server. When the last run is 
 `retry_hours` (6) after a run that left something broken, it starts ONE background run and the
 caller carries on:
 
-1. re-runs this installer (`install.sh`, or `install.ps1` on Windows) with the opt-in groups the
+1. brings the skill itself to the newest version of its `main` branch when it is a Git copy (the
+   one-line installer and a manual clone both are). A file the user edited is never overwritten,
+   and a version that does not start (`autoupdate.py verify`) is taken back. Claude Code updates a
+   plugin install itself, once auto-update is on for the `7onez` marketplace;
+2. re-runs this installer (`install.sh`, or `install.ps1` on Windows) with the opt-in groups the
    machine already has (`--go` / `--telegram` / `--ghunt` / `--camofox-mcp`, detected from what is installed), so
-   runtimes, Python requirements, uv/pipx/npm CLIs (Camofox at its pin), Go tools, release
-   binaries and the public-suffix list are brought up to date;
-2. runs `scripts/smoke-test.sh` (where present) to prove the skill still works.
+   runtimes, Python requirements, uv/pipx/npm CLIs (Camofox at its pin), Go tools and release
+   binaries are brought up to date;
+3. runs `scripts/register.sh` when the new version changed the commands;
+4. runs `scripts/smoke-test.sh` (where present) to prove the skill still works.
 
 An install you start yourself counts as the last run, so nothing repeats it in the background.
 

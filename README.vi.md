@@ -91,7 +91,7 @@ Khởi động lại [Claude Code](https://code.claude.com/docs/en/overview) r�
 
 Nếu máy chưa có Claude Code, trình cài đặt sẽ hỏi bạn có muốn cài luôn không. Lệnh `/cti` cũng được thêm vào Codex, Cursor, Gemini CLI, GitHub Copilot CLI và các trợ lý lập trình AI khác có trên máy. Trong Codex, bạn gõ `$cti`.
 
-Khi cần cập nhật, chạy lại đúng lệnh trên.
+Sau đó CTI Expert tự cập nhật trong nền mỗi ngày một lần. Muốn cập nhật ngay, chạy lại đúng lệnh trên.
 
 <details>
 <summary><b>Cài từng bước</b></summary>
@@ -125,7 +125,7 @@ claude plugin marketplace add 7onez/cti-expert
 claude plugin install cti-expert@7onez
 ```
 
-Plugin gồm skill, các lệnh, máy chủ MCP và các hook kiểm tra an toàn. Các gói Python phải cài riêng: clone kho mã nguồn này rồi chạy `bash scripts/install.sh` một lần.
+Plugin gồm skill, các lệnh, máy chủ MCP và các hook kiểm tra an toàn. Các gói Python phải cài riêng: clone kho mã nguồn này rồi chạy `bash scripts/install.sh` một lần. Để plugin tự cập nhật, gõ `/plugin`, mở mục **Marketplaces**, chọn `7onez` rồi bật auto-update.
 
 </details>
 
@@ -202,7 +202,7 @@ Trước khi chia sẻ tệp Markdown, JSON hoặc CSV, hãy dùng `/redact` đ�
 - **Hồ sơ vụ việc được lưu trên máy của bạn.** CTI Expert không thu thập dữ liệu sử dụng. Trợ lý AI của bạn đọc hồ sơ trong quá trình điều tra, nên chính sách quyền riêng tư của nhà cung cấp AI đó cũng được áp dụng.
 - **Key trả phí sẽ tự động trừ credit.** Dùng `--review` để duyệt các lượt tra cứu trả phí tiếp theo trong từng vòng, hoặc `--free-only` để không tốn credit.
 - **Tệp gửi lên ANY.RUN mặc định là công khai.** Nếu bạn thêm key ANY.RUN, `/cti` sẽ gửi các tệp ứng dụng và chương trình tìm được lên sandbox này và ai cũng xem được. Dùng `--review` để gửi ở chế độ riêng tư, hoặc `--free-only` để không gửi tệp nào.
-- **Các công cụ đi kèm tự cập nhật trong nền mỗi ngày một lần.** Mã nguồn của skill không tự cập nhật. Đặt `CTI_AUTOUPDATE=0` để tắt.
+- **CTI Expert và các công cụ đi kèm tự cập nhật trong nền mỗi ngày một lần.** Tệp bạn tự sửa không bao giờ bị ghi đè. Đặt `CTI_AUTOUPDATE=0` để tắt.
 
 [Mọi thứ plugin chạy, gửi và tải về](docs/guide.vi.md#công-bố-plugin--nó-chạy-gửi-và-tải-những-gì)
 

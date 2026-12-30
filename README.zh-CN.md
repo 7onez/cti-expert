@@ -91,7 +91,7 @@ irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1 | iex
 
 如果电脑上还没有 Claude Code，安装程序会询问是否一并安装。它还会为电脑上已安装的 Codex、Cursor、Gemini CLI、GitHub Copilot CLI 等编程助手添加 `/cti` 命令。在 Codex 中请输入 `$cti`。
 
-需要更新时，再次运行同一条命令即可。
+之后 CTI Expert 每天在后台自动更新一次。想立即更新，再次运行同一条命令即可。
 
 <details>
 <summary><b>分步安装</b></summary>
@@ -125,7 +125,7 @@ claude plugin marketplace add 7onez/cti-expert
 claude plugin install cti-expert@7onez
 ```
 
-插件包含技能、命令、MCP 服务器和安全钩子。Python 依赖需要单独安装：克隆本仓库后，运行一次 `bash scripts/install.sh`。
+插件包含技能、命令、MCP 服务器和安全钩子。Python 依赖需要单独安装：克隆本仓库后，运行一次 `bash scripts/install.sh`。要让插件自动更新，请输入 `/plugin`，打开 **Marketplaces**，选择 `7onez` 并开启自动更新。
 
 </details>
 
@@ -202,7 +202,7 @@ CTI Expert 提供 9 条已注册斜杠命令。只需记住 `/cti`。
 - **案件资料保存在你的电脑上。** CTI Expert 不收集使用数据。你的 AI 助手会在调查时读取案件资料，因此 AI 服务商的隐私条款也适用。
 - **付费密钥会自动消耗额度。** 使用 `--review` 可逐轮确认后续的付费查询，使用 `--free-only` 则不消耗任何额度。
 - **上传到 ANY.RUN 的文件默认公开。** 添加 ANY.RUN 密钥后，`/cti` 会把找到的应用和程序文件上传到该沙箱，任何人都能查看。使用 `--review` 可设为私有，使用 `--free-only` 则不上传任何文件。
-- **配套工具每天在后台自动更新一次。** 技能本身的代码不会自动更新。设置 `CTI_AUTOUPDATE=0` 可关闭。
+- **CTI Expert 及其配套工具每天在后台自动更新一次。** 你自己编辑过的文件不会被覆盖。设置 `CTI_AUTOUPDATE=0` 可关闭。
 
 [插件运行、发送和下载的全部内容](docs/guide.zh-CN.md#插件披露运行发送与获取的内容)
 

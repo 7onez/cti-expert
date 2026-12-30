@@ -13,6 +13,7 @@ on:
       - scripts/register.sh
       - scripts/register_agents.py
       - scripts/autoupdate.py
+      - scripts/references/autoupdate.json
       - scripts/requirements.txt
       - requirements.txt
       - .github/workflows/installer.yml
@@ -96,10 +97,28 @@ jobs:
       - name: Run it again, as an update
         run: cat src/get.sh | bash 2>&1 | tee update.log
 
+      # The daily background update, run now. A new version arrives with a new command, while the user
+      # has edited a file of their own; then a version that does not start.
+      - name: Let it update itself
+        run: |
+          skill=~/.claude/skills/cti-expert
+          release() { git -C src add -A && git -C src -c user.name=ci -c user.email=ci@localhost commit -qm "$1"; }
+
+          echo 'My own note' >> "$skill/README.md"
+          cp src/commands/cti-status.md src/commands/cti-new.md; release 'new command'
+          (cd "$skill" && ../.venv/bin/python scripts/autoupdate.py now) | tee self-update.log || true   # fails when any tool did
+          test "$(git -C "$skill" rev-parse HEAD)" = "$(git -C src rev-parse HEAD)"
+          test -e ~/.claude/commands/cti-new.md
+          tail -1 "$skill/README.md" | grep 'My own note'
+
+          echo 'def broken(' >> src/scripts/backend/intel.py; release 'broken version'
+          (cd "$skill/scripts" && ../../.venv/bin/python -c 'import autoupdate; print(autoupdate.update_skill())') | grep "'rejected'"
+          test "$(git -C "$skill" rev-parse HEAD)" = "$(git -C src rev-parse HEAD^)"
+
       - name: List the tools that did not install
         if: always()
         run: |
-          for log in install update; do
+          for log in install update self-update; do
             echo "**$log**"; echo '```'; grep '✘' "$log.log" || true; echo '```'
           done >> "$GITHUB_STEP_SUMMARY"
 
@@ -146,3 +165,25 @@ jobs:
 
       - name: Run it again, as an update
         run: Get-Content -Raw src\get.ps1 | iex
+
+      - name: Let it update itself
+        run: |
+          $skill = "$HOME\.claude\skills\cti-expert"
+          $python = "$HOME\.claude\skills\.venv\Scripts\python.exe"
+          function Publish-Version([string]$Text) { git -C src add -A; git -C src -c user.name=ci -c user.email=ci@localhost commit -qm $Text }
+
+          Add-Content "$skill\README.md" 'My own note'
+          Copy-Item src\commands\cti-status.md src\commands\cti-new.md; Publish-Version 'new command'
+          & $python "$skill\scripts\autoupdate.py" now
+          if ("$(git -C $skill rev-parse HEAD)" -ne "$(git -C src rev-parse HEAD)") { throw 'It did not update itself' }
+          if (!(Test-Path "$HOME\.claude\commands\cti-new.md")) { throw 'The new command was not added' }
+          if ((Get-Content "$skill\README.md" -Tail 1) -ne 'My own note') { throw 'The edited file was overwritten' }
+
+          Add-Content src\scripts\backend\intel.py 'def broken('; Publish-Version 'broken version'
+          cd "$skill\scripts"
+          $result = & $python -c 'import autoupdate; print(autoupdate.update_skill())'
+          Write-Host $result
+          cd $env:GITHUB_WORKSPACE
+          if ("$result" -notmatch 'rejected') { throw 'A version that does not start was accepted' }
+          if ("$(git -C $skill rev-parse HEAD)" -ne "$(git -C src rev-parse HEAD~1)") { throw 'The previous version did not come back' }
+          exit 0

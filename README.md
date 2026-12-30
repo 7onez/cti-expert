@@ -91,7 +91,7 @@ Restart [Claude Code](https://code.claude.com/docs/en/overview), then type:
 
 If you don't have Claude Code yet, the installer offers to install it. It also adds `/cti` to Codex, Cursor, Gemini CLI, GitHub Copilot CLI and other coding agents it finds on your computer. In Codex, type `$cti`.
 
-To update, run the same command again.
+CTI Expert then updates itself once a day in the background. To update right away, run the same command again.
 
 <details>
 <summary><b>Install step by step</b></summary>
@@ -125,7 +125,7 @@ claude plugin marketplace add 7onez/cti-expert
 claude plugin install cti-expert@7onez
 ```
 
-The plugin includes the skill, the commands, the MCP server and the safety hooks. Install the Python packages separately: clone this repository and run `bash scripts/install.sh` once.
+The plugin includes the skill, the commands, the MCP server and the safety hooks. Install the Python packages separately: clone this repository and run `bash scripts/install.sh` once. To keep the plugin up to date, type `/plugin`, open **Marketplaces**, select `7onez` and turn on auto-update.
 
 </details>
 
@@ -202,7 +202,7 @@ Before you share the Markdown, JSON or CSV files, use `/redact` to replace email
 - **Case files stay on your computer.** CTI Expert does not collect usage data. Your AI agent reads the case files during the investigation, so its provider's privacy terms apply.
 - **Paid keys use credits automatically.** Use `--review` to approve the paid follow-up searches in each round, or `--free-only` to spend no credits.
 - **ANY.RUN uploads are public by default.** If you add an ANY.RUN key, `/cti` uploads the app and program files it finds to that sandbox, where anyone can see them. Use `--review` to keep uploads private, or `--free-only` to upload nothing.
-- **Supporting tools update once a day in the background.** The skill's own code does not update automatically. Set `CTI_AUTOUPDATE=0` to turn this off.
+- **CTI Expert and its tools update once a day in the background.** Files you edited yourself are never overwritten. Set `CTI_AUTOUPDATE=0` to turn this off.
 
 [Everything the plugin runs, sends and downloads](docs/guide.md#plugin-disclosure--what-it-runs-sends-and-fetches)
 
