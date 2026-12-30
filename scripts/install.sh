@@ -445,7 +445,7 @@ reason_of() {
 # fall back to pipx. $1 may be a PyPI name or any spec uv/pipx accepts (e.g. a
 # `git+https://…` URL), so $4 supplies a readable name for the log line.
 pipx_install() {
-  local tool="$1" cmd="${2:-$1}" pre_pkg="${3:-}" label="${4:-$1}" out
+  local tool="$1" cmd="${2:-$1}" pre_pkg="${3:-}" label="${4:-$1}" py="${5:-}" out   # py: the Python version uv builds it with
   local why="no uv or pipx — install uv (https://astral.sh/uv) or run: pip3 install pipx"
   local already=false
   has "$cmd" && already=true
@@ -455,7 +455,7 @@ pipx_install() {
   if [[ -n "$UV_BIN" ]]; then
     if [[ "$already" == true ]] && "$UV_BIN" tool upgrade "$tool" &>/dev/null 2>&1; then
       log_ok "$label updated (uv tool)"; return
-    elif out="$("$UV_BIN" tool install --force "$tool" 2>&1)"; then   # --force overwrites a stale shim from a prior pip/pipx install
+    elif out="$("$UV_BIN" tool install --force ${py:+--python "$py"} "$tool" 2>&1)"; then   # --force overwrites a stale shim from a prior pip/pipx install
       [[ "$already" == true ]] && log_ok "$label updated (uv tool)" || log_ok "$label (uv tool)"
       return
     fi
@@ -1377,8 +1377,8 @@ pipx_install h8mail h8mail
 # theHarvester is NOT usable from PyPI: the only release there is an abandoned
 # 0.0.1 placeholder that ships no theHarvester module and no CLI, and squats the
 # top-level names `discovery` and `lib` in whatever environment it lands in.
-# Upstream ships 4.x from git only.
-pipx_install "git+https://github.com/laramies/theHarvester.git" theHarvester "" theHarvester
+# Upstream ships from git only, for Python 3.14: a package it pins has no build for a newer one.
+pipx_install "git+https://github.com/laramies/theHarvester.git" theHarvester "" theHarvester 3.14
 pipx_install waymore waymore
 pip_install  cloudscraper cloudscraper   # library, imported not executed — belongs in the venv
 pip_install  oletools oletools           # OLE/Office authorship + macro (olevba) — document metadata pivot

@@ -117,11 +117,18 @@ function Test-Command {
 }
 
 # winget/choco/scoop update the PERSISTED PATH, not the current process. Refresh $env:PATH from
-# the machine+user registry so a just-installed command is discoverable in THIS session.
+# the machine+user registry so a just-installed command is discoverable in THIS session. Every
+# folder is kept once: this runs after each package, and a PATH that grows each time breaks cmd.exe
+# at 8,191 characters and Windows itself at 32,767.
 function Update-SessionPath {
     $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
     $user = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $env:PATH = (@($machine, $user, $env:PATH) | Where-Object { $_ }) -join ';'
+    $seen = @{}
+    $folders = foreach ($folder in "$machine;$user;$env:PATH" -split ';') {
+        $key = $folder.Trim().TrimEnd('\')
+        if ($key -and !$seen.ContainsKey($key)) { $seen[$key] = $true; $folder }
+    }
+    $env:PATH = $folders -join ';'
 }
 
 # Return an absolute java.exe path, or $null. Prefers PATH, then a Temurin install under
@@ -599,7 +606,9 @@ function Install-PipxPackage {
         [string]$Command,
         # $Package may be any spec uv/pipx accepts, including a `git+https://...`
         # URL, so $Label supplies a readable name for the log line.
-        [string]$Label = $Package
+        [string]$Label = $Package,
+        # The Python version uv builds the tool with; empty = uv's choice.
+        [string]$Python = ""
     )
 
     # uv-first: `uv tool` is the pipx replacement.
@@ -611,7 +620,8 @@ function Install-PipxPackage {
             if (-not $ok) {
                 # --force overwrites a stale shim left by a prior pip/pipx install
                 # (uv refuses otherwise: "Executables already exist ... use --force").
-                $out = Invoke-TwoTries { uv tool install --force $Package }
+                $pin = @(if ($Python) { "--python", $Python })
+                $out = Invoke-TwoTries { uv tool install --force @pin $Package }
                 if ($LASTEXITCODE -ne 0) { throw "uv tool install failed: $(Get-Reason $out)" }
             }
             if ($already) { Log-Ok "$Label updated (uv tool)" } else { Log-Ok "$Label (uv tool)" }
@@ -1250,8 +1260,8 @@ Install-PipxPackage "h8mail" "h8mail"
 # theHarvester is NOT usable from PyPI: the only release there is an abandoned
 # 0.0.1 placeholder that ships no theHarvester module and no CLI, and squats the
 # top-level names `discovery` and `lib` in whatever environment it lands in.
-# Upstream ships 4.x from git only.
-Install-PipxPackage "git+https://github.com/laramies/theHarvester.git" "theHarvester" "theHarvester"
+# Upstream ships from git only, for Python 3.14: a package it pins has no build for a newer one.
+Install-PipxPackage "git+https://github.com/laramies/theHarvester.git" "theHarvester" "theHarvester" -Python "3.14"
 Install-PipxPackage "waymore" "waymore"
 Install-PipPackage "cloudscraper" "cloudscraper"   # library, imported not executed
 Install-PipPackage "oletools" "oletools"           # OLE/Office authorship + macro (olevba) — document metadata pivot
