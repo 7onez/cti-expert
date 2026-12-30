@@ -417,8 +417,8 @@ def is_private_suffix(suffix: str) -> bool:
 def _registrable(host: str) -> str:
     """Registrable domain (eTLD+1) of `host` per the Public Suffix List, stdlib only.
 
-    `horizon.io.vn` -> `horizon.io.vn` (io.vn is a VNNIC second-level suffix), `zc2.sa.com` ->
-    `zc2.sa.com` (CentralNic), `kit.pages.dev` -> `kit.pages.dev` (private section), `a.b.example.com`
+    `site-a.io.vn` -> `site-a.io.vn` (io.vn is a VNNIC second-level suffix), `site-b.sa.com` ->
+    `site-b.sa.com` (CentralNic), `kit.pages.dev` -> `kit.pages.dev` (private section), `a.b.example.com`
     -> `example.com`. A host that IS a public suffix, or has fewer labels than suffix+1, is returned
     unchanged. This is what keys the KB, the frontier and the co-tenancy guards — getting it wrong
     merges every tenant of a shared suffix into one fake apex that then gets enumerated and

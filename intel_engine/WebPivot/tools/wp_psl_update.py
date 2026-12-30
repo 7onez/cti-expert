@@ -5,8 +5,8 @@ wp_psl_update.py — refresh references/public_suffix_list.json from publicsuffi
 WHY
 ---
 `wp_common._registrable` (the eTLD+1 reducer every collector, the KB ingester and the frontier
-key on) needs the real Public Suffix List. Without it, `horizon.io.vn` reduces to `io.vn`,
-`zc2.sa.com` to `sa.com`, `kit.pages.dev` to `pages.dev` — collapsing every unrelated tenant of
+key on) needs the real Public Suffix List. Without it, `site-a.io.vn` reduces to `io.vn`,
+`site-b.sa.com` to `sa.com`, `kit.pages.dev` to `pages.dev` — collapsing every unrelated tenant of
 a second-level registry or hosting platform into ONE fake apex, which then gets enumerated and
 collected as if it were the operator's domain. That is exactly how a case drifts into hundreds
 of strangers' hosts.

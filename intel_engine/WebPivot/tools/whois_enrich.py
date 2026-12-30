@@ -464,8 +464,8 @@ def _rdap_contact_from_vcard(vcard):
         tel = tel[4:] if tel.lower().startswith("tel:") else tel
         tel = _clean(tel)
         if tel:
-            # WhoisXML's structured `telephone` is bare digits ("84876264213"); a vCard carries the
-            # E.164-dotted form ("+84.876264213"). Emit the structured shape so the same number from
+            # WhoisXML's structured `telephone` is bare digits ("84900000000"); a vCard carries the
+            # E.164-dotted form ("+84.900000000"). Emit the structured shape so the same number from
             # the vCard and from WHOIS history is ONE selector, not two phone leads. RFC 3966 puts
             # the extension in a `;ext=` parameter, so parameters are cut off before the digits are
             # read; a legacy "x123" suffix is still honoured.

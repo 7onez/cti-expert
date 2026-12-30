@@ -1198,7 +1198,7 @@ def whois_enrich_result(result: dict, do_reverse: bool = False,
                    if v)
 
     # registrant phone → reverse-WHOIS-by-phone pivot (current-era numbers only). One pivot per
-    # NUMBER: the same phone arrives as "+84.876264213" (RDAP/text) and "84876264213" (history),
+    # NUMBER: the same phone arrives as "+84.900000000" (RDAP/text) and "84900000000" (history),
     # and two spellings would run every phone leg twice.
     _seen_ph = set()
     for ph in whois_eras.owner_values(w, "phone"):
