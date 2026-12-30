@@ -69,9 +69,35 @@ https://github.com/user-attachments/assets/1a50784a-990b-4bb6-b7ab-48d5ad4a9956
 
 ## Cài đặt
 
-Bạn cần [Claude Code](https://code.claude.com/docs/en/overview) và tối đa 10 GB dung lượng trống trên ổ đĩa. Phần lớn dành cho trình duyệt mà CTI Expert dùng để mở trang web và phần mềm tạo file PDF. Cài đặt mất khoảng 10 phút.
+Chỉ cần một lệnh để cài CTI Expert, các công cụ đi kèm và các lệnh `/cti`. Quá trình cài mất khoảng 15 phút và cần tối đa 12 GB dung lượng trống, phần lớn dành cho trình duyệt mà CTI Expert dùng để mở trang web và phần mềm tạo file PDF.
 
-**macOS, Linux hoặc Windows có Git Bash**
+**macOS, Linux và WSL**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/7onez/cti-expert/main/get.sh | bash
+```
+
+**Windows PowerShell**
+
+```powershell
+irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1 | iex
+```
+
+Khởi động lại [Claude Code](https://code.claude.com/docs/en/overview) rồi gõ:
+
+```text
+/cti example.com
+```
+
+Nếu máy chưa có Claude Code, trình cài đặt sẽ hỏi bạn có muốn cài luôn không. Lệnh `/cti` cũng được thêm vào Codex, Cursor, Gemini CLI, GitHub Copilot CLI và các trợ lý lập trình AI khác có trên máy. Trong Codex, bạn gõ `$cti`.
+
+Khi cần cập nhật, chạy lại đúng lệnh trên.
+
+<details>
+<summary><b>Cài từng bước</b></summary>
+<br>
+
+macOS, Linux và WSL:
 
 ```bash
 git clone https://github.com/7onez/cti-expert.git ~/.claude/skills/cti-expert
@@ -79,17 +105,7 @@ bash ~/.claude/skills/cti-expert/scripts/install.sh     # công cụ và thư vi
 bash ~/.claude/skills/cti-expert/scripts/register.sh    # thêm các lệnh /cti
 ```
 
-Khởi động lại Claude Code rồi gõ:
-
-```text
-/cti example.com
-```
-
-`register.sh` cũng thêm `/cti` vào Codex, Cursor, Gemini CLI, GitHub Copilot CLI và các trợ lý lập trình AI khác có trên máy. Trong Codex, bạn gõ `$cti`.
-
-<details>
-<summary><b>Windows PowerShell</b></summary>
-<br>
+Windows PowerShell:
 
 ```powershell
 git clone https://github.com/7onez/cti-expert.git "$env:USERPROFILE\.claude\skills\cti-expert"

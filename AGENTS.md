@@ -125,7 +125,8 @@ uv run "$S/generate-cti-docx-hybrid.py" REPORT.md REPORT.json REPORT.docx --pdf 
 uv run "$S/redact.py" REPORT.md -o REPORT.redacted.md --map REPORT.map.json     # opt-in; never ship the map
 
 # Install (bootstraps uv, venv at ~/.claude/skills/.venv; OS-native binaries)
-bash scripts/install.sh [--all]                  # Windows: scripts/install.ps1 [-All]
+bash get.sh [--all]                              # download or update, install, register; Windows: get.ps1 [-All]
+bash scripts/install.sh [--all]                  # tools and packages only; Windows: scripts/install.ps1 [-All]
 python3 scripts/autoupdate.py status|now          # automatic background re-install (daily; every entry point checks; CTI_AUTOUPDATE=0 opts out)
 ```
 

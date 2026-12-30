@@ -53,7 +53,43 @@ Trinh sát đa vector trên mọi loại mục tiêu — cá nhân, tên miền,
 
 ## Cài đặt
 
-> **Khuyến nghị:** Dùng **Claude Code CLI** — nó cho bạn trọn vẹn workflow terminal, phiên làm việc bền vững, và gọi skill trực tiếp. [Tải tại đây](https://docs.anthropic.com/en/docs/claude-code/overview) hoặc chạy `npm install -g @anthropic-ai/claude-code`.
+### Cài bằng một lệnh (khuyến nghị)
+
+macOS, Linux và WSL:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/7onez/cti-expert/main/get.sh | bash
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1 | iex
+```
+
+Trình cài đặt làm theo thứ tự sau:
+
+1. Kiểm tra dung lượng trống, rồi hỏi bạn trước khi cài Claude Code hoặc Homebrew (trên máy Mac). Nếu máy chưa có Git, trình cài đặt tự cài.
+2. Tải CTI Expert về `~/.claude/skills/cti-expert` (trên Windows là `%USERPROFILE%\.claude\skills\cti-expert`).
+3. Cài các công cụ và gói Python bằng `scripts/install.sh` hoặc `scripts\install.ps1`. Trên macOS và Linux, máy có thể hỏi mật khẩu của bạn một lần.
+4. Chạy `scripts/register.sh` để thêm các lệnh `/cti` vào Claude Code và mọi tác nhân lập trình khác tìm thấy trên máy.
+
+Khởi động lại tác nhân lập trình rồi gõ `/cti example.com`.
+
+- **Cập nhật:** chạy lại đúng lệnh trên. Vụ việc, ghi chú và API key của bạn được giữ nguyên. Nếu bản mới thay đổi một tệp mà bạn đã tự sửa, trình cài đặt sẽ báo cho bạn và giữ nguyên bản đang có.
+- **Cài thêm công cụ tùy chọn** (xem [Tùy chọn trình cài đặt](#tùy-chọn-trình-cài-đặt)):
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/7onez/cti-expert/main/get.sh | bash -s -- --all
+  ```
+
+  ```powershell
+  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1))) -All
+  ```
+- **Windows có WSL:** lệnh đầu tiên chạy trong WSL chỉ phục vụ các tác nhân chạy bên trong WSL. Nếu bạn dùng Claude Code ngay trên Windows, hãy dùng PowerShell.
+- **Đọc trước khi chạy:** [`get.sh`](../get.sh) và [`get.ps1`](../get.ps1).
+
+Phần còn lại của chương này nói về plugin, cách cài thủ công, các tùy chọn và những tác nhân lập trình khác.
 
 ### Lựa chọn A &mdash; Cài như một plugin Claude Code
 
@@ -82,9 +118,9 @@ Hook khởi động phiên, MCP server và bộ điều phối CLI thiết lập
 - `python3 intel_engine/tools/data_home.py` hiển thị data root đang dùng.
 - `claude plugin uninstall` để nguyên data root.
 
-Một bản clone (Lựa chọn B) không bao giờ bị liên kết lại: kho dữ liệu của nó ở lại trong checkout và `git pull` không đụng tới chúng.
+Một bản clone (do lệnh cài đặt tạo, hoặc tự clone theo Lựa chọn B) không bao giờ bị liên kết lại: kho dữ liệu của nó ở lại trong checkout và `git pull` không đụng tới chúng.
 
-### Lựa chọn B &mdash; Clone và chạy trình cài đặt (workflow đầy đủ)
+### Lựa chọn B &mdash; Cài thủ công từng bước
 
 ### Tại sao nên dùng Claude Code CLI?
 
@@ -111,10 +147,14 @@ Toàn bộ workflow của CTI Expert được tối ưu cho Claude Code CLI. CLI
 ### Bước 1 &mdash; Cài đặt Claude Code CLI
 
 ```bash
-npm install -g @anthropic-ai/claude-code
+curl -fsSL https://claude.ai/install.sh | bash    # macOS, Linux, WSL
 ```
 
-> Yêu cầu Node.js 22+. Tài liệu đầy đủ: [docs.anthropic.com/en/docs/claude-code/overview](https://docs.anthropic.com/en/docs/claude-code/overview)
+```powershell
+irm https://claude.ai/install.ps1 | iex           # Windows PowerShell
+```
+
+> Tài liệu đầy đủ: [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup)
 
 ### Bước 2 &mdash; Clone + trình cài đặt all-in-one
 
@@ -186,7 +226,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -All         # + Ev
 
 | Cờ | Cài những gì | Dung lượng |
 |------|-----------------|------|
-| *(không có)* | Python packages, whois, dig, asn, jq, exiftool, maigret, sherlock, holehe, h8mail, theHarvester, waymore, xeuledoc, agentflow, trình duyệt Camofox (gói npm `camofox-browser` + engine Camoufox mà nó tải về; tắt bằng `NO_CAMOFOX=1`) | tối đa 10 GB trên máy mới, trong đó 2,5 GB cho trình duyệt |
+| *(không có)* | Python packages, whois, dig, asn, jq, exiftool, maigret, sherlock, holehe, h8mail, theHarvester, waymore, xeuledoc, agentflow, trình duyệt Camofox (gói npm `camofox-browser` + engine Camoufox mà nó tải về; tắt bằng `NO_CAMOFOX=1`) | tối đa 12 GB trên máy mới, trong đó 2,5 GB cho trình duyệt |
 | `--go` | subfinder, amass, gau, gitleaks, httpx, trufflehog, phoneinfoga | +150 MB |
 | `--telegram` | telethon, opentele2, qrcode[pil], python-socks[asyncio] vào venv (sau đó, trong terminal của bạn với một tài khoản nghiên cứu riêng: `python3 scripts/backend/intel.py telegram login --qr --profile desktop`; TELEGRAM_API_ID/HASH không bắt buộc với opentele2; trái điều khoản API của Telegram) | +10 MB |
 | `--ghunt` | GHunt dạng CLI cô lập (sau đó `ghunt login` với một tài khoản Google nghiên cứu) | +30 MB |
@@ -206,7 +246,7 @@ bash ~/.claude/skills/cti-expert/scripts/register.sh
 cd ~/.claude/skills/cti-expert && uv venv && uv pip install -r requirements.txt
 ```
 
-> **Windows (PowerShell bản địa):** hãy chạy `register.sh` từ **Git Bash** — `~` của Git Bash chính là `%USERPROFILE%`, nơi các tác nhân chạy bản địa trên Windows (Claude Code, Codex, Cursor, Gemini …) đọc cấu hình. **Không dùng WSL:** trong WSL, `~` là thư mục home của Linux, nên chạy trong WSL chỉ đăng ký cho các tác nhân cũng chạy bên trong WSL. Mặc định `ln -s` của Git Bash âm thầm sao chép tệp, nên `register.sh` yêu cầu symlink Windows thật (cần **Developer Mode** hoặc shell quản trị) và, nếu Windows từ chối, sẽ ghi stub con trỏ thay thế — cách nào thì các lệnh cũng theo kịp `git pull`; bật Developer Mode rồi chạy lại để nâng stub thành liên kết. Stub và các tác nhân khác cần Python 3.10+ — `.venv` của repo (`.venv\Scripts\python.exe`), `python3`, `python` hoặc trình khởi chạy `py`, thử theo thứ tự đó; nếu không cái nào chạy được, `register.sh` in **Registration INCOMPLETE** và thoát với mã 1 thay vì báo thành công. Riêng bước đăng ký các tác nhân khác cũng chạy trực tiếp được bằng `py scripts\register_agents.py`. Sau đó, trên mọi nền tảng, hãy **khởi động lại từng tác nhân** để skill và các lệnh được nạp lúc khởi động.
+> **Windows (PowerShell bản địa):** hãy chạy `register.sh` từ **Git Bash** — `~` của Git Bash chính là `%USERPROFILE%`, nơi các tác nhân chạy bản địa trên Windows (Claude Code, Codex, Cursor, Gemini …) đọc cấu hình. **Không dùng WSL:** trong WSL, `~` là thư mục home của Linux, nên chạy trong WSL chỉ đăng ký cho các tác nhân cũng chạy bên trong WSL. Mặc định `ln -s` của Git Bash âm thầm sao chép tệp, nên `register.sh` yêu cầu symlink Windows thật (cần **Developer Mode** hoặc shell quản trị) và, nếu Windows từ chối, sẽ ghi stub con trỏ thay thế — cách nào thì các lệnh cũng theo kịp `git pull`; bật Developer Mode rồi chạy lại để nâng stub thành liên kết. Stub và các tác nhân khác cần Python 3.10+ — `.venv` của repo, `.venv` dùng chung do trình cài đặt tạo (`~/.claude/skills/.venv`), `python3`, `python` hoặc trình khởi chạy `py`, thử theo thứ tự đó; nếu không cái nào chạy được, `register.sh` in **Registration INCOMPLETE** và thoát với mã 1 thay vì báo thành công. Riêng bước đăng ký các tác nhân khác cũng chạy trực tiếp được bằng `py scripts\register_agents.py`. Sau đó, trên mọi nền tảng, hãy **khởi động lại từng tác nhân** để skill và các lệnh được nạp lúc khởi động.
 
 > **Gỡ cài đặt:** `bash scripts/register.sh --uninstall` gỡ các liên kết Claude Code trỏ vào bản clone này và mọi stub do `register_agents.py` ghi. Lệnh hay skill cùng tên do bạn tự viết không bao giờ bị đụng tới — dù là lúc cài hay lúc gỡ.
 
@@ -279,35 +319,11 @@ python3 scripts/register_agents.py --uninstall       # remove every stub this sc
 
 > Tải về: [claude.ai/download](https://claude.ai/download) &mdash; hỗ trợ **macOS** và **Windows**
 
-**Từng bước (không cần terminal):**
-
 1. **Cài Claude Code Desktop** &mdash; Tải từ [claude.ai/download](https://claude.ai/download) và cài ứng dụng
-2. **Tải CTI Expert** &mdash; Vào [kho GitHub](https://github.com/7onez/cti-expert), nhấn nút **"Code"** màu xanh, rồi chọn **"Download ZIP"**
-3. **Giải nén vào thư mục skills** &mdash; Giải nén tệp đã tải, rồi chuyển thư mục vừa giải nén vào thư mục skills của bạn và đổi tên thành `cti-expert`:
-
-   | Nền tảng | Cách điều hướng |
-   |----------|----------------|
-   | **macOS** | Mở **Finder** &rarr; Nhấn **Shift + Cmd + G** &rarr; Nhập `~/.claude/skills/` &rarr; Nhấn **Go** &rarr; Chuyển thư mục vào đây |
-   | **Windows** | Mở **File Explorer** &rarr; Nhập `%USERPROFILE%\.claude\skills\` vào thanh địa chỉ &rarr; Nhấn **Enter** &rarr; Chuyển thư mục vào đây |
-
-   > **Lưu ý:** Nếu thư mục `skills` chưa tồn tại, hãy tạo nó bên trong thư mục `.claude` trước.
-
-4. **Chạy trình cài đặt + đăng ký** &mdash; Mở terminal của Claude Code Desktop và chạy:
-
-   ```bash
-   bash ~/.claude/skills/cti-expert/scripts/install.sh      # OSINT tools
-   bash ~/.claude/skills/cti-expert/scripts/register.sh     # skill + 9 commands + MCP + other agents
-   ```
-
-   Hoặc trên Windows PowerShell (phụ thuộc Python + các tác nhân khác; hãy chạy `register.sh` từ Git Bash — không phải WSL — để tạo liên kết cho Claude Code):
-
-   ```powershell
-   pip3 install -r "$env:USERPROFILE\.claude\skills\cti-expert\scripts\requirements.txt"
-   py "$env:USERPROFILE\.claude\skills\cti-expert\scripts\register_agents.py"   # /cti for the other agents
-   ```
-
-5. **Khởi động lại Claude Code Desktop** &mdash; Đóng và mở lại ứng dụng
-6. **Xác nhận** &mdash; Gõ `/cti-status` trong khung chat để xác nhận skill và các lệnh đã được nạp (hoặc `/cti-expert` để nạp skill trực tiếp)
+2. **Mở terminal** &mdash; Trên macOS, nhấn **Cmd + Space** rồi gõ `Terminal`. Trên Windows, mở menu **Start** rồi gõ `PowerShell`
+3. **Chạy trình cài đặt** &mdash; Dán [lệnh cài đặt](#cài-bằng-một-lệnh-khuyến-nghị) dành cho hệ điều hành của bạn và chờ khoảng 15 phút
+4. **Khởi động lại Claude Code Desktop** &mdash; Đóng và mở lại ứng dụng
+5. **Xác nhận** &mdash; Gõ `/cti-status` trong khung chat để xác nhận skill và các lệnh đã được nạp (hoặc `/cti-expert` để nạp skill trực tiếp)
 
 <details>
 <summary><b>Yêu cầu hệ thống</b></summary>
@@ -321,25 +337,22 @@ python3 scripts/register_agents.py --uninstall       # remove every stub this sc
 | Go | 1.21+ (chỉ với `--go` / `--all`) | Tự cài từ go.dev (có kiểm tra checksum) khi thiếu; `GOTOOLCHAIN=auto` tải toolchain mới hơn mà công cụ yêu cầu |
 | pandoc | 3.0+ | Báo cáo PDF/DOCX; bản phát hành upstream được cài khi bản của distro cũ hơn (Ubuntu 22.04 có 2.9) |
 | gói pip | Xem `requirements.txt` | Biểu đồ, sơ đồ, định dạng |
-| git | Bất kỳ | Clone kho mã |
+| git | Bất kỳ | Tải và cập nhật CTI Expert; lệnh cài đặt tự thêm Git khi máy chưa có |
 
 </details>
 
 ## Bắt đầu nhanh
 
 > [!TIP]
-> **Mới dùng, hay trên một VPS sạch?** Các bước dưới đây đưa bạn từ một máy trống tới một vụ việc hoàn chỉnh. Cài đặt mất khoảng 10 phút. Không cần API key cho phần cốt lõi.
+> **Mới dùng, hay trên một VPS sạch?** Các bước dưới đây đưa bạn từ một máy trống tới một vụ việc hoàn chỉnh. Cài đặt mất khoảng 15 phút. Không cần API key cho phần cốt lõi.
 
 ```bash
-# 1 — cài công cụ (Linux/macOS): Python + ffmpeg + Node + toàn bộ công cụ OSINT
-git clone https://github.com/7onez/cti-expert.git ~/.claude/skills/cti-expert
-bash ~/.claude/skills/cti-expert/scripts/install.sh
-# 2 — đăng ký skill + 9 lệnh /cti* + MCP với Claude Code và mọi tác nhân khác tìm thấy, rồi KHỞI ĐỘNG LẠI chúng
-bash ~/.claude/skills/cti-expert/scripts/register.sh
-#     (Windows: chạy register.sh trong Git Bash, không dùng WSL — ~ của WSL là home Linux. Codex: lệnh là $cti.)
-# 3 — điều tra bất cứ thứ gì (không key, chạy đến khi khép kín):
+# 1 — cài mọi thứ (macOS, Linux, WSL), rồi KHỞI ĐỘNG LẠI tác nhân lập trình
+curl -fsSL https://raw.githubusercontent.com/7onez/cti-expert/main/get.sh | bash
+#     (Windows PowerShell: irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1 | iex)
+# 2 — điều tra bất cứ thứ gì (không key, chạy đến khi khép kín). Trong Codex, lệnh là $cti.
 /cti example.com
-# 4 — tùy chọn: mở khóa reverse pivot + thị giác ảnh (đã có fallback không key)
+# 3 — tùy chọn: mở khóa reverse pivot + thị giác ảnh (đã có fallback không key)
 /apikeys set shodan <KEY>     # reverse host / favicon
 /apikeys set gemini <KEY>     # OCR ảnh, đọc biển hiệu/địa danh, bóc băng A-V
 ```

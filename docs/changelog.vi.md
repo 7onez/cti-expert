@@ -58,6 +58,8 @@ Những thay đổi trong từng phiên bản CTI Expert.
 | **Báo cáo đầy đủ trên máy mới** | Các lệnh dùng đúng thư viện Python mà bộ cài đã thêm | Sau khi cài bình thường, các lệnh từng chạy bằng Python của hệ thống, vốn không có thư viện nào: `/cti` không kết nối được với Claude, còn báo cáo thiếu biểu đồ dòng thời gian và file Word chưa được định dạng đủ. Nay `intel.py` tự tìm thư viện do `install.sh` cài. Vẫn có thể đặt `INTEL_PY` để dùng Python khác. |
 | **Nhãn bảo mật trung lập** | Vụ chưa có nhãn được ghi `TLP:AMBER` | Trước đây mặc định là nhãn của chính phủ Mỹ. Nhãn đặt trong vụ hoặc bằng `--classification` được giữ nguyên ở mọi định dạng. |
 | **README ngắn, hướng dẫn đầy đủ** | Bắt đầu với một trang, phần còn lại tra trong hướng dẫn | README có phim ngắn, một vụ mẫu và các bước cài đặt. Tài liệu tra cứu chuyển sang [`docs/guide.vi.md`](../docs/guide.vi.md), lịch sử phiên bản chuyển sang tệp này, đủ 3 thứ tiếng. Phần ANY.RUN nay ghi rõ tệp gửi lên là công khai ở chế độ tự động mặc định. |
+| **Cài bằng một lệnh** | `get.sh` cho macOS, Linux và WSL, `get.ps1` cho Windows PowerShell | [`get.sh`](../get.sh) và [`get.ps1`](../get.ps1) tải CTI Expert, cài các công cụ và thêm `/cti` vào mọi tác nhân lập trình tìm thấy trên máy. Muốn cập nhật thì chạy lại đúng lệnh đó. Tệp bạn tự sửa không bao giờ bị ghi đè. Trên Windows không còn phải mở Git Bash riêng, và các lệnh vẫn được thêm khi máy chưa có sẵn Python. |
+| **Kiểm tra rò rỉ chặt hơn** | Phát hiện thông tin đăng nhập proxy và số điện thoại Việt Nam trước khi commit | `scripts/leakcheck.sh` báo khi một link hoặc dòng proxy có kèm mật khẩu, và khi có số di động thật ở mọi cách viết thông dụng. Các giá trị ví dụ nêu trong `CLAUDE.md` vẫn được chấp nhận. |
 
 ## v2.12
 
