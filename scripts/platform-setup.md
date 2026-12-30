@@ -5,6 +5,11 @@ The skill consults this file whenever it needs to check for, install, or run a
 tool. The goal: zero-friction investigation on any OS — never stall on a missing
 dependency, never run a Linux-only command on Windows.
 
+> **Install or update in one command.** `get.sh` (macOS, Linux, WSL) and `get.ps1` (Windows PowerShell)
+> download or update the skill, run the tool installer, then register `/cti`:
+> `curl -fsSL https://raw.githubusercontent.com/7onez/cti-expert/main/get.sh | bash` or
+> `irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1 | iex`.
+
 > **uv-first.** [Astral's **uv**](https://docs.astral.sh/uv/) is the preferred toolchain
 > for everything Python here — it replaces `pip`, `pipx`, `venv`, and `pyenv` with one
 > fast, cross-platform binary, manages its own Python (so Windows' Microsoft Store stub
@@ -24,7 +29,7 @@ dependency, never run a Linux-only command on Windows.
 > the Linux home, so Windows-native agents never see what it registers. Git Bash's `ln -s` copies
 > by default; `register.sh` sets `MSYS=winsymlinks:nativestrict` (real links need Developer Mode
 > or admin) and falls back to marked pointer stubs (`register_agents.py --host claude`) if refused.
-> Python is resolved as `.venv/bin/python`, `.venv/Scripts/python.exe`, `python3`, `python`, then
+> Python is resolved as the repo `.venv`, the shared `~/.claude/skills/.venv`, `python3`, `python`, then
 > `py -3`, each probed for 3.10+ (the Store `python3` stub fails the probe); if stubs or the other
 > agents cannot be written, `register.sh` ends with "Registration INCOMPLETE" and exit 1.
 
@@ -219,6 +224,8 @@ caller carries on:
    runtimes, Python requirements, uv/pipx/npm CLIs (Camofox at its pin), Go tools, release
    binaries and the public-suffix list are brought up to date;
 2. runs `scripts/smoke-test.sh` (where present) to prove the skill still works.
+
+An install you start yourself counts as the last run, so nothing repeats it in the background.
 
 Runs are exclusive (a lock, abandoned after `max_run_hours`), low-priority, never prompt (a
 privilege prompt fails instead of hanging) and log to `<data root>/MEMORY/autoupdate/`. The next

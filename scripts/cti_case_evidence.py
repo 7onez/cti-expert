@@ -28,6 +28,7 @@ import json
 import os
 import re
 
+from cti_case_meta import bare_host
 from cti_refs import load_ref
 
 _FALLBACK = {
@@ -263,10 +264,13 @@ def build_layer(case_dir, *, subjects, findings, connections, sub_by_host, benig
         key = (stype, value.lower())
         if key in by_key:
             return by_key[key]
-        if stype in ("domain", "ip") and value.lower() in sub_by_host:
-            sid = sub_by_host[value.lower()]
-            hit = next((s for s in subjects if s.get("id") == sid), None)
+        # www.example.com is the collected example.com: one subject, with the spelling seen kept as an alias
+        host = value.lower() if value.lower() in sub_by_host else bare_host(value)
+        if stype in ("domain", "ip") and host in sub_by_host:
+            hit = next((s for s in subjects if s.get("id") == sub_by_host[host]), None)
             if hit:
+                if value.lower() not in [host, *(a.lower() for a in hit["aliases"])]:
+                    hit["aliases"].append(value.lower())
                 by_key[key] = hit
                 return hit
         if value.lower() in by_label and stype not in ("social",):

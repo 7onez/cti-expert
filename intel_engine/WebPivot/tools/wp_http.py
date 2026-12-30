@@ -75,7 +75,7 @@ if _HERE not in sys.path:
 import wp_common  # noqa: E402,F401 — installs the egress proxy + the urlopen timeout floor
 from wp_common import CALL_TIMEOUT, _decode_body  # noqa: E402
 from wp_refs import load_ref, ref_path  # noqa: E402
-from wp_ua import DEFAULT_UA  # noqa: E402
+from wp_ua import DEFAULT_UA, service_ua  # noqa: E402
 try:
     import wp_egress  # noqa: E402 — per-case ledger of what left the machine (host + route only)
 except Exception:  # noqa: BLE001
@@ -231,7 +231,7 @@ def request(url: str, *, method: str = None, headers: dict = None, params=None, 
     try:
         if params:
             url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params, doseq=True)
-        hdrs = {"User-Agent": ua or DEFAULT_UA}
+        hdrs = {"User-Agent": service_ua(url) or ua or DEFAULT_UA}
         body = None
         if json_body is not None:
             body = json.dumps(json_body).encode("utf-8")

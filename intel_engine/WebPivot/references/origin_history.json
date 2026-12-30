@@ -42,6 +42,10 @@
     ]
   },
 
+  "edge_server_markers": {
+    "_comment": "Case-insensitive WHOLE-WORD names in a page's own Server header. A match means the page came from a delivery-network edge, even when an ordinary carrier announces the address. Only names that never appear on an origin server.",
+    "values": ["cdn", "jdcdn", "cloudflare", "cloudfront", "akamaighost", "bunnycdn", "keycdn", "ddos-guard", "yunjiasu", "yunjiasu-nginx"]
+  },
   "parking_markers": {
     "_comment": "Case-insensitive WHOLE-WORD names in the org / ASN-name of domain-PARKING and aftermarket farms ('sedo' matches 'Sedo GmbH', never 'Sedona Hosting'). A parked or for-sale era answers on an address shared by millions of parked names — never an operator origin, and usually the previous owner's or the registrar's era, not this operator's.",
     "values": [

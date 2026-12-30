@@ -83,7 +83,7 @@ except Exception:  # noqa: BLE001
 
 # registrable-domain reducer — reuse WebPivot's so apex logic matches the collectors exactly.
 try:
-    from wp_common import _registrable, has_known_tld as _has_known_tld  # noqa: E402
+    from wp_common import _registrable, has_known_tld as _has_known_tld, strip_www  # noqa: E402
 except Exception:
     def _registrable(host):
         parts = (host or "").strip(".").lower().split(".")
@@ -379,10 +379,24 @@ def _fresh_state(case):
     }
 
 
+def host_key(host):
+    """The one spelling of a host in `hops`: lower case, no trailing dot and no leading "www.", as in a
+    raw file's `meta.host` and in the KB. A seed pasted as www.example.com IS example.com."""
+    return strip_www(str(host or "").strip().rstrip("."))
+
+
+def _keyed_hops(hops):
+    """`hops` under host_key; two spellings of one host keep the smaller hop."""
+    out = {}
+    for k, v in (hops if isinstance(hops, dict) else {}).items():
+        if isinstance(v, int):
+            out[host_key(k)] = min(int(v), out.get(host_key(k), int(v)))
+    return out
+
+
 def _hops_and_depth(st):
     """(hops, depth) from a state dict, tolerant of an older file (no hops → every host is a seed)."""
-    hops = st.get("hops") if isinstance(st.get("hops"), dict) else {}
-    hops = {str(k).lower(): int(v) for k, v in hops.items() if isinstance(v, int)}
+    hops = _keyed_hops(st.get("hops"))
     depth = st.get("expansion_depth")
     depth = depth if isinstance(depth, int) and depth >= 0 else DEFAULT_EXPANSION_DEPTH
     return hops, depth
@@ -393,7 +407,7 @@ def is_leaf(host, hops, depth):
     new apexes. Each hop is an owner link to the PREVIOUS host, not to the seed operator. In an
     ANCHORED case (hops recorded) a host of unknown provenance is a leaf — only a recorded hop earns
     expansion; a legacy case with no hops at all treats every host as a seed (old behaviour)."""
-    return hops.get((host or "").lower(), _unknown_hop(hops, depth)) >= depth
+    return hops.get(host_key(host), _unknown_hop(hops, depth)) >= depth
 
 
 def _unknown_hop(hops, depth):
@@ -441,6 +455,7 @@ def load_state(case):
                     st["dropped"] = {}
                 if not isinstance(st.get("round"), int):
                     st["round"] = 0
+                st["hops"] = _keyed_hops(st.get("hops"))
                 return st
         except Exception:
             pass
@@ -2568,7 +2583,7 @@ def record_origin_ip_hop(case, ip, hosts):
     land (one hop past that host). An existing smaller hop is kept; unknown hosts are ignored."""
     st = load_state(case)
     hops = st.get("hops") if isinstance(st.get("hops"), dict) else {}
-    known = [int(hops[h]) for h in (str(x).lower() for x in hosts or ()) if isinstance(hops.get(h), int)]
+    known = [int(hops[h]) for h in (host_key(x) for x in hosts or ()) if isinstance(hops.get(h), int)]
     if not known:
         return None
     hop = min(known)

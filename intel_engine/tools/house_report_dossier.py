@@ -71,9 +71,56 @@ def registrant_country(w: dict) -> str:
     return cc if re.fullmatch(r"[A-Z]{2}", cc) else ""
 
 
+COMPACT_OVER = 20                  # hosts; above this, one dossier each is a catalogue nobody reads
+_SHORT_FIELDS = ("Created", "Expires", "Registrar", "Domain status", "Hosting")
+_WIDTH = {"Created": ":--------", "Expires": ":--------", "Registrar": ":----------------", "Domain status": ":--------------------------"}
+
+
+def _compact_profiles(profiles: dict) -> str:
+    """The same facts as the dossiers, turned sideways: what every host shares is said once, the
+    short fields that differ make one table, and each long field that differs gets its own."""
+    hosts, fields = list(profiles), list(next(iter(profiles.values())))
+    same = [f for f in fields if len({profiles[h][f] for h in hosts}) == 1]
+    blank = [f for f in same if profiles[hosts[0]][f] == "—"]
+    L = [f"### All {len(hosts)} hosts {{.unnumbered .unlisted}}", ""]
+    if set(same) - set(blank):
+        L += ["| Field | Value for every host |", "|:----------|:----------------------------------|"]
+        L += [f"| {f} | {profiles[hosts[0]][f]} |" for f in same if f not in blank] + [""]
+    if blank:
+        L += ["Not recorded for any host: " + ", ".join(f[:1].lower() + f[1:] if f[1:2].islower() else f for f in blank) + ".", ""]
+    short = [f for f in _SHORT_FIELDS if f in fields and f not in same]
+    if short:
+        L += ["| Host | " + " | ".join(short) + " |",
+              "|:-----------------|" + "|".join(_WIDTH.get(f, ":--------") for f in short) + "|"]
+        L += [f"| {h} | " + " | ".join(profiles[h][f] for f in short) + " |" for h in hosts] + [""]
+    for f in fields:
+        if f in same or f in short:
+            continue
+        rows = [h for h in hosts if profiles[h][f] != "—"]
+        missing = [h for h in hosts if profiles[h][f] == "—"]
+        rest, by = None, {}
+        for h in rows:
+            by.setdefault(profiles[h][f], []).append(h)
+        L += [f"### {f} {{.unnumbered .unlisted}}", ""]
+        if len(by) * 3 <= len(rows):            # few values, many hosts: one row per value
+            groups = sorted(by.items(), key=lambda kv: -len(kv[1]))
+            rest = groups.pop(0) if len(groups[0][1]) * 2 > len(rows) else None     # the rule goes last, unlisted
+            L += [f"| {f} | Hosts | Names |", "|:------------|:--:|:----------------------------|"]
+            L += [f"| {v} | {len(hs)} | {', '.join(hs)} |" for v, hs in groups]
+            L += ([f"| {rest[0]} | {len(rest[1])} | {'all other hosts' if groups else 'every host'}{' with a record' if missing else ''} |"]
+                  if rest else []) + [""]
+        else:
+            L += [f"| Host | {f} |", "|:--------|:------------------------|"]
+            L += [f"| {h} | {profiles[h][f]} |" for h in rows] + [""]
+        if missing:
+            L += [f"Not recorded for {', '.join(missing) if rest else f'the other {len(missing)} hosts'}.", ""]
+    return "\n".join(L)
+
+
 def domain_profiles_md(c: dict, load_json, escape) -> str:
-    """Rule 17: one Field · Value dossier per domain in scope."""
-    L = []
+    """Rule 17: one Field/Value dossier per domain in scope, or compact tables for a large estate."""
+    profiles: dict = {}
+    passive = bool(((c.get("scope") or {}).get("constraints") or {}).get("no_direct_contact"))
     for h in c["hosts"]:
         w = c["whois"].get(h, {})
         raw = next((load_json(p, {}) for p in c["raw"] if os.path.basename(p)[:-5].lower() == h), {}) or {}
@@ -81,7 +128,7 @@ def domain_profiles_md(c: dict, load_json, escape) -> str:
         meta = raw.get("meta") or {}
         http = a.get("http") or {}
         status = http.get("status")
-        live = (f"live (HTTP {status})" if status else "not reached") + (f", final URL `{meta['final_url']}`" if meta.get("final_url") and meta["final_url"].rstrip("/") != f"https://{h}" else "")
+        live = (f"live (HTTP {status})" if status else "not opened" if passive else "not reached") + (f", final URL `{meta['final_url']}`" if meta.get("final_url") and meta["final_url"].rstrip("/") != f"https://{h}" else "")
         if meta.get("archived_via_wayback"):
             live += " — content from web archive"
         reg = " / ".join(x for x in (w.get("registrant_name"), w.get("registrant_email"), w.get("registrant_phone")) if x) or "privacy-redacted"
@@ -112,19 +159,26 @@ def domain_profiles_md(c: dict, load_json, escape) -> str:
         for kind, ids in ((a.get("trackers") or {}).items()):
             for i in (ids if isinstance(ids, list) else [ids])[:2]:
                 distinct.append(f"{kind} `{i}`")
-        rows = [f"### {h} {{.unnumbered .unlisted}}", "", "| Field | Value |", "|:----------|:----------------------------------|",
-                f"| Status | {escape(live)} |",
-                f"| Registrar | {escape(w.get('registrar') or '—')} |",
-                f"| Created | {(w.get('created') or '—')[:10]} |",
-                f"| Expires | {(w.get('expires') or '—')[:10]} |",
-                f"| Registrant (WHOIS) | {escape(reg)} |",
-                f"| Nameservers | {escape(', '.join(w.get('name_servers') or []) or '—')} |",
-                f"| Hosting | {_hosting(raw)} |",
-                f"| TLS | {tls_s} |",
-                f"| Mail | {'; '.join(mail_s) or '—'} |",
-                f"| Tech stack | {escape(', '.join(tech) or '—')} |",
-                f"| Distinctive artifacts | {'; '.join(distinct) or '—'} |", ""]
-        L += rows
+        profiles[h] = {
+            "Status": escape(live),
+            "Registrar": escape(w.get("registrar") or "—"),
+            "Domain status": escape(", ".join(w.get("status") or []) or "—"),
+            "Created": (w.get("created") or "—")[:10],
+            "Expires": (w.get("expires") or "—")[:10],
+            "Registrant (WHOIS)": escape(reg),
+            "Nameservers": escape(", ".join(w.get("name_servers") or []) or "—"),
+            "Hosting": _hosting(raw),
+            "TLS": tls_s,
+            "Mail": "; ".join(mail_s) or "—",
+            "Tech stack": escape(", ".join(tech) or "—"),
+            "Distinctive artifacts": "; ".join(distinct) or "—",
+        }
+    if len(profiles) > COMPACT_OVER:
+        return _compact_profiles(profiles)
+    L = []
+    for h, fields in profiles.items():
+        L += [f"### {h} {{.unnumbered .unlisted}}", "", "| Field | Value |", "|:----------|:----------------------------------|"]
+        L += [f"| {f} | {v} |" for f, v in fields.items()] + [""]
     return "\n".join(L)
 
 
@@ -144,6 +198,9 @@ GLOSSARY = [
     ("TLS certificate", r"\bTLS\b|certificate", "The certificate a site presents for HTTPS. Its issuer, validity dates and SHA-256 fingerprint are recorded in public logs."),
     ("Certificate transparency", r"certificate[- ]transparency|\bCT\b", "Public, append-only logs of every certificate issued, which let anyone see when a hostname first received a certificate."),
     ("SAN", r"\bSANs?\b", "Subject Alternative Name — the list of hostnames one certificate covers; two domains on one certificate were provisioned together."),
+    ("QR code", r"\bQR\b", "A square bar code that a phone camera reads. It can hold a link or, as in device linking, a key that connects two devices."),
+    ("CTI", r"\bCTI\b", "Cyber threat intelligence: evidence about who attacks, how and with what infrastructure."),
+    ("UTC", r"\bUTC\b", "Coordinated Universal Time, the world reference clock. Every time in this report uses it unless a line says otherwise."),
     ("SHA-256 / SHA-1", r"SHA-?256|SHA-?1\b|sha256|sha1", "A cryptographic fingerprint of a file or certificate. Quoted in full so anyone holding the same bytes can re-verify it."),
     ("Favicon hash (mmh3)", r"favicon|mmh3", "A numeric fingerprint of a site's tab icon. Sites built from the same kit share it; so do sites using a common stock icon, which is why it is checked for prevalence."),
     ("DOM skeleton", r"DOM skeleton|dom_skeleton", "A fingerprint of a page's HTML structure with the text removed. Pages generated by the same template share it."),

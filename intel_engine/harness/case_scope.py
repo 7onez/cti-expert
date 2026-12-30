@@ -262,7 +262,7 @@ def resolve(case: str, root: str = ROOT, *, persist: bool = True, **given: objec
     tool_policy.json default — harness/audit.py resolve_approval_mode reads it).
     """
     prev = load(case, root) or {}
-    scope = _defaults()
+    scope = {**prev, **_defaults()}      # the owner's own keys (seed, classification, tlp) survive a rewrite
     # `stated_fields` is the honest bookkeeping this module turns on: it separates what an analyst
     # actually said from what we assumed, so a defaulted value is never rendered back to the model
     # as an answer and never activates a scope switch.

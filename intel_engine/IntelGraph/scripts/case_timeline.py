@@ -73,6 +73,11 @@ try:
 except Exception:
     def split_eras(history, current_created=None):  # degrade: everything reads as "current"
         return {"current": {"created": None}, "prior": [], "undated": {}, "basis": "no-records"}
+try:  # a registry answers for the registrable domain only, never for a host under it
+    from wp_common import _registrable  # noqa: E402
+except Exception:
+    def _registrable(host):
+        return ".".join((host or "").split(".")[-2:])
 try:
     sys.path.insert(0, os.path.join(_SKILL_ROOT, "scripts"))
     from cti_third_party_mask import mask_third_parties  # noqa: E402
@@ -272,11 +277,11 @@ def _domain_pivot_results(analysis):
 def whois_events(host, whois, out):
     if not isinstance(whois, dict):
         return
-    rdap = permalink("rdap_domain", host=host)
+    rdap = permalink("rdap_domain", host=_registrable(host))
     created, expires = parse_dt(whois.get("created")), parse_dt(whois.get("expires"))
     if created:
         out.append(_ev(host, "registration", created, expires,
-                       label="registered" + (f" · {whois['registrar']}" if whois.get("registrar") else ""),
+                       label="registered" + (f" with {whois['registrar']}" if whois.get("registrar") else ""),
                        detail=f"created {iso(created, day=True)}"
                               + (f" → expires {iso(expires, day=True)}" if expires else ""),
                        source="whois_registrar", url=rdap,
@@ -292,6 +297,8 @@ def whois_events(host, whois, out):
                        detail="registrar/registry record changed (NS, privacy, renewal…)",
                        source="whois_registrar", url=rdap,
                        value={"registrar": whois.get("registrar")}))
+    if out and created and any("hold" in str(s).lower() for s in whois.get("status") or []):
+        next(e for e in reversed(out) if e["host"] == host and e["kind"] == "registration")["on_hold"] = True
 
     # registrant eras from WHOIS history: whois_eras.split_eras decides which registration-day
     # bucket is the CURRENT owner's; a record from an OLDER bucket is a previous owner (drop-catch
@@ -360,7 +367,7 @@ def cert_events(host, analysis, out, max_certs=12):
             issuer = (c.get("issuer") or "").replace("C=US, O=", "").split(",")[0].strip()
             names = c.get("names") or []
             out.append(_ev(host, "cert", nb, na,
-                           label=f"cert [{issuer or 'unknown CA'}]",
+                           label=f"certificate issued, issuer {issuer or 'unknown'}",
                            detail=f"{len(names)} name(s): {', '.join(names[:4])}"
                                   + ("…" if len(names) > 4 else ""),
                            source="certificate_transparency",
@@ -545,7 +552,7 @@ def urlscan_hostname_events(host, analysis, out):
                                   f"{_since(e, first)} → {iso(last, day=True) if last else 'open'}"
                                   " — a registrar-parking NS before the current registration is the "
                                   "previous owner's era, not this operator's",
-                           source="urlscan", url=permalink("rdap_domain", host=host),
+                           source="urlscan", url=permalink("rdap_domain", host=_registrable(host)),
                            value={"ns": ns, "index": "urlscan_hostname",
                                   "left_censored": bool(e.get("first_seen_open"))}))
 
@@ -683,8 +690,9 @@ def correlate(events):
     out["whois_update_cohorts"] = [
         {"date": d, "hosts": sorted({e["host"] for e in g}),
          "registrars": sorted({(e.get("value") or {}).get("registrar") or "?" for e in g}),
-         "reading": "same-day WHOIS update across DIFFERENT registrars is an operator action; "
-                    "across ONE registrar it is more likely a registrar-side event (system "
+         "reading": "check the domain status first: a hold status means the update is a suspension. "
+                    "Without one, a same-day update across DIFFERENT registrars is likely one owner's "
+                    "action; across ONE registrar it is more likely a registrar-side event (system "
                     "migration, DNSSEC, bulk privacy toggle) — discount it"}
         for d, g in sorted(by_upd.items()) if d and len({e["host"] for e in g}) > 1]
 
@@ -841,6 +849,80 @@ def markdown(events, corr, title, observed):
     return "\n".join(L)
 
 
+def _render_estate(events, hosts, stem, title, subtitle, lang, source, grading, date):
+    """A large estate: every host on one thin row, from its registration to the day of the report, or to
+    the day the registration lapsed. A future expiry date is left out, because it repeats the registration
+    a year later and squeezes the rest."""
+    import matplotlib.pyplot as plt
+    import matplotlib.dates as mdates
+    from matplotlib.patches import Patch
+    from matplotlib.lines import Line2D
+    from theme import apply_theme, PALETTE, caption, save_dual, title_block
+    apply_theme(lang=lang)
+    vi = lang == "vi"
+    now = max([e["_start"] for e in events] + [datetime.now(timezone.utc)])
+    first = sorted(min(e["_start"] for e in events if e["host"] == h) for h in hosts)
+    left = first[len(first) // 20]                # the few oldest hosts must not squeeze all the others
+    left -= max((now - left) * 0.03, timedelta(days=2))
+    fig, ax = plt.subplots(figsize=(7.6, 0.128 * len(hosts) + 1.5))
+    ax.grid(axis="x")
+    ax.grid(axis="y", visible=False)
+    row = {h: i for i, h in enumerate(reversed(hosts))}
+    marks = {"whois_updated": ("d", PALETTE["brick"], "cập nhật WHOIS" if vi else "WHOIS updated"),
+             "expired": ("X", PALETTE["ink"], "đăng ký đã hết hạn" if vi else "registration lapsed"),
+             "urlscan_scan": ("o", PALETTE["primary"], "lượt quét công khai" if vi else "public scan"),
+             "wayback_capture": ("s", PALETTE["olive"], "bản lưu trữ web" if vi else "web-archive copy")}
+    used, held = set(), set()
+    changed = {e["host"]: e["_start"] for e in events if e["kind"] == "whois_updated"}
+    for e in events:
+        y = row[e["host"]]
+        if e["kind"] == "registration":
+            start, stop = max(e["_start"], left), now
+            if e.get("on_hold"):                # a suspension is the last change of a domain on hold
+                stop = changed.get(e["host"]) or start
+                dated = stop - e["_start"] > timedelta(hours=1)
+                held.add(dated)
+                ax.barh(y, mdates.date2num(now) - mdates.date2num(stop if dated else start), left=mdates.date2num(stop if dated else start),
+                        height=0.56, facecolor="#f7f4ee", edgecolor=PALETTE["grid"],
+                        linewidth=0.5, hatch=None if dated else "//////")
+                if not dated:
+                    stop = None
+            if stop:
+                stop = max(min(stop, e["_end"] or stop), start)
+                ax.barh(y, mdates.date2num(stop) - mdates.date2num(start), left=mdates.date2num(start), height=0.56,
+                        color=PALETTE["sand"], linewidth=0)
+            if e["_start"] < left:              # older than the chart: the row says so in words
+                dates = [d for d in (e["_start"], e["_end"]) if d and d < left]
+                ax.text(mdates.date2num(left) + 0.4, y, "\u25c2 " + " – ".join(iso(d, day=True) for d in dates), fontsize=5.5, va="center", color=PALETTE["ink"])
+        elif e["kind"] in marks and e["_start"] >= left:
+            used.add(e["kind"])
+            m, col, _ = marks[e["kind"]]
+            ax.plot(mdates.date2num(e["_start"]), y, marker=m, markersize=3.6, color=col, markeredgewidth=0, zorder=5)
+    ax.set_xlim(mdates.date2num(left), mdates.date2num(now) + 0.8)
+    ax.set_ylim(-0.8, len(hosts) - 0.2)
+    ax.set_yticks(range(len(hosts)))
+    ax.set_yticklabels(list(reversed(hosts)), fontsize=6.4)
+    ax.tick_params(axis="y", length=0)
+    ax.xaxis_date()
+    ax.xaxis.set_major_locator(mdates.AutoDateLocator(maxticks=7))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d %b %Y" if not vi else "%d/%m/%Y"))
+    ax.tick_params(axis="x", labelsize=7.5)
+    handles = [Patch(facecolor=PALETTE["sand"], label="hoạt động" if vi else "registered and not on hold")]
+    if True in held:
+        handles.append(Patch(facecolor="#f7f4ee", edgecolor=PALETTE["grid"], label="bị tạm ngưng" if vi else "on hold"))
+    if False in held:
+        handles.append(Patch(facecolor="#f7f4ee", edgecolor=PALETTE["grid"], hatch="//////",
+                             label="bị tạm ngưng, không rõ ngày" if vi else "on hold, date not recorded"))
+    handles += [Line2D([], [], marker=marks[k][0], linestyle="none", markersize=4.5, color=marks[k][1], markeredgewidth=0, label=marks[k][2])
+                for k in marks if k in used]
+    ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(0, -0.45 / fig.get_figheight()), ncol=3, frameon=False, fontsize=7.5)
+    title_block(ax, title, subtitle)
+    caption(fig, source, grading, date or iso(now, day=True), lang)
+    outs = save_dual(fig, stem)
+    plt.close(fig)
+    return outs
+
+
 def render(events, stem, title, subtitle=None, lang="en", source="", grading="", date="",
            max_lanes=24):
     """Swimlane: one lane per host, one sub-track per interval kind, markers for point events."""
@@ -859,6 +941,8 @@ def render(events, stem, title, subtitle=None, lang="en", source="", grading="",
         first_seen.setdefault(e["host"], e["_start"])
         first_seen[e["host"]] = min(first_seen[e["host"]], e["_start"])
     hosts = sorted(first_seen, key=lambda h: first_seen[h])
+    if len(hosts) > max_lanes and sum(e["kind"] == "registration" for e in events) * 2 > len(hosts):
+        return _render_estate(events, hosts, stem, title, subtitle, lang, source, grading, date), []
     dropped_lanes = hosts[max_lanes:]
     hosts = hosts[:max_lanes]
     lane = {h: i for i, h in enumerate(reversed(hosts))}

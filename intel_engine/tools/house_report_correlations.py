@@ -96,8 +96,9 @@ def _truthy(v) -> bool:
     return v is True or str(v).strip().lower() == "true"
 
 
-def temporal_correlations_md(ledger_md: str, escape, events: dict | None = None) -> str:
-    """Tables + one judgment sentence per non-empty correlation; empty ones named in one line."""
+def temporal_correlations_md(ledger_md: str, escape, events: dict | None = None, held: set | None = None) -> str:
+    """Tables + one judgment sentence per non-empty correlation; empty ones named in one line.
+    `held` = hosts whose registration carries a hold status: their updates are suspensions."""
     secs = correlations_from_events(events) if events else _parse_correlations(ledger_md)
     if not secs:
         return ""
@@ -157,10 +158,16 @@ def temporal_correlations_md(ledger_md: str, escape, events: dict | None = None)
                          "and is not weighed as a link on its own.")
             L += [head, ""]
         elif low.startswith("same-day whois"):
-            L += [("All updates fall inside one registrar, so a registrar-side event (system migration, privacy toggle) "
+            hit = {h for it in items for h in it["hosts"]}
+            stopped = hit & set(held or ())
+            L += [(f"{'All' if len(stopped) == len(hit) else len(stopped)} of these {len(hit)} domains now carry a hold status, "
+                   "so a suspension explains the updates better than an action by the owner. They are not weighed as a link."
+                   if len(stopped) * 2 > len(hit) else
+                   "All updates fall inside one registrar, so a registrar-side event (system migration, privacy toggle) "
                    "explains them as well as an operator action does — discounted as a link."
                    if len(regs_all) <= 1 else
-                   "Updates on one day across different registrars are an operator action, not a registrar event."), ""]
+                   "The updates run across different registrars, so no single registrar's system explains them. One owner "
+                   "acting on all of the domains would, and so would one abuse report sent to every registrar."), ""]
     if empty:
         L += [f"No {', '.join(empty[:-1])}{' or ' if len(empty) > 1 else ''}{empty[-1]} could be derived from the collected dates.", ""]
     return "\n".join(L).strip()

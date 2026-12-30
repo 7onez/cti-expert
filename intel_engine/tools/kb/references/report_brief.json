@@ -37,17 +37,17 @@
   },
 
   "furniture": {
-    "_comment": "Generated wording per language. title_suffix is appended to the full report's title; closing names the full report ({full_name}). The brief's language is the explicit argument, else the full report's frontmatter `lang`, else Vietnamese when a Vietnamese block heading matched, else English.",
+    "_comment": "Generated wording per language. label says what the document is, for the formats whose cover does not read `audience` (the web page, the root Word export); closing names the full report ({full_name}). The brief's language is the explicit argument, else the full report's frontmatter `lang`, else Vietnamese when a Vietnamese block heading matched, else English.",
     "en": {"found": "What we found", "limits": "Limits of the evidence", "recommend": "What we recommend",
-           "title_suffix": " — Executive brief",
+           "label": "Executive briefing",
            "closing": "The full report, {full_name}, holds the evidence, sources and grades."},
     "vi": {"found": "Những gì chúng tôi phát hiện", "limits": "Giới hạn của bằng chứng",
-           "recommend": "Khuyến nghị của chúng tôi", "title_suffix": " — Bản tóm tắt",
+           "recommend": "Khuyến nghị của chúng tôi", "label": "Báo cáo tóm tắt cho lãnh đạo",
            "closing": "Báo cáo đầy đủ, {full_name}, chứa bằng chứng, nguồn và mức đánh giá."}
   },
 
   "frontmatter_keys": {
-    "_comment": "Full-report frontmatter keys copied into the brief (title is rewritten with the suffix; audience is always executive).",
+    "_comment": "Full-report frontmatter keys copied into the brief (with the title; audience is always executive).",
     "values": ["case_id", "classification", "date", "basis", "lang", "report_id"]
   }
 }

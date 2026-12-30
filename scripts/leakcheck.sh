@@ -88,6 +88,7 @@ PUBLIC_CONST="$PUBLIC_CONST"'|THPvaUhoh2Qn2y9THCZML3H815hhFhn5YC'
 PUBLIC_CONST="$PUBLIC_CONST"'|2801884530@qq\.com'
 ALLOW="$ALLOW|$PUBLIC_CONST"
 
+S='[ .-]'   # what people put between the digits of a phone number
 HITS="$(
   {
     # personal mail providers — case-insensitive is safe here
@@ -95,6 +96,14 @@ HITS="$(
     # analytics / wallets / case IDs — case-SENSITIVE, anchored on word boundaries
     grep -nE '\b(G-[A-Z0-9]{10}|GTM-[A-Z0-9]{7}|UA-[0-9]{6,}|0x[a-fA-F0-9]{40}|T[A-Za-z0-9]{33})\b' "$F"
     grep -nE '\bCASE-20[0-9]{2}' "$F"
+    # logins: a URL that carries one, or a proxy line (host:port:user:password). `user:pass@` is the
+    # one placeholder: never write an invented password, nobody can tell it from a real one.
+    grep -nE '[A-Za-z][A-Za-z0-9+.-]*://[^]/[:space:]@:"<>{}$()[]+:[^]/[:space:]@"<>{}$()[]+@' "$F" | grep -vF '//user:pass@'
+    grep -nE "(^|[^A-Za-z0-9.-])[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+:[0-9]{2,5}:[A-Za-z][^:[:space:]\"'\`]{2,}:[^:[:space:]\"'\`]{6,}" "$F"
+    # Vietnamese mobile numbers, in the ways people group the digits: coordinates, IBANs and UUIDs do
+    # not fit. A run of zeros, or 1 to 7 in order, marks a made-up number.
+    grep -nE "(^|[^0-9A-Za-z.-])(\\+?84|0)${S}?[35789][0-9]([0-9]{7}|[0-9]${S}[0-9]{3}${S}?[0-9]{3}|[0-9](${S}[0-9]{2}){3}|${S}[0-9]{3}${S}?[0-9]{4}|${S}[0-9]{3}(${S}[0-9]{2}){2}|${S}[0-9]{4}${S}[0-9]{3}|[0-9]{2}${S}[0-9]{5})([^0-9A-Za-z-]|$)" "$F" \
+      | grep -vE "0${S}?000${S}?000|1${S}?2${S}?3${S}?4${S}?5${S}?6${S}?7"
   } 2>/dev/null | grep -viE "$ALLOW" | sort -u
 )"
 

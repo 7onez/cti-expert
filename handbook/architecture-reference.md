@@ -7,7 +7,9 @@ anti-drift rules; `connectors/intel-backend.md` covers the backend tiers and the
 ```
 cti-expert/
 ├── SKILL.md                    This file
-├── README.md                   User-facing overview
+├── README.md                   One-page introduction (also .vi and .zh-CN)
+├── CHANGELOG.md                What changed in each version (translations in docs/)
+├── docs/guide.md               Full user guide: install, commands, report formats (also .vi and .zh-CN)
 │
 ├── engine/                     Case data model and state management
 │   ├── case-schema.json        Subject and finding data structures

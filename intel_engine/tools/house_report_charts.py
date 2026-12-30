@@ -118,7 +118,7 @@ def confidence_md(figs: dict, observed: str) -> str:
     if not p:
         return ""
     return (f"![The case's findings placed on both scales at once — ICD-203 likelihood along the bottom, "
-            f"Admiralty source reliability down the side; each marker is one finding, coloured by severity. "
+            f"Admiralty source reliability down the side; each marker gives the number of findings at that point, coloured by severity. "
             f"Observed {observed}.]({os.path.basename(p)})")
 
 
@@ -136,27 +136,24 @@ def heatmaps_md(figs: dict, observed: str) -> str:
         L += [f"![Registration heatmap — estate domains registered per month. Observed {observed}.]"
               f"({os.path.basename(figs['fig_registrations'])}){{width=85%}}", ""]
     if figs.get("fig_cooccurrence"):
-        L += [f"![Domain × shared-indicator matrix — a filled cell means the domain carries that indicator. "
-              f"Only indicators shared by two or more estate hosts are shown, and none that the false-positive "
-              f"control excluded (shared providers, kit defaults, saturated favicons); a domain whose registration "
-              f"is privacy-redacted has no such indicator and is absent. Observed {observed}.]"
+        L += [f"![Which domains carry which shared indicator. A filled cell means the domain carries it. Indicators that "
+              f"the false-positive control excluded, and domains without a shared indicator, are left out. "
+              f"Observed {observed}.]"
               f"({os.path.basename(figs['fig_cooccurrence'])}){{width=85%}}", ""]
     return "\n".join(L).rstrip()
 
 
 def missing_md(figs: dict) -> str:
-    """One line naming the analytic figures that could not be drawn (Rule 19)."""
+    """One line naming the analytic figures that a tool failed to draw (Rule 19)."""
     notes = figs.get("_notes") or {}
     names = {"fig_confidence": "confidence scatter", "fig_registrations": "registration heatmap",
              "fig_cooccurrence": "shared-indicator matrix", "fig_entity_map": "entity relationship map"}
     gone = [names[n] for n in FIGURES if not figs.get(n)]
-    if not gone:
-        return ""
+    if not gone or not any(k in notes for k in ("report_json", "interpreter", "render")):
+        return ""                              # nothing to draw is no gap: the text says what was not found
     # Rule 12: the detail (interpreter, tracebacks, paths) goes to stderr in build_figures; the body
     # gets a closed phrase only.
-    tooling = any(k in notes for k in ("report_json", "interpreter", "render"))
-    return ("Not drawn for this build: " + ", ".join(gone)
-            + (" (not rendered in this build)." if tooling else " (nothing to draw from the collected data)."))
+    return "Not drawn for this build: " + ", ".join(gone) + " (not rendered in this build)."
 
 
 # --------------------------------------------------------------------------- relationship card maps

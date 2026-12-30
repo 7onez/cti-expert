@@ -182,6 +182,7 @@ def main(argv):
     ap.add_argument("--caption", help="caption applied to explicitly-listed images")
     ap.add_argument("--host", help="host tag applied to explicitly-listed images")
     ap.add_argument("--source-url", help="source_url applied to explicitly-listed images")
+    ap.add_argument("--captured-at", help="capture time (UTC, ISO 8601) of explicitly-listed images; default: file time")
     ap.add_argument("--finding", help="finding_id to tag every produced entry (backs a finding)")
     ap.add_argument("--subject", help="subject_id to tag every produced entry")
     ap.add_argument("--into", help="merge into this report JSON's evidence_images and write back")
@@ -189,7 +190,7 @@ def main(argv):
 
     entries = []
     for p in a.images:
-        e = _entry(p, caption=a.caption, host=a.host, source_url=a.source_url,
+        e = _entry(p, caption=a.caption, host=a.host, source_url=a.source_url, captured_at=a.captured_at,
                    finding_id=a.finding, subject_id=a.subject)
         if e:
             entries.append(e)
