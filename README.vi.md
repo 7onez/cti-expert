@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://github.com/7onez/cti-expert/releases/download/demo-media/hero-vi.webp" width="100%" alt="CTI Expert: một đường link, một báo cáo hoàn chỉnh">
+<img src="https://github.com/7onez/cti-expert/releases/download/demo-media/hero-vi.webp" width="100%" alt="CTI Expert: một manh mối, một báo cáo hoàn chỉnh">
 
 <p><b>Skill miễn phí, mã nguồn mở cho Claude Code, dùng cho tình báo mối đe dọa và điều tra OSINT</b></p>
 
@@ -30,7 +30,7 @@ Chỉ cần đưa cho CTI Expert một đường link, địa chỉ email, tên 
 <a href="docs/changelog.vi.md"><b>Lịch sử cập nhật</b></a>
 </p>
 
-https://github.com/user-attachments/assets/1a50784a-990b-4bb6-b7ab-48d5ad4a9956
+https://github.com/user-attachments/assets/615190b4-2ea4-4d8e-a8f6-74139ecb5641
 
 ## Một vụ thật, bắt đầu từ một đường link
 

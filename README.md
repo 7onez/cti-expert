@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://github.com/7onez/cti-expert/releases/download/demo-media/hero-en.webp" width="100%" alt="CTI Expert: one link, one full report">
+<img src="https://github.com/7onez/cti-expert/releases/download/demo-media/hero-en.webp" width="100%" alt="CTI Expert: one clue, one full report">
 
 <p><b>A free, open-source Claude Code skill for threat intelligence and OSINT</b></p>
 
@@ -30,7 +30,7 @@ Give CTI Expert a link, email address, username, phone number, crypto wallet or 
 <a href="CHANGELOG.md"><b>Changelog</b></a>
 </p>
 
-https://github.com/user-attachments/assets/e62bbb56-944d-4b72-a73b-ac523d3117ac
+https://github.com/user-attachments/assets/cfc8e2f4-123f-4c41-a362-e14318c67014
 
 ## A real case, from one link
 
