@@ -51,11 +51,45 @@ Multi-vector reconnaissance on any target type — person, domain, organization,
 </tr>
 </table>
 
-**Demo:** [a full case end to end](https://github.com/7onez/cti-expert/releases/download/demo-media/demo-full-case.gif) · [building the CTI report](https://github.com/7onez/cti-expert/releases/download/demo-media/demo-cti-report.gif)
-
 ## Installation
 
-> **Recommended:** Use **Claude Code CLI** — it gives you the full terminal workflow, persistent sessions, and direct skill invocation. [Download here](https://docs.anthropic.com/en/docs/claude-code/overview) or run `npm install -g @anthropic-ai/claude-code`.
+### One command (recommended)
+
+macOS, Linux and WSL:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/7onez/cti-expert/main/get.sh | bash
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1 | iex
+```
+
+The installer works in this order:
+
+1. It checks the free disk space, then asks before it installs Claude Code or, on a Mac, Homebrew. It adds Git if it is missing.
+2. It downloads CTI Expert to `~/.claude/skills/cti-expert` (on Windows, `%USERPROFILE%\.claude\skills\cti-expert`).
+3. It installs the tools and Python packages with `scripts/install.sh` or `scripts\install.ps1`. On macOS and Linux your computer may ask for your password once.
+4. It runs `scripts/register.sh`, which adds the `/cti` commands to Claude Code and to every other coding agent it finds.
+
+Restart your coding agent, then type `/cti example.com`.
+
+- **Update:** run the same command again. Your cases, notes and API keys stay as they are. If the update would change a file you edited yourself, the installer says so and leaves your copy as it is.
+- **Add the optional tools** (see [Installer Options](#installer-options)):
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/7onez/cti-expert/main/get.sh | bash -s -- --all
+  ```
+
+  ```powershell
+  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1))) -All
+  ```
+- **Windows with WSL:** inside WSL the first command only serves coding agents that run in WSL. For Claude Code on Windows itself, use PowerShell.
+- **Read it before you run it:** [`get.sh`](../get.sh) and [`get.ps1`](../get.ps1).
+
+The rest of this chapter covers the plugin, installing by hand, the options and other coding agents.
 
 ### Option A &mdash; Install as a Claude Code plugin
 
@@ -84,9 +118,9 @@ The session-start hook, the MCP server and the CLI dispatcher set this up on fir
 - `python3 intel_engine/tools/data_home.py` shows the data root in use.
 - `claude plugin uninstall` leaves the data root in place.
 
-A clone (Option B) is never relinked: its stores stay in the checkout and `git pull` leaves them alone.
+A clone (made by the one command, or by hand in Option B) is never relinked: its stores stay in the checkout and `git pull` leaves them alone.
 
-### Option B &mdash; Clone and run the installer (full workflow)
+### Option B &mdash; Install by hand, step by step
 
 ### Why Claude Code CLI?
 
@@ -113,10 +147,14 @@ The entire CTI Expert workflow is optimized for Claude Code CLI. The CLI gives y
 ### Step 1 &mdash; Install Claude Code CLI
 
 ```bash
-npm install -g @anthropic-ai/claude-code
+curl -fsSL https://claude.ai/install.sh | bash    # macOS, Linux, WSL
 ```
 
-> Requires Node.js 22+. Full docs: [docs.anthropic.com/en/docs/claude-code/overview](https://docs.anthropic.com/en/docs/claude-code/overview)
+```powershell
+irm https://claude.ai/install.ps1 | iex           # Windows PowerShell
+```
+
+> Full docs: [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup)
 
 ### Step 2 &mdash; Clone + All-in-One Installer
 
@@ -188,7 +226,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -All         # + Ev
 
 | Flag | What it installs | Size |
 |------|-----------------|------|
-| *(none)* | Python packages, whois, dig, asn, jq, exiftool, maigret, sherlock, holehe, h8mail, theHarvester, waymore, xeuledoc, agentflow, Camofox browser (npm `camofox-browser` + the Camoufox engine it downloads; opt out `NO_CAMOFOX=1`) | up to 10 GB on a new machine, 2.5 GB of it for the browser |
+| *(none)* | Python packages, whois, dig, asn, jq, exiftool, maigret, sherlock, holehe, h8mail, theHarvester, waymore, xeuledoc, agentflow, Camofox browser (npm `camofox-browser` + the Camoufox engine it downloads; opt out `NO_CAMOFOX=1`) | up to 12 GB on a new machine, 2.5 GB of it for the browser |
 | `--go` | subfinder, amass, gau, gitleaks, httpx, trufflehog, phoneinfoga | +150 MB |
 | `--telegram` | telethon, opentele2, qrcode[pil], python-socks[asyncio] into the venv (then, in your terminal with a dedicated research account: `python3 scripts/backend/intel.py telegram login --qr --profile desktop`; TELEGRAM_API_ID/HASH optional with opentele2; against Telegram's API terms) | +10 MB |
 | `--ghunt` | GHunt as an isolated CLI (then `ghunt login` with a research Google account) | +30 MB |
@@ -208,7 +246,7 @@ bash ~/.claude/skills/cti-expert/scripts/register.sh
 cd ~/.claude/skills/cti-expert && uv venv && uv pip install -r requirements.txt
 ```
 
-> **Windows (native PowerShell):** run `register.sh` from **Git Bash** — its `~` is `%USERPROFILE%`, where Windows-native Claude Code, Codex, Cursor, Gemini … read their config. **Not WSL:** inside WSL `~` is the Linux home, so a WSL run registers only agents that themselves run inside WSL. Git Bash's `ln -s` silently copies by default, so `register.sh` asks for real Windows symlinks (they need **Developer Mode** or an admin shell) and, when Windows refuses, writes pointer stubs instead — either way the commands follow `git pull`; enable Developer Mode and re-run to upgrade stubs to links. Stubs and the other agents need Python 3.10+ — the repo `.venv` (`.venv\Scripts\python.exe`), `python3`, `python` or the `py` launcher, tried in that order; if none runs, `register.sh` prints **Registration INCOMPLETE** and exits 1 instead of claiming success. The other-agent step alone also runs natively with `py scripts\register_agents.py`. Then, on every platform, **restart each agent** so the skill and commands load at startup.
+> **Windows (native PowerShell):** run `register.sh` from **Git Bash** — its `~` is `%USERPROFILE%`, where Windows-native Claude Code, Codex, Cursor, Gemini … read their config. **Not WSL:** inside WSL `~` is the Linux home, so a WSL run registers only agents that themselves run inside WSL. Git Bash's `ln -s` silently copies by default, so `register.sh` asks for real Windows symlinks (they need **Developer Mode** or an admin shell) and, when Windows refuses, writes pointer stubs instead — either way the commands follow `git pull`; enable Developer Mode and re-run to upgrade stubs to links. Stubs and the other agents need Python 3.10+ — the repo `.venv`, the shared one the installer builds (`~/.claude/skills/.venv`), `python3`, `python` or the `py` launcher, tried in that order; if none runs, `register.sh` prints **Registration INCOMPLETE** and exits 1 instead of claiming success. The other-agent step alone also runs natively with `py scripts\register_agents.py`. Then, on every platform, **restart each agent** so the skill and commands load at startup.
 
 > **Uninstall:** `bash scripts/register.sh --uninstall` removes the Claude Code links that point into this clone and every stub `register_agents.py` wrote. A same-named command or skill you wrote yourself is never touched — on install or on uninstall.
 
@@ -281,35 +319,11 @@ python3 scripts/register_agents.py --uninstall       # remove every stub this sc
 
 > Download: [claude.ai/download](https://claude.ai/download) &mdash; available for **macOS** and **Windows**
 
-**Step-by-step (no terminal needed):**
-
 1. **Install Claude Code Desktop** &mdash; Download from [claude.ai/download](https://claude.ai/download) and install the app
-2. **Download CTI Expert** &mdash; Go to the [GitHub repository](https://github.com/7onez/cti-expert), click the green **"Code"** button, then select **"Download ZIP"**
-3. **Extract to your skills folder** &mdash; Unzip the downloaded file, then move the extracted folder to your skills directory and rename it to `cti-expert`:
-
-   | Platform | How to navigate |
-   |----------|----------------|
-   | **macOS** | Open **Finder** &rarr; Press **Shift + Cmd + G** &rarr; Type `~/.claude/skills/` &rarr; Press **Go** &rarr; Move the folder here |
-   | **Windows** | Open **File Explorer** &rarr; Type `%USERPROFILE%\.claude\skills\` in the address bar &rarr; Press **Enter** &rarr; Move the folder here |
-
-   > **Note:** If the `skills` folder does not exist, create it inside the `.claude` folder first.
-
-4. **Run the installer + register** &mdash; Open the Claude Code Desktop terminal and run:
-
-   ```bash
-   bash ~/.claude/skills/cti-expert/scripts/install.sh      # OSINT tools
-   bash ~/.claude/skills/cti-expert/scripts/register.sh     # skill + 9 commands + MCP + other agents
-   ```
-
-   Or on Windows PowerShell (Python deps + the other agents; run `register.sh` from Git Bash — not WSL — for the Claude Code links):
-
-   ```powershell
-   pip3 install -r "$env:USERPROFILE\.claude\skills\cti-expert\scripts\requirements.txt"
-   py "$env:USERPROFILE\.claude\skills\cti-expert\scripts\register_agents.py"   # /cti for the other agents
-   ```
-
-5. **Restart Claude Code Desktop** &mdash; Close and reopen the app
-6. **Verify** &mdash; Type `/cti-status` in the chat to confirm the skill and commands loaded (or `/cti-expert` to load the skill directly)
+2. **Open a terminal** &mdash; On macOS press **Cmd + Space** and type `Terminal`. On Windows open the **Start** menu and type `PowerShell`
+3. **Run the installer** &mdash; Paste the [one command](#one-command-recommended) for your system and wait about 15 minutes
+4. **Restart Claude Code Desktop** &mdash; Close and reopen the app
+5. **Verify** &mdash; Type `/cti-status` in the chat to confirm the skill and commands loaded (or `/cti-expert` to load the skill directly)
 
 <details>
 <summary><b>System Requirements</b></summary>
@@ -323,25 +337,22 @@ python3 scripts/register_agents.py --uninstall       # remove every stub this sc
 | Go | 1.21+ (only with `--go` / `--all`) | Installed from go.dev (checksum-verified) when missing; `GOTOOLCHAIN=auto` fetches the newer toolchains the tools ask for |
 | pandoc | 3.0+ | PDF/DOCX reports; the upstream release is installed when the distro's is older (Ubuntu 22.04 ships 2.9) |
 | pip packages | See `requirements.txt` | Charts, diagrams, styling |
-| git | Any | Clone the repository |
+| git | Any | Downloads and updates CTI Expert; the one-command installer adds it when it is missing |
 
 </details>
 
 ## Quick Start
 
 > [!TIP]
-> **New here, or on a fresh VPS?** The steps below take you from an empty box to a finished case. Installing takes about 10 minutes. No API keys needed for core.
+> **New here, or on a fresh VPS?** The steps below take you from an empty box to a finished case. Installing takes about 15 minutes. No API keys needed for core.
 
 ```bash
-# 1 — install the tools (Linux/macOS): Python + ffmpeg + Node + all OSINT tools
-git clone https://github.com/7onez/cti-expert.git ~/.claude/skills/cti-expert
-bash ~/.claude/skills/cti-expert/scripts/install.sh
-# 2 — register the skill + 9 /cti* commands + MCP with Claude Code and every other agent found, then RESTART them
-bash ~/.claude/skills/cti-expert/scripts/register.sh
-#     (Windows: run register.sh from Git Bash, not WSL — WSL's ~ is the Linux home. Codex: the command is $cti.)
-# 3 — investigate anything (keyless, runs to closure):
+# 1 — install everything (macOS, Linux, WSL), then RESTART your coding agent
+curl -fsSL https://raw.githubusercontent.com/7onez/cti-expert/main/get.sh | bash
+#     (Windows PowerShell: irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1 | iex)
+# 2 — investigate anything (keyless, runs to closure). In Codex the command is $cti.
 /cti example.com
-# 4 — optional: unlock reverse pivots + image vision
+# 3 — optional: unlock reverse pivots + image vision
 /apikeys set shodan <KEY>     # host / favicon reverse
 /apikeys set gemini <KEY>     # image OCR, sign/landmark read, A-V transcription
 ```

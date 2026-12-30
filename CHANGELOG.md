@@ -58,6 +58,8 @@ What changed in each version of CTI Expert.
 | **Complete reports on a new machine** | Commands use the Python packages the installer adds | After a normal install the commands ran in the system Python, which has none of the packages: `/cti` could not reach Claude, and reports came out without their timeline figure and with a plainer Word file. `intel.py` now finds the packages `install.sh` adds. `INTEL_PY` still overrides it. |
 | **Neutral report marking** | Unmarked cases get `TLP:AMBER` | The previous default was a US government marking. A marking set in the case, or with `--classification`, is kept in every format. |
 | **Shorter README, full guide** | Start on one page and look up the rest in the guide | The README has a short film, a sample case and the install steps. The complete reference moved to [`docs/guide.md`](docs/guide.md) and the version history to this file, both in 3 languages. The ANY.RUN notes now say that uploads are public in the default automatic mode. |
+| **Install with one command** | `get.sh` for macOS, Linux and WSL, `get.ps1` for Windows PowerShell | [`get.sh`](get.sh) and [`get.ps1`](get.ps1) download CTI Expert, install its tools and add `/cti` to every coding agent they find. Run the same command again to update. Files you edited yourself are never overwritten. On Windows there is no separate Git Bash step any more, and the commands are added even when the computer has no Python of its own. |
+| **Stricter leak check** | Proxy logins and Vietnamese phone numbers are caught before a commit | `scripts/leakcheck.sh` flags a link or proxy line that carries a password, and real mobile numbers in every common spelling. The example values listed in `CLAUDE.md` pass. |
 
 ## v2.12
 

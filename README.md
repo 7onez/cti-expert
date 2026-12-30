@@ -69,9 +69,35 @@ The link led to a fake WhatsApp Web sign-in page. Scanning its QR code would hav
 
 ## Install
 
-You need [Claude Code](https://code.claude.com/docs/en/overview) and up to 10 GB of free disk space. Most of it is for the browser CTI Expert uses to open web pages and the software that makes the PDF. Installing takes about 10 minutes.
+One command installs everything: CTI Expert, the tools it uses and the `/cti` commands. It takes about 15 minutes and up to 12 GB of disk space, most of it for the browser CTI Expert uses to open web pages and the software that makes the PDF.
 
-**macOS, Linux, or Windows with Git Bash**
+**macOS, Linux and WSL**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/7onez/cti-expert/main/get.sh | bash
+```
+
+**Windows PowerShell**
+
+```powershell
+irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1 | iex
+```
+
+Restart [Claude Code](https://code.claude.com/docs/en/overview), then type:
+
+```text
+/cti example.com
+```
+
+If you don't have Claude Code yet, the installer offers to install it. It also adds `/cti` to Codex, Cursor, Gemini CLI, GitHub Copilot CLI and other coding agents it finds on your computer. In Codex, type `$cti`.
+
+To update, run the same command again.
+
+<details>
+<summary><b>Install step by step</b></summary>
+<br>
+
+macOS, Linux and WSL:
 
 ```bash
 git clone https://github.com/7onez/cti-expert.git ~/.claude/skills/cti-expert
@@ -79,17 +105,7 @@ bash ~/.claude/skills/cti-expert/scripts/install.sh     # tools and Python packa
 bash ~/.claude/skills/cti-expert/scripts/register.sh    # adds the /cti commands
 ```
 
-Restart Claude Code, then type:
-
-```text
-/cti example.com
-```
-
-`register.sh` also adds `/cti` to Codex, Cursor, Gemini CLI, GitHub Copilot CLI and other coding agents it finds on your computer. In Codex, type `$cti`.
-
-<details>
-<summary><b>Windows PowerShell</b></summary>
-<br>
+Windows PowerShell:
 
 ```powershell
 git clone https://github.com/7onez/cti-expert.git "$env:USERPROFILE\.claude\skills\cti-expert"

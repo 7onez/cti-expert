@@ -69,9 +69,35 @@ https://github.com/user-attachments/assets/8d40c73e-723d-4563-8f12-36ec128a63ce
 
 ## 安装
 
-你需要 [Claude Code](https://code.claude.com/docs/en/overview) 和最多 10 GB 可用磁盘空间。其中大部分用于 CTI Expert 打开网页时使用的浏览器，以及生成 PDF 的软件。安装大约需要 10 分钟。
+一条命令即可装好 CTI Expert、它使用的工具和 `/cti` 命令。安装大约需要 15 分钟，最多占用 12 GB 磁盘空间，其中大部分用于 CTI Expert 打开网页时使用的浏览器，以及生成 PDF 的软件。
 
-**macOS、Linux 或装有 Git Bash 的 Windows**
+**macOS、Linux 和 WSL**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/7onez/cti-expert/main/get.sh | bash
+```
+
+**Windows PowerShell**
+
+```powershell
+irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1 | iex
+```
+
+重启 [Claude Code](https://code.claude.com/docs/en/overview)，然后输入：
+
+```text
+/cti example.com
+```
+
+如果电脑上还没有 Claude Code，安装程序会询问是否一并安装。它还会为电脑上已安装的 Codex、Cursor、Gemini CLI、GitHub Copilot CLI 等编程助手添加 `/cti` 命令。在 Codex 中请输入 `$cti`。
+
+需要更新时，再次运行同一条命令即可。
+
+<details>
+<summary><b>分步安装</b></summary>
+<br>
+
+macOS、Linux 和 WSL：
 
 ```bash
 git clone https://github.com/7onez/cti-expert.git ~/.claude/skills/cti-expert
@@ -79,17 +105,7 @@ bash ~/.claude/skills/cti-expert/scripts/install.sh     # 工具和 Python 依�
 bash ~/.claude/skills/cti-expert/scripts/register.sh    # 添加 /cti 命令
 ```
 
-重启 Claude Code，然后输入：
-
-```text
-/cti example.com
-```
-
-`register.sh` 还会为电脑上已安装的 Codex、Cursor、Gemini CLI、GitHub Copilot CLI 等编程助手添加 `/cti` 命令。在 Codex 中请输入 `$cti`。
-
-<details>
-<summary><b>Windows PowerShell</b></summary>
-<br>
+Windows PowerShell：
 
 ```powershell
 git clone https://github.com/7onez/cti-expert.git "$env:USERPROFILE\.claude\skills\cti-expert"

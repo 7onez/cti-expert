@@ -1,0 +1,120 @@
+name: installer
+
+# Runs the one-command installers the way a new user does, on the three systems they support, with
+# the version under review instead of the public one. Every run downloads several GB, so it starts
+# only when an installer file changes, or by hand.
+on:
+  pull_request:
+    paths: &files
+      - get.sh
+      - get.ps1
+      - scripts/install.sh
+      - scripts/install.ps1
+      - scripts/register.sh
+      - scripts/register_agents.py
+      - scripts/requirements.txt
+      - requirements.txt
+      - .github/workflows/installer.yml
+  push:
+    branches: [main]
+    paths: *files
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unix:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest }
+          - { name: macOS, os: macos-latest }
+          - { name: macOS without Homebrew, os: macos-latest, empty: true }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: src
+          fetch-depth: 0
+
+      - name: Install this version, not the public one
+        run: |
+          git -C src checkout -q -B main
+          git config --global url."file://$PWD/src".insteadOf https://github.com/7onez/cti-expert.git
+
+      - name: Make room for the install
+        if: runner.os == 'Linux'
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+
+      - name: Take Homebrew away
+        if: matrix.empty
+        run: sudo mv /opt/homebrew /opt/homebrew.off
+
+      - name: Install
+        if: ${{ !matrix.empty }}
+        run: cat src/get.sh | bash 2>&1 | tee install.log
+
+      - name: Install, with a person who answers yes
+        if: matrix.empty
+        run: |
+          /usr/bin/expect -c '
+            set timeout -1
+            spawn bash -c "cat src/get.sh | bash"
+            expect {
+              -re {\[Y/n\] $} { send "y\r"; exp_continue }
+              eof
+            }
+            exit [lindex [wait] 3]
+          ' 2>&1 | tee install.log
+
+      - name: Check the result
+        run: |
+          test -f ~/.claude/commands/cti.md
+          test -f ~/.claude/skills/cti-expert/.mcp.json
+          ~/.claude/skills/.venv/bin/python ~/.claude/skills/cti-expert/scripts/backend/backend.py status
+          { echo "Tools that did not install:"; echo '```'; grep '✘' install.log || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run it again, as an update
+        run: cat src/get.sh | bash
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: powershell       # Windows PowerShell 5.1, the one every Windows has
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: src
+          fetch-depth: 0
+
+      - name: Install this version, not the public one
+        run: |
+          git -C src checkout -q -B main
+          git config --global "url.file:///$($PWD.Path -replace '\\', '/')/src.insteadOf" https://github.com/7onez/cti-expert.git
+
+      - name: Install
+        run: Get-Content -Raw src\get.ps1 | iex
+
+      - name: Check the result
+        run: |
+          if (!(Test-Path "$HOME\.claude\commands\cti.md")) { throw 'The /cti command was not added' }
+          if (!(Test-Path "$HOME\.claude\skills\cti-expert\.mcp.json")) { throw 'The tool server was not registered' }
+          & "$HOME\.claude\skills\.venv\Scripts\python.exe" "$HOME\.claude\skills\cti-expert\scripts\backend\backend.py" status
+          if ($LASTEXITCODE -ne 0) { throw 'CTI Expert does not start' }
+
+      - name: Run it again, as an update
+        run: Get-Content -Raw src\get.ps1 | iex

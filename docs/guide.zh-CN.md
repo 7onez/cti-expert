@@ -53,7 +53,43 @@
 
 ## 安装
 
-> **推荐：** 使用 **Claude Code CLI** —— 它提供完整的终端工作流、持久会话与直接的技能调用。[点此下载](https://docs.anthropic.com/en/docs/claude-code/overview) 或运行 `npm install -g @anthropic-ai/claude-code`。
+### 一条命令安装（推荐）
+
+macOS、Linux 和 WSL：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/7onez/cti-expert/main/get.sh | bash
+```
+
+Windows PowerShell：
+
+```powershell
+irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1 | iex
+```
+
+安装程序按以下顺序执行：
+
+1. 检查可用磁盘空间；在安装 Claude Code 或 Homebrew（Mac）之前先询问你。如果缺少 Git，会自动安装。
+2. 把 CTI Expert 下载到 `~/.claude/skills/cti-expert`（Windows 上为 `%USERPROFILE%\.claude\skills\cti-expert`）。
+3. 用 `scripts/install.sh` 或 `scripts\install.ps1` 安装工具和 Python 包。在 macOS 和 Linux 上，系统可能会要求输入一次密码。
+4. 运行 `scripts/register.sh`，把 `/cti` 命令添加到 Claude Code 以及检测到的其他所有编码代理。
+
+重启编码代理，然后输入 `/cti example.com`。
+
+- **更新：** 再次运行同一条命令。你的案件、笔记和 API 密钥保持不变。如果更新会改动你自己编辑过的文件，安装程序会提示你，并保留现有版本。
+- **安装可选工具**（见[安装选项](#安装选项)）：
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/7onez/cti-expert/main/get.sh | bash -s -- --all
+  ```
+
+  ```powershell
+  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1))) -All
+  ```
+- **装有 WSL 的 Windows：** 在 WSL 中运行第一条命令，只对运行在 WSL 内的编码代理有效。直接在 Windows 上使用 Claude Code 时，请用 PowerShell。
+- **运行前可以先阅读：** [`get.sh`](../get.sh) 和 [`get.ps1`](../get.ps1)。
+
+本章其余部分介绍插件、手动安装、安装选项以及其他编码代理。
 
 ### 方案 A &mdash; 作为 Claude Code 插件安装
 
@@ -82,9 +118,9 @@ claude plugin install cti-expert@7onez
 - `python3 intel_engine/tools/data_home.py` 显示正在使用的数据根目录。
 - `claude plugin uninstall` 会保留数据根目录。
 
-克隆（方案 B）永远不会被重新链接：它的数据留在检出目录中，`git pull` 不会动它们。
+克隆（由上面的命令创建，或按方案 B 手动创建）永远不会被重新链接：它的数据留在检出目录中，`git pull` 不会动它们。
 
-### 方案 B &mdash; 克隆并运行安装脚本（完整工作流）
+### 方案 B &mdash; 手动分步安装
 
 ### 为什么推荐 Claude Code CLI？
 
@@ -111,10 +147,14 @@ claude plugin install cti-expert@7onez
 ### 第一步 &mdash; 安装 Claude Code CLI
 
 ```bash
-npm install -g @anthropic-ai/claude-code
+curl -fsSL https://claude.ai/install.sh | bash    # macOS, Linux, WSL
 ```
 
-> 需要 Node.js 22+。完整文档：[docs.anthropic.com/en/docs/claude-code/overview](https://docs.anthropic.com/en/docs/claude-code/overview)
+```powershell
+irm https://claude.ai/install.ps1 | iex           # Windows PowerShell
+```
+
+> 完整文档：[code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup)
 
 ### 第二步 &mdash; 克隆 + 一键安装脚本
 
@@ -186,7 +226,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -All         # + �
 
 | 参数 | 安装内容 | 体积 |
 |------|-----------------|------|
-| *(无)* | Python 包、whois、dig、asn、jq、exiftool、maigret、sherlock、holehe、h8mail、theHarvester、waymore、xeuledoc、agentflow、Camofox 浏览器（npm 包 `camofox-browser` 及其下载的 Camoufox 引擎；用 `NO_CAMOFOX=1` 跳过） | 新机器最多 10 GB，其中浏览器占 2.5 GB |
+| *(无)* | Python 包、whois、dig、asn、jq、exiftool、maigret、sherlock、holehe、h8mail、theHarvester、waymore、xeuledoc、agentflow、Camofox 浏览器（npm 包 `camofox-browser` 及其下载的 Camoufox 引擎；用 `NO_CAMOFOX=1` 跳过） | 新机器最多 12 GB，其中浏览器占 2.5 GB |
 | `--go` | subfinder、amass、gau、gitleaks、httpx、trufflehog、phoneinfoga | +150 MB |
 | `--telegram` | telethon、opentele2、qrcode[pil]、python-socks[asyncio] 装入 venv（之后由分析员用专用研究账号在终端运行：`python3 scripts/backend/intel.py telegram login --qr --profile desktop`；使用 opentele2 时 TELEGRAM_API_ID/HASH 可选；违反 Telegram API 条款） | +10 MB |
 | `--ghunt` | GHunt 独立 CLI（之后用研究用 Google 账号运行 `ghunt login`） | +30 MB |
@@ -206,7 +246,7 @@ bash ~/.claude/skills/cti-expert/scripts/register.sh
 cd ~/.claude/skills/cti-expert && uv venv && uv pip install -r requirements.txt
 ```
 
-> **Windows（原生 PowerShell）：** 请从 **Git Bash** 运行 `register.sh` —— Git Bash 的 `~` 就是 `%USERPROFILE%`，即 Windows 原生代理（Claude Code、Codex、Cursor、Gemini …）读取配置的位置。**不要用 WSL：** 在 WSL 中 `~` 是 Linux 家目录，因此在 WSL 里运行只会为同样运行在 WSL 内的代理注册。Git Bash 的 `ln -s` 默认会悄悄复制文件，因此 `register.sh` 会请求真正的 Windows 符号链接（需要**开发者模式**或管理员 shell），若 Windows 拒绝，则改写指针存根 —— 两种方式下命令都会随 `git pull` 更新；开启开发者模式后重跑即可把存根升级为链接。存根与其他代理需要 Python 3.10+ —— 依次尝试仓库 `.venv`（`.venv\Scripts\python.exe`）、`python3`、`python` 与 `py` 启动器；若都无法运行，`register.sh` 会打印 **Registration INCOMPLETE** 并以退出码 1 结束，而不是报告成功。单独注册其他代理这一步也可直接用 `py scripts\register_agents.py` 原生运行。之后，在所有平台上都要**重启每个代理**，让技能与命令在启动时加载。
+> **Windows（原生 PowerShell）：** 请从 **Git Bash** 运行 `register.sh` —— Git Bash 的 `~` 就是 `%USERPROFILE%`，即 Windows 原生代理（Claude Code、Codex、Cursor、Gemini …）读取配置的位置。**不要用 WSL：** 在 WSL 中 `~` 是 Linux 家目录，因此在 WSL 里运行只会为同样运行在 WSL 内的代理注册。Git Bash 的 `ln -s` 默认会悄悄复制文件，因此 `register.sh` 会请求真正的 Windows 符号链接（需要**开发者模式**或管理员 shell），若 Windows 拒绝，则改写指针存根 —— 两种方式下命令都会随 `git pull` 更新；开启开发者模式后重跑即可把存根升级为链接。存根与其他代理需要 Python 3.10+ —— 依次尝试仓库 `.venv`、安装脚本创建的共享 `.venv`（`~/.claude/skills/.venv`）、`python3`、`python` 与 `py` 启动器；若都无法运行，`register.sh` 会打印 **Registration INCOMPLETE** 并以退出码 1 结束，而不是报告成功。单独注册其他代理这一步也可直接用 `py scripts\register_agents.py` 原生运行。之后，在所有平台上都要**重启每个代理**，让技能与命令在启动时加载。
 
 > **卸载：** `bash scripts/register.sh --uninstall` 会移除指向本克隆的 Claude Code 链接，以及 `register_agents.py` 写入的所有存根。你自己写的同名命令或技能永远不会被触碰 —— 安装时如此，卸载时也一样。
 
@@ -279,35 +319,11 @@ python3 scripts/register_agents.py --uninstall       # 移除本脚本写入的�
 
 > 下载：[claude.ai/download](https://claude.ai/download) &mdash; 支持 **macOS** 与 **Windows**
 
-**分步操作（无需终端）：**
-
 1. **安装 Claude Code 桌面版** &mdash; 从 [claude.ai/download](https://claude.ai/download) 下载并安装应用
-2. **下载 CTI Expert** &mdash; 打开 [GitHub 仓库](https://github.com/7onez/cti-expert)，点击绿色的 **"Code"** 按钮，然后选择 **"Download ZIP"**
-3. **解压到你的 skills 文件夹** &mdash; 解压下载的文件，把解压出的文件夹移动到 skills 目录并重命名为 `cti-expert`：
-
-   | 平台 | 如何定位 |
-   |----------|----------------|
-   | **macOS** | 打开 **访达** &rarr; 按 **Shift + Cmd + G** &rarr; 输入 `~/.claude/skills/` &rarr; 按 **前往** &rarr; 把文件夹移到这里 |
-   | **Windows** | 打开 **文件资源管理器** &rarr; 在地址栏输入 `%USERPROFILE%\.claude\skills\` &rarr; 按 **回车** &rarr; 把文件夹移到这里 |
-
-   > **注意：** 如果 `skills` 文件夹不存在，先在 `.claude` 文件夹内创建它。
-
-4. **运行安装脚本 + 注册** &mdash; 打开 Claude Code 桌面版终端并运行：
-
-   ```bash
-   bash ~/.claude/skills/cti-expert/scripts/install.sh      # OSINT 工具
-   bash ~/.claude/skills/cti-expert/scripts/register.sh     # 技能 + 9 条命令 + MCP + 其他代理
-   ```
-
-   或在 Windows PowerShell 上（Python 依赖 + 其他代理；Claude Code 链接请从 Git Bash（而非 WSL）运行 `register.sh`）：
-
-   ```powershell
-   pip3 install -r "$env:USERPROFILE\.claude\skills\cti-expert\scripts\requirements.txt"
-   py "$env:USERPROFILE\.claude\skills\cti-expert\scripts\register_agents.py"   # 为其他代理注册 /cti
-   ```
-
-5. **重启 Claude Code 桌面版** &mdash; 关闭并重新打开应用
-6. **验证** &mdash; 在对话中输入 `/cti-status`，确认技能与命令均已加载（或输入 `/cti-expert` 直接加载技能）
+2. **打开终端** &mdash; 在 macOS 上按 **Cmd + Space** 并输入 `Terminal`；在 Windows 上打开**开始**菜单并输入 `PowerShell`
+3. **运行安装程序** &mdash; 粘贴适合你系统的[安装命令](#一条命令安装推荐)，等待大约 15 分钟
+4. **重启 Claude Code 桌面版** &mdash; 关闭并重新打开应用
+5. **验证** &mdash; 在对话中输入 `/cti-status`，确认技能与命令均已加载（或输入 `/cti-expert` 直接加载技能）
 
 <details>
 <summary><b>系统要求</b></summary>
@@ -321,25 +337,22 @@ python3 scripts/register_agents.py --uninstall       # 移除本脚本写入的�
 | Go | 1.21+（仅 `--go` / `--all`） | 缺失时从 go.dev 安装（校验 checksum）；`GOTOOLCHAIN=auto` 拉取工具所需的新版工具链 |
 | pandoc | 3.0+ | PDF/DOCX 报告；发行版自带版本过旧时安装上游版本（Ubuntu 22.04 自带 2.9） |
 | pip 包 | 见 `requirements.txt` | 图表、示意图、样式 |
-| git | 任意版本 | 克隆仓库 |
+| git | 任意版本 | 下载和更新 CTI Expert；缺少时安装程序会自动安装 |
 
 </details>
 
 ## 快速入门
 
 > [!TIP]
-> **新手，或在一台全新 VPS 上？** 下面几步带你从一台空机器到一个完成的案件。安装大约需要 10 分钟。核心功能无需 API 密钥。
+> **新手，或在一台全新 VPS 上？** 下面几步带你从一台空机器到一个完成的案件。安装大约需要 15 分钟。核心功能无需 API 密钥。
 
 ```bash
-# 1 — 安装工具（Linux/macOS）：Python + ffmpeg + Node + 全部 OSINT 工具
-git clone https://github.com/7onez/cti-expert.git ~/.claude/skills/cti-expert
-bash ~/.claude/skills/cti-expert/scripts/install.sh
-# 2 — 向 Claude Code 及找到的其他所有代理注册技能 + 9 个 /cti* 命令 + MCP，然后重启它们
-bash ~/.claude/skills/cti-expert/scripts/register.sh
-#     （Windows：在 Git Bash 而非 WSL 中运行 register.sh —— WSL 的 ~ 是 Linux 家目录。Codex 中命令是 $cti。）
-# 3 — 调查任何东西（无密钥，运行至闭合）：
+# 1 — 安装全部内容（macOS、Linux、WSL），然后重启编码代理
+curl -fsSL https://raw.githubusercontent.com/7onez/cti-expert/main/get.sh | bash
+#     （Windows PowerShell：irm https://raw.githubusercontent.com/7onez/cti-expert/main/get.ps1 | iex）
+# 2 — 调查任何东西（无密钥，运行至闭合）。Codex 中命令是 $cti。
 /cti example.com
-# 4 — 可选：解锁反向枢轴 + 图像视觉
+# 3 — 可选：解锁反向枢轴 + 图像视觉
 /apikeys set shodan <KEY>     # 主机 / favicon 反查
 /apikeys set gemini <KEY>     # 图像 OCR、招牌/地标识读、音视频转写
 ```
