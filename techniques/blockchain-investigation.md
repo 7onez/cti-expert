@@ -29,7 +29,7 @@ uv run "$WP/crypto_balance.py" 0xADDR… --coin eth
 ```
 
 Keyless public explorers per chain (BTC→blockstream, LTC→litecoinspace, ETH→Blockscout,
-TRON→Tronscan, ADA→Koios, DOT→Subscan, XNO→node.somenano.com); `BLOCKCHAIR_API_KEY` unlocks full received/sent flows
+TRON→Tronscan, ADA→Koios, DOT→Subscan, XNO→nanoslo.0x.no); `BLOCKCHAIR_API_KEY` unlocks full received/sent flows
 on more chains. Never raises — a flaky explorer degrades to `supported:false` with an `error`.
 Balance + first/last activity is a fast triage signal for a scam/ransom address before deeper
 clustering below. See also [`techniques/web-pivot.md`](web-pivot.md) §9.
